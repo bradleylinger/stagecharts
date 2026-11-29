@@ -53,6 +53,7 @@
 		B15C6345E582646960E1826C /* SongView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A468E4AEE93F9977B5A332E /* SongView.swift */; };
 		B1AF04A2A02CC3C57A1CB5D5 /* MIDIController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 612802D3AC5B7FD50E44A145 /* MIDIController.swift */; };
 		B5F4F951EB4787FBB487E842 /* AIViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1669DC711DD54201DAD6ED78 /* AIViews.swift */; };
+		C21629D041DEBEB1BC954BA9 /* HelixStadium.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDBEFFE214F3C422DF0B9ECB /* HelixStadium.swift */; };
 		C2BD641BB4A6A8BA4DBAD647 /* SetList.swift in Sources */ = {isa = PBXBuildFile; fileRef = 632281883DC5E105CAF56FC7 /* SetList.swift */; };
 		C2FC4A842656B03ECC732E39 /* NotesAndNextUp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4BE29341E15A4E650FA9B446 /* NotesAndNextUp.swift */; };
 		CBCB2F39D24FA7DF8E365F10 /* Printing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E9BDFB037C4244B90B476FC /* Printing.swift */; };
@@ -113,6 +114,7 @@
 		B310C466F38F77069111DFE3 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		B4EF5C844EA62ACC9B49F009 /* AISetBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AISetBuilder.swift; sourceTree = "<group>"; };
 		B8A2F22BDB2812B05F09E872 /* SetSharing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetSharing.swift; sourceTree = "<group>"; };
+		CDBEFFE214F3C422DF0B9ECB /* HelixStadium.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HelixStadium.swift; sourceTree = "<group>"; };
 		CDBFDF7E21566C93BA44FE75 /* Way Maker-chords-E.pdf */ = {isa = PBXFileReference; lastKnownFileType = image.pdf; path = "Way Maker-chords-E.pdf"; sourceTree = "<group>"; };
 		D2F173F76CF67C4D3EABEEB0 /* Holy Forever-chords-Bb.pdf */ = {isa = PBXFileReference; lastKnownFileType = image.pdf; path = "Holy Forever-chords-Bb.pdf"; sourceTree = "<group>"; };
 		DC4438900E261297DD1A442D /* BluetoothMIDI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BluetoothMIDI.swift; sourceTree = "<group>"; };
@@ -212,6 +214,7 @@
 				1A60633CCE04B60462937752 /* Guitars.swift */,
 				5DA99902CD7D40BE180FA742 /* Helix.swift */,
 				848C1F223AC098EBA0FBA387 /* HelixHistory.swift */,
+				CDBEFFE214F3C422DF0B9ECB /* HelixStadium.swift */,
 				AA4DBFF941F031E7FCD6B8CD /* HelixViews.swift */,
 				B310C466F38F77069111DFE3 /* Info.plist */,
 				06C7608B97160325CB244EA2 /* LinkSession.swift */,
@@ -378,6 +381,7 @@
 				61C92D363343F333FB54D900 /* Guitars.swift in Sources */,
 				91E4FEA2B78FC52C09672767 /* Helix.swift in Sources */,
 				5BB8B5A83BC54C474D3950F7 /* HelixHistory.swift in Sources */,
+				C21629D041DEBEB1BC954BA9 /* HelixStadium.swift in Sources */,
 				7D8A8F3B37A602DD049AF85F /* HelixViews.swift in Sources */,
 				8C83911A7714DB62CD44AEA4 /* LinkSession.swift in Sources */,
 				9E10E39F98D2A44B25D762DC /* MIDIClock.swift in Sources */,

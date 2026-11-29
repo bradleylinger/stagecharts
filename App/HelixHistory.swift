@@ -37,7 +37,7 @@ struct HelixHistory: Codable {
             switch r.kind {
             case .design: return "Designed from: \(r.request)"
             case .change: return "Changed: \(r.request)"
-            case .imported: return "The player edited it by hand in Helix Native (the current preset includes those edits)."
+            case .imported: return "The player edited it by hand in Helix (the current preset includes those edits)."
             case .restored: return r.request
             }
         }
@@ -46,6 +46,8 @@ struct HelixHistory: Codable {
     static func url(for file: String, in folder: URL) -> URL {
         folder.appendingPathComponent((file as NSString).deletingPathExtension + ".history.json")
     }
+
+    var isStadium: Bool { file.hasSuffix(".hsp") }
 
     static func load(file: String, in folder: URL) -> HelixHistory? {
         guard let d = try? Data(contentsOf: url(for: file, in: folder)) else { return nil }
@@ -64,8 +66,12 @@ struct HelixHistory: Codable {
         let files = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
         return files.filter { $0.hasSuffix(".history.json") }
             .compactMap { f -> HelixHistory? in
-                let name = String(f.dropLast(".history.json".count)) + ".hlx"
-                return load(file: name, in: folder)
+                let base = String(f.dropLast(".history.json".count))
+                // The history names its own file (.hlx or .hsp).
+                guard let d = try? Data(contentsOf: folder.appendingPathComponent(f)) else { return nil }
+                let dec = JSONDecoder(); dec.dateDecodingStrategy = .iso8601
+                if let h = try? dec.decode(HelixHistory.self, from: d) { return h }
+                return load(file: base + ".hlx", in: folder)
             }
             .sorted { ($0.current?.date ?? .distantPast) > ($1.current?.date ?? .distantPast) }
     }
@@ -79,8 +85,10 @@ struct HelixHistory: Codable {
     }
 
     /// A one-line summary of the StageCharts settings a preset is built with.
-    static func settingsLine(volumePedal: Bool, knobs: Int, switches: Int, guitarBlock: Bool) -> String {
-        var parts = [HelixBuilder.twoDSP ? "two DSPs" : "one DSP"]
+    static func settingsLine(volumePedal: Bool, knobs: Int, switches: Int, guitarBlock: Bool, stadium: Bool = false) -> String {
+        var parts = stadium ? ["Helix Stadium", HelixBuilder.twoDSP ? "two paths" : "one path"]
+            : [HelixBuilder.twoDSP ? "two DSPs" : "one DSP"]
+        if stadium, StadiumBuilder.Options.current.controlMode == .midi { parts.append("MIDI CC controls") }
         if HelixBuilder.evenLevels { parts.append("even levels") }
         if HelixBuilder.outputLevel != 0 { parts.append(String(format: "output %+.1f dB", HelixBuilder.outputLevel)) }
         if volumePedal { parts.append("volume pedal") }

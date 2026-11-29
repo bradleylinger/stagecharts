@@ -445,6 +445,11 @@ extension SongLibrary {
     /// (sets saved before names were stored). Empty when the set has no preset.
     /// What the set's Helix preset put on automation Switches 1–6 (block names; "" = unassigned), for MC8 labels.
     func helixSwitchNames(_ set: SetList) -> [String] {
+        if let file = set.helixPreset, file.hasSuffix(".hsp") {
+            guard let d = try? Data(contentsOf: helixFolder.appendingPathComponent(file)),
+                  let preset = StadiumBuilder.read(d) else { return [] }
+            return StadiumImport.switchNames(preset, catalog: nil)
+        }
         guard let file = set.helixPreset,
               let data = try? Data(contentsOf: helixFolder.appendingPathComponent(file)),
               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -461,6 +466,11 @@ extension SongLibrary {
 
     func helixSnapshotNames(_ set: SetList) -> [String] {
         if let names = set.helixSnapshotNames { return names }
+        if let file = set.helixPreset, file.hasSuffix(".hsp") {
+            guard let d = try? Data(contentsOf: helixFolder.appendingPathComponent(file)),
+                  let preset = StadiumBuilder.read(d) else { return [] }
+            return StadiumImport.snapshotNames(preset)
+        }
         guard let file = set.helixPreset,
               let data = try? Data(contentsOf: helixFolder.appendingPathComponent(file)),
               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -704,11 +714,23 @@ enum HelixDesigner {
         }
     }
 
-    static func design(description: String, songs: [HelixSong], catalog: HelixCatalog,
+    /// What changes when the preset is for Helix Stadium Native.
+    static let stadiumSystem = """
+
+    This preset is for Helix Stadium Native (not Helix Native): the catalog is Stadium's own model list, with Line 6's \
+    default for every setting and its allowed range. Ids ending in "Mono" have a stereo twin: give the mono id and \
+    choose with `stereo`. An amp whose entry names "Its cab" gets that cab as a block of its own right after it \
+    (set `cab` to another cab_ir_interp model to use that one instead). A preamp needs a cab block (a cab_ir_interp \
+    model) after it. Agoura amps (ids starting "Agoura_") are Stadium's newest, most detailed amp models; their \
+    volume is "Level" or "Output Volume" in dB. Each model lists its DSP cost.
+    """
+
+    static func design(description: String, songs: [HelixSong], catalog: HelixCatalog?, stadium: StadiumCatalog? = nil,
                        volumePedal: Bool = false, knobs: Int = 3, switches: Int = 4, research: String? = nil,
                        model: String = Claude.model, effort: String = "high",
                        guitarBlock: Bool = false, guitars: [String] = [], revision: Revision? = nil) async throws -> HelixDesign {
-        var msg = "<catalog>\n\(catalog.promptText)\n</catalog>\n\n<request>\n\(description)\n</request>\n"
+        guard let catalogText = stadium?.promptText ?? catalog?.promptText else { throw HelixError.noCatalog }
+        var msg = "<catalog>\n\(catalogText)\n</catalog>\n\n<request>\n\(description)\n</request>\n"
         if let research, !research.isEmpty {
             msg += "\n<tone_research>\n\(research)\n</tone_research>\n"
         }
@@ -728,7 +750,18 @@ enum HelixDesigner {
         if !added.isEmpty {
             msg += " StageCharts adds " + added.joined(separator: " and ") + " before your blocks."
         }
-        if HelixBuilder.twoDSP {
+        if stadium != nil {
+            msg += HelixBuilder.twoDSP
+                ? " Positions: Helix Stadium has two paths of 12 positions each. StageCharts puts your blocks before the "
+                    + "first amp or preamp on Path 1 (\(12 - added.count) positions there) and the amp and everything after it "
+                    + "on Path 2 (12 positions). An amp inside a split takes the whole split to Path 2. With no amp, everything "
+                    + "is on Path 1 (a split goes to Path 2)."
+                : " Positions: 12 on one path (\(12 - added.count) left for you)."
+            msg += " An amp with its own cab takes two positions (amp and cab). A split and its merge take one position "
+                + "each; its two lanes run side by side between them. Per path at most 2 amps or preamps, 4 cabs and one poly "
+                + "pitch effect, and keep the DSP costs on a path under about 90. Use the room for a fuller pedalboard or "
+                + "a second amp when the tones call for it, not to fill positions."
+        } else if HelixBuilder.twoDSP {
             msg += " Positions: Helix has two DSPs. StageCharts puts your blocks before the first amp or preamp on the "
                 + "first DSP (\(8 - added.count) positions there) and the amp and everything after it on the second (8 "
                 + "positions). An amp inside a split path takes the whole split to the second DSP. With no amp, everything "
@@ -737,10 +770,16 @@ enum HelixDesigner {
         } else {
             msg += " Positions: \(8 - added.count) in total."
         }
-        msg += HelixBuilder.evenLevels
+        if stadium != nil {
+            msg += " Levels: keep amp volumes (ChVol, Level, Output Volume) and cab levels near their defaults"
+                + (HelixBuilder.evenLevels ? " (StageCharts evens out HD2 amps' ChVol afterwards)" : "")
+                + "; make level changes between snapshots with a volume or gain block, not the amp's volume."
+        } else {
+            msg += HelixBuilder.evenLevels
             ? " Levels: StageCharts evens out amp channel volumes (ChVol / Ch Vol) and cab levels afterwards, so leave "
                 + "those at the examples; make level changes between snapshots with a volume or gain block, not the amp's channel volume."
             : " Levels: keep amp channel volumes near the examples."
+        }
         msg += "\n"
         if !guitars.isEmpty {
             msg += "\n<guitars>\n" + guitars.map { "- \($0)" }.joined(separator: "\n") + "\n</guitars>\n"
@@ -772,7 +811,7 @@ enum HelixDesigner {
                 + "controls. Block indices in snapshots and controls refer to the blocks you return. Keep the name unless "
                 + "the change asks for a new one. Write `summary` as a sentence or two on what changed and why.\n"
         }
-        let text = try await Claude.ask(system: system, content: [["type": "text", "text": msg]],
+        let text = try await Claude.ask(system: stadium == nil ? system : system + stadiumSystem, content: [["type": "text", "text": msg]],
                                         effort: effort, schema: schema, maxTokens: maxTokens(effort, base: 16000), model: model)
         guard let d = text.data(using: .utf8) else { throw AIError.empty }
         return try JSONDecoder().decode(HelixDesign.self, from: d)

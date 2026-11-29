@@ -17,8 +17,13 @@ struct HelixSettingsSection: View {
     @AppStorage("helixEvenLevels") private var evenLevels = true
     @AppStorage("helixOutputLevel") private var outputLevel = 0.0
     @AppStorage("helixTwoDSP") private var twoDSP = true
+    @AppStorage("helixTarget") private var target = HelixTarget.native.rawValue
+    @AppStorage("stadiumControls") private var stadiumControls = StadiumBuilder.ControlMode.automation.rawValue
     @ObservedObject private var guitars = GuitarStore.shared
     @EnvironmentObject var midi: MIDIController
+    @State private var stadium: StadiumCatalog?
+    @State private var stadiumError: String?
+    private var isStadium: Bool { target == HelixTarget.stadium.rawValue }
     @State private var editingGuitar: MyGuitar?
     @State private var showingAbletonGuide = false
     @State private var catalog: HelixCatalog?
@@ -32,6 +37,36 @@ struct HelixSettingsSection: View {
 
     var body: some View {
         Group {
+            Section {
+                Picker("Make presets for", selection: $target) {
+                    Text("Helix Native").tag(HelixTarget.native.rawValue)
+                    Text("Helix Stadium Native").tag(HelixTarget.stadium.rawValue)
+                }
+                if isStadium {
+                    if let s = stadium {
+                        LabeledContent("Models", value: "\(s.models.count) amps, cabs and effects")
+                        LabeledContent("From", value: StadiumCatalog.installed ? "Helix Stadium Native on this Mac" : "Your library (copied from a Mac)")
+                    } else if let stadiumError {
+                        Text(stadiumError).foregroundStyle(.secondary).font(.callout)
+                    } else {
+                        ProgressView()
+                    }
+                    Picker("Knobs and switches", selection: $stadiumControls) {
+                        Text("Automation slots (map in Ableton)").tag(StadiumBuilder.ControlMode.automation.rawValue)
+                        Text("MIDI CCs in the preset").tag(StadiumBuilder.ControlMode.midi.rawValue)
+                    }
+                }
+            } header: {
+                Text("Helix")
+            } footer: {
+                if isStadium {
+                    Text("StageCharts reads Stadium's model list (with Line 6's descriptions, defaults and limits) from Helix Stadium Native on a Mac and keeps a copy in your library, so an iPad can design presets too. On a Mac with Stadium Native, saved presets also appear in its preset list under StageCharts. Knobs and switches: automation slots are Stadium Native's Knob 1–16 and Switch 1–16, which you MIDI-map in Ableton (as with Helix Native). MIDI CCs in the preset need no mapping and also work on Stadium hardware: Knob n answers CC n, Knobs 14–16 CC 14–16, Switch n CC 48 + n (49–54 for Switches 1–6), on any channel, so remove the matching Ableton mappings to avoid doubling.")
+                } else {
+                    Text("Helix Stadium Native uses its own preset format and model list; choose it here to make presets for it instead.")
+                }
+            }
+
+            if !isStadium {
             Section {
                 if let c = catalog {
                     LabeledContent("Learned from", value: "\(c.presetCount) presets · \(c.models.count) models")
@@ -50,6 +85,7 @@ struct HelixSettingsSection: View {
             } footer: {
                 Text("StageCharts learns which amps and effects your Helix Native has, and every setting they take, from presets you've exported. In Helix Native select presets (or the whole factory setlist) and choose Export, into one folder; .hlx and .hls files both work. Include at least one preset saved by Helix Native. On a Mac with Helix Native installed, StageCharts also reads each setting's real limits from Helix Native itself.")
             }
+            }
 
             Section {
                 Button("Make a preset from a description…", systemImage: "sparkles") { designing = true }
@@ -65,7 +101,7 @@ struct HelixSettingsSection: View {
                     }
                 }
                 Button("Ableton setup guide…", systemImage: "book") { showingAbletonGuide = true }
-                    .disabled(catalog == nil)
+                    .disabled(catalog == nil && !isStadium)
             } footer: {
                 Text("For a whole set, use the set's menu: Helix preset for this set…  Saved presets are listed here: open one to change it with Claude, bring in your Helix Native edits, or go back to an earlier version.")
             }
@@ -85,7 +121,8 @@ struct HelixSettingsSection: View {
                 Toggle("Even out levels", isOn: $evenLevels)
                 Stepper("Preset output level: \(outputLevel > 0 ? "+" : "")\(outputLevel.formatted(.number.precision(.fractionLength(1)))) dB",
                         value: $outputLevel, in: -12...12, step: 0.5)
-                Toggle("Use both DSPs (pedals on DSP 1, amps on DSP 2)", isOn: $twoDSP)
+                Toggle(isStadium ? "Use both paths (pedals on Path 1, amps on Path 2)" : "Use both DSPs (pedals on DSP 1, amps on DSP 2)",
+                       isOn: $twoDSP)
             } header: {
                 Text("Levels and layout")
             } footer: {
@@ -149,6 +186,7 @@ struct HelixSettingsSection: View {
             }
         }
         .onAppear { catalog = HelixCatalog.load(from: library.helixFolder) }
+        .task(id: target) { await loadStadium() }
         .fileImporter(isPresented: $pickingFolder, allowedContentTypes: [.folder]) { result in
             if case .success(let url) = result { use(url) }
         }
@@ -158,6 +196,19 @@ struct HelixSettingsSection: View {
     }
 
     private func loadSavedPresets() { savedPresets = HelixHistory.all(in: library.helixFolder) }
+
+    private func loadStadium() async {
+        guard isStadium, stadium == nil else { return }
+        let folder = library.helixFolder
+        let r = await Task.detached { () -> Result<StadiumCatalog, Error> in
+            StadiumPresets.sync(from: folder)
+            return Result { try StadiumCatalog.load(in: folder) }
+        }.value
+        switch r {
+        case .success(let c): stadium = c; stadiumError = nil; library.onLocalChange?()
+        case .failure(let e): stadiumError = e.localizedDescription
+        }
+    }
 
     private func chooseFolder() {
         #if os(macOS)
@@ -241,6 +292,9 @@ struct HelixPresetView: View {
     @State private var pendingRequest = ""
     @State private var importing = false
     @State private var importNotes: [String] = []
+    @AppStorage("helixTarget") private var target = HelixTarget.native.rawValue
+    @State private var stadiumCatalog: StadiumCatalog?
+    @State private var stadiumError: String?
 
     private static let efforts: [(String, String)] = [
         ("low", "Low"), ("medium", "Medium"), ("high", "High"), ("xhigh", "Extra high"), ("max", "Max"),
@@ -248,11 +302,24 @@ struct HelixPresetView: View {
 
     private var set: SetList? { library.setList(id: setID) }
     private var catalog: HelixCatalog? { HelixCatalog.load(from: library.helixFolder) }
+    /// This preset is for Helix Stadium Native: a saved .hsp, or a new preset with Stadium chosen in Settings.
+    private var isStadium: Bool {
+        if let f = history?.file ?? file { return f.hasSuffix(".hsp") }
+        return target == HelixTarget.stadium.rawValue
+    }
+    private var ready: Bool { isStadium ? stadiumCatalog != nil : catalog != nil }
+    private var deviceName: String { isStadium ? "Helix Stadium Native" : "Helix Native" }
+    private var fileKind: String { isStadium ? ".hsp" : ".hlx" }
 
     var body: some View {
         NavigationStack {
             Form {
-                if catalog == nil {
+                if isStadium && stadiumCatalog == nil {
+                    Section {
+                        if let stadiumError { Label(stadiumError, systemImage: "exclamationmark.triangle") }
+                        else { HStack { ProgressView(); Text("Reading Helix Stadium's models…") } }
+                    }
+                } else if !isStadium && catalog == nil {
                     Section {
                         Label("Choose your Helix presets folder in Settings → Helix first, so StageCharts knows which amps and effects you have.",
                               systemImage: "exclamationmark.triangle")
@@ -313,16 +380,21 @@ struct HelixPresetView: View {
                         else { Label(history != nil ? "Design a new version from scratch" : built == nil ? "Design preset" : "Design again",
                                      systemImage: "sparkles") }
                     }
-                    .disabled(working || catalog == nil || request.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(working || !ready || request.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     if let error { Text(error).foregroundStyle(.red).font(.callout) }
+                } header: {
+                    Text("For \(deviceName)")
                 } footer: {
-                    Text("Your description, the song titles/keys/tempos and the list of your Helix models are sent to Anthropic with your API key."
+                    Text("Your description, the song titles/keys/tempos and the list of \(isStadium ? "Helix Stadium" : "your Helix") models are sent to Anthropic with your API key."
                          + (researchOnline ? " The song titles and your description are also used for web searches." : ""))
                 }
                 if let design, let built { result(design, built) }
             }
             .formStyle(.grouped)
-            .task { loadHistory() }
+            .task {
+                loadHistory()
+                await loadStadium()
+            }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.json, .data]) { r in
                 if case .success(let url) = r { importEdits(from: url) }
             }
@@ -350,7 +422,8 @@ struct HelixPresetView: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text("\(i + 1)").font(.caption.monospacedDigit()).foregroundStyle(.secondary).frame(width: 18)
                     Text(name)
-                    if let why = d.blocks.first(where: { HelixCatalog.describe($0.model) == name })?.why {
+                    if let why = d.blocks.first(where: { HelixCatalog.describe($0.model) == name
+                        || stadiumCatalog?.models[$0.model]?.name == name })?.why {
                         Text(why).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                     }
                 }
@@ -390,7 +463,7 @@ struct HelixPresetView: View {
                 #if os(macOS)
                 Button("Show in Finder", systemImage: "folder") { NSWorkspace.shared.activateFileViewerSelecting([saved]) }
                 #endif
-                ShareLink(item: saved) { Label("Share or save the .hlx…", systemImage: "square.and.arrow.up") }
+                ShareLink(item: saved) { Label("Share or save the \(fileKind)…", systemImage: "square.and.arrow.up") }
             } else {
                 Button(history.map { "Save as version \($0.revisions.count + 1)" }
                        ?? (set == nil ? "Save preset" : "Save preset and use it for this set"),
@@ -398,7 +471,9 @@ struct HelixPresetView: View {
                     .buttonStyle(.borderedProminent)
             }
         } footer: {
-            Text("Then in Helix Native: Import (or drag the .hlx onto the preset list) and pick it. "
+            Text((isStadium
+                  ? "On a Mac with Helix Stadium Native, StageCharts puts it in Stadium Native's preset list under StageCharts (presets saved on an iPad arrive once the Mac's StageCharts syncs). Elsewhere, share the .hsp into Documents/Line 6/Helix Stadium Native/Presets. "
+                  : "Then in Helix Native: Import (or drag the .hlx onto the preset list) and pick it. ")
                  + (set == nil ? "" : "Opening a song in this set recalls its snapshot."))
         }
     }
@@ -434,17 +509,16 @@ struct HelixPresetView: View {
     }
 
     private func run() async {
-        guard let catalog else { return }
+        guard ready else { return }
+        let catalog = self.catalog
         working = true; error = nil; saved = nil
         defer { working = false }
         do {
             let s = songs
             #if DEBUG
-            if ProcessInfo.processInfo.arguments.contains("-mockHelix") {      // screenshots without calling Claude
+            if ProcessInfo.processInfo.arguments.contains("-mockHelix"), let catalog, !isStadium {      // screenshots without calling Claude
                 let d = HelixDesign.mock(catalog: catalog, songs: s.count)
-                let (pedal, knobs, switches) = Self.liveControls
-                built = try HelixBuilder.build(d, catalog: catalog, songCount: s.count, volumePedal: pedal,
-                                               knobs: knobs, switches: switches, guitarBlock: Self.guitarSetup.0)
+                built = try rebuild(d)
                 design = d; return
             }
             #endif
@@ -456,11 +530,11 @@ struct HelixPresetView: View {
             }
             stage = "Designing… (about a minute)"
             let (guitarBlock, guitarLines) = Self.guitarSetup
-            let d = try await HelixDesigner.design(description: request, songs: s, catalog: catalog, volumePedal: pedal,
+            let d = try await HelixDesigner.design(description: request, songs: s, catalog: isStadium ? nil : catalog,
+                                                   stadium: isStadium ? stadiumCatalog : nil, volumePedal: pedal,
                                                    knobs: knobs, switches: switches, research: research,
                                                    model: model, effort: effort, guitarBlock: guitarBlock, guitars: guitarLines)
-            built = try HelixBuilder.build(d, catalog: catalog, songCount: s.count, volumePedal: pedal,
-                                           knobs: knobs, switches: switches, guitarBlock: guitarBlock)
+            built = try rebuild(d)
             design = d
             pendingKind = .design; pendingRequest = request; importNotes = []
         } catch {
@@ -483,7 +557,13 @@ struct HelixPresetView: View {
                 if working { HStack { ProgressView(); Text(stage) } }
                 else { Label("Make this change", systemImage: "wand.and.stars") }
             }
-            .disabled(working || catalog == nil || change.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .disabled(working || !ready || change.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            if h.isStadium, let saved = h.current?.date, StadiumPresets.editedInStadium(h.file, since: saved),
+               let copy = StadiumPresets.copy(of: h.file) {
+                Label("You saved changes to \(h.file) in Helix Stadium Native.", systemImage: "exclamationmark.triangle")
+                    .font(.callout)
+                Button("Read my edits from Stadium Native", systemImage: "arrow.down.doc") { importEdits(from: copy) }
+            }
             if h.changedOutside(in: library.helixFolder) {
                 Label("\(h.file) changed after StageCharts saved it.", systemImage: "exclamationmark.triangle")
                     .font(.callout)
@@ -491,15 +571,16 @@ struct HelixPresetView: View {
                     importEdits(from: library.helixFolder.appendingPathComponent(h.file))
                 }
             }
-            Button("Import edits from a preset exported from Helix Native…", systemImage: "square.and.arrow.down.on.square") {
+            Button("Import edits from a preset exported from \(deviceName)…", systemImage: "square.and.arrow.down.on.square") {
                 importing = true
             }
         } header: {
             Text("Change this preset")
         } footer: {
             Text("E.g. \"less gain in the verse snapshot\", \"swap the plate for a shimmer\", \"put a tremolo on Switch 4\". "
-                 + "Claude changes only that and keeps the rest. If you've tweaked the preset in Helix Native, export it "
-                 + "and import it here first, so the change builds on your edits.")
+                 + "Claude changes only that and keeps the rest. If you've tweaked the preset in \(deviceName), "
+                 + (h.isStadium ? "save it there and read your edits here first" : "export it and import it here first")
+                 + ", so the change builds on your edits.")
         }
         Section {
             ForEach(Array(h.revisions.enumerated().reversed()), id: \.element.id) { i, r in
@@ -528,12 +609,16 @@ struct HelixPresetView: View {
         switch k {
         case .design: return "Designed"
         case .change: return "Changed"
-        case .imported: return "Your Helix Native edits"
+        case .imported: return "Your own edits"
         case .restored: return "Went back"
         }
     }
 
     private func rebuild(_ d: HelixDesign) throws -> HelixBuilder.Result {
+        if isStadium {
+            guard let stadiumCatalog else { throw HelixError.bad(stadiumError ?? "Helix Stadium's models aren't loaded yet.") }
+            return try StadiumBuilder.build(d, catalog: stadiumCatalog, songCount: songs.count, options: .current)
+        }
         guard let catalog else { throw HelixError.bad("Choose your Helix presets folder in Settings → Helix first.") }
         let (pedal, knobs, switches) = Self.liveControls
         return try HelixBuilder.build(d, catalog: catalog, songCount: songs.count, volumePedal: pedal,
@@ -541,8 +626,10 @@ struct HelixPresetView: View {
     }
 
     private func loadHistory() {
-        guard history == nil, let f = file ?? set?.helixPreset,
-              let h = HelixHistory.load(file: f, in: library.helixFolder), let cur = h.current else { return }
+        guard history == nil, let f = file ?? set?.helixPreset else { return }
+        // A set's preset for the other Helix (Settings → Helix → Make presets for): design a new one instead.
+        if file == nil, f.hasSuffix(".hsp") != (target == HelixTarget.stadium.rawValue) { return }
+        guard let h = HelixHistory.load(file: f, in: library.helixFolder), let cur = h.current else { return }
         history = h
         design = cur.design
         research = cur.research
@@ -552,8 +639,20 @@ struct HelixPresetView: View {
         saved = library.helixFolder.appendingPathComponent(h.file)
     }
 
+    private func loadStadium() async {
+        guard isStadium, stadiumCatalog == nil else { return }
+        let folder = library.helixFolder
+        let r = await Task.detached { Result { try StadiumCatalog.load(in: folder) } }.value
+        switch r {
+        case .success(let c):
+            stadiumCatalog = c
+            if let d = design, built == nil { built = try? rebuild(d) }
+        case .failure(let e): stadiumError = e.localizedDescription
+        }
+    }
+
     private func makeChange() async {
-        guard let catalog, let h = history, let base = design ?? h.current?.design else { return }
+        guard ready, let h = history, let base = design ?? h.current?.design else { return }
         let ask = change.trimmingCharacters(in: .whitespacesAndNewlines)
         working = true; error = nil
         defer { working = false }
@@ -563,8 +662,8 @@ struct HelixPresetView: View {
             stage = "Making the change… (about a minute)"
             let (pedal, knobs, switches) = Self.liveControls
             let (guitarBlock, guitarLines) = Self.guitarSetup
-            let d = try await HelixDesigner.design(description: h.description, songs: songs, catalog: catalog,
-                                                   volumePedal: pedal, knobs: knobs, switches: switches, research: research,
+            let d = try await HelixDesigner.design(description: h.description, songs: songs, catalog: isStadium ? nil : catalog,
+                                                   stadium: isStadium ? stadiumCatalog : nil, volumePedal: pedal, knobs: knobs, switches: switches, research: research,
                                                    model: model, effort: effort, guitarBlock: guitarBlock, guitars: guitarLines,
                                                    revision: .init(current: base, history: log, change: ask))
             built = try rebuild(d)
@@ -595,20 +694,26 @@ struct HelixPresetView: View {
     }
 
     private func importEdits(from url: URL) {
-        guard let catalog else { return }
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        guard let data = try? Data(contentsOf: url),
-              let preset = try? JSONSerialization.jsonObject(with: data) as? JSON,
-              let r = HelixImport.design(from: preset, catalog: catalog, previous: design ?? history?.current?.design) else {
-            error = "Couldn't read a Helix preset from \(url.lastPathComponent)."; return
+        let previous = design ?? history?.current?.design
+        var result: HelixImport.Result?
+        if let data = try? Data(contentsOf: url) {
+            if isStadium, let sc = stadiumCatalog, let preset = StadiumBuilder.read(data) {
+                result = StadiumImport.design(from: preset, catalog: sc, previous: previous)
+            } else if !isStadium, let catalog, let preset = try? JSONSerialization.jsonObject(with: data) as? JSON {
+                result = HelixImport.design(from: preset, catalog: catalog, previous: previous)
+            }
+        }
+        guard let r = result else {
+            error = "Couldn't read a \(deviceName) preset from \(url.lastPathComponent)."; return
         }
         do {
             built = try rebuild(r.design)
             design = r.design
             importNotes = r.notes + ["Read your edits from \(url.lastPathComponent). Save them as a version before making more changes."]
             pendingKind = .imported
-            pendingRequest = "Your edits from Helix Native (\(url.lastPathComponent))"
+            pendingRequest = "Your edits from \(deviceName) (\(url.lastPathComponent))"
             saved = nil
             error = nil
         } catch {
@@ -618,7 +723,9 @@ struct HelixPresetView: View {
 
     private func save(_ d: HelixDesign, _ b: HelixBuilder.Result) {
         do {
-            let url = try HelixBuilder.save(b.preset, name: d.name, in: library.helixFolder, replacing: history?.file)
+            let url = isStadium
+                ? try StadiumBuilder.save(b.preset, name: d.name, in: library.helixFolder, replacing: history?.file)
+                : try HelixBuilder.save(b.preset, name: d.name, in: library.helixFolder, replacing: history?.file)
             saved = url
             var h = history ?? HelixHistory(file: url.lastPathComponent)
             let (pedal, knobs, switches) = Self.liveControls
@@ -628,8 +735,9 @@ struct HelixPresetView: View {
                                      songNotes: Dictionary(uniqueKeysWithValues: notes.filter { !$0.value.isEmpty }
                                         .map { ($0.key.uuidString, $0.value) }),
                                      settings: HelixHistory.settingsLine(volumePedal: pedal, knobs: knobs, switches: switches,
-                                                                         guitarBlock: Self.guitarSetup.0)))
+                                                                         guitarBlock: Self.guitarSetup.0, stadium: isStadium)))
             try h.save(in: library.helixFolder)
+            if isStadium { StadiumPresets.sync(from: library.helixFolder) }
             history = h
             pendingRequest = ""; importNotes = []
             if let set {

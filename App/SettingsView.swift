@@ -230,7 +230,6 @@ struct SettingsView: View {
                 actionsSection
                 setSlotsSection
                 songsSection
-                sendSection
             case .tempo:
                 clockSection
                 LinkSettingsSection(link: midi.link)
@@ -428,22 +427,6 @@ struct SettingsView: View {
         } footer: {
             let m = midi.mapping
             Text("When a set list is loaded, CC \(m.setSlotFirstCC)–\(min(127, m.setSlotFirstCC + m.setSlotCount - 1)) open songs 1–\(m.setSlotCount) of that set, so Ableton never needs remapping week to week. These take priority over per-song messages below.")
-        }
-    }
-
-    private var sendSection: some View {
-        Section {
-            Toggle("Send song changes to Ableton", isOn: $midi.mapping.sendSongChanges)
-            if midi.mapping.sendSongChanges {
-                Picker("Message", selection: $midi.mapping.sendKind) {
-                    Text("Set position CC (CC \(midi.mapping.setSlotFirstCC)+)").tag(MIDIMapping.SendKind.setSlotCC)
-                    Text("Program Change (position)").tag(MIDIMapping.SendKind.programChange)
-                }
-            }
-        } header: {
-            Text("Two-way MIDI")
-        } footer: {
-            Text("When you tap a song in the set on this device, StageCharts sends that message (on channel \(max(1, midi.mapping.listenChannel))) over the network session and its “StageCharts” MIDI output. In Ableton: enable Remote for that input, then MIDI-map the CC to the song’s scene. Changes that came from Ableton aren’t sent back.")
         }
     }
 

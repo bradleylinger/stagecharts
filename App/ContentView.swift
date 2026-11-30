@@ -37,7 +37,6 @@ struct ContentView: View {
     @State private var songDirection = 0
     @AppStorage(FollowerCapo.storageKey) private var followerCaposRaw = ""
     /// True while applying a selection that came from MIDI or the band leader (don't echo it back).
-    @State private var remoteSelection = false
 
     private var activeSet: SetList? { UUID(uuidString: activeSetRaw).flatMap { library.setList(id: $0) } }
 
@@ -520,23 +519,19 @@ struct ContentView: View {
         }
     }
 
-    /// Selection from MIDI / band follow: mark it so it isn't announced back out.
+    /// Selection from MIDI / band follow.
     private func selectRemotely(_ id: String?) {
         guard id != selection else { return }
-        remoteSelection = true
         selection = id
     }
 
     private func selectionChanged(_ new: String?) {
-        let fromRemote = remoteSelection
-        remoteSelection = false
         leadSendSelection()
         guard let new, let set = activeSet,
               let i = set.items.firstIndex(where: { "item:" + $0.id.uuidString == new }) else { return }
         if let snap = set.items[i].helixSnapshot { midi.sendHelixSnapshot(snap) }
         if let g = guitars.guitar(for: set.items[i], in: set) { midi.sendHelixGuitar(g) }
         MC8Link.shared.label(switches: library.helixSwitchNames(set))
-        if !fromRemote { midi.announceSongPicked(position: i + 1) }
     }
 
     // MARK: Band follow mode

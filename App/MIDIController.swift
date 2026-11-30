@@ -181,7 +181,9 @@ final class MIDIController: ObservableObject {
             MC8Link.collect(list, source: refCon.map { UInt(bitPattern: $0) } ?? 0)   // SysEx replies (MC8)
             let messages = MIDIController.decode(list)
             guard !messages.isEmpty else { return }
-            Task { @MainActor in messages.forEach { self?.handle($0) } }
+            let source = refCon.map { UInt(bitPattern: $0) } ?? 0
+            let time = Date().timeIntervalSinceReferenceDate
+            Task { @MainActor in messages.forEach { self?.handle($0, source: source, at: time) } }
         }
         err = MIDIInputPortCreateWithProtocol(client, "StageCharts In" as CFString, ._1_0, &inputPort, receive)
         guard err == noErr else { status = "MIDI input failed (error \(err))"; return }
@@ -354,8 +356,13 @@ final class MIDIController: ObservableObject {
     // MARK: Handling
 
     private var knob = KnobTracker()
+    private var duplicates = DuplicateFilter()
 
-    private func handle(_ m: MIDIMessage) {
+    private func handle(_ m: MIDIMessage, source: UInt = 0, at time: TimeInterval = Date().timeIntervalSinceReferenceDate) {
+        if duplicates.isDuplicate(m, source: source, at: time) {
+            record(m.description, "Ignored: same message from a second input")
+            return
+        }
         if let target = learning, learn(m, for: target) { return }
         let resolved = mapping.resolve(m, songTriggers: songTriggers(), setLength: activeSetLength())
         var action = resolved.map(MIDIAction.init)
@@ -389,22 +396,6 @@ final class MIDIController: ObservableObject {
         record(m.description, "Learned")
         learning = nil
         return true
-    }
-
-    /// Two-way MIDI: tells Ableton (via the network session and the "StageCharts" virtual source)
-    /// that set position `position` was picked on this device.
-    func announceSongPicked(position: Int) {
-        guard let msg = mapping.outgoingSongMessage(position: position) else { return }
-        let word = (UInt32(0x2) << 28) | (UInt32(msg.status) << 16) | (UInt32(msg.data1) << 8) | UInt32(msg.data2)
-        var list = MIDIEventList()
-        let packet = MIDIEventListInit(&list, ._1_0)
-        var w = word
-        _ = MIDIEventListAdd(&list, MemoryLayout<MIDIEventList>.size, packet, 0, 1, &w)
-        let network = MIDINetworkSession.default().destinationEndpoint()
-        if network != 0 { MIDISendEventList(outputPort, network, &list) }
-        if virtualSource != 0 { MIDIReceivedEventList(virtualSource, &list) }
-        let desc = MIDIMessage(status: msg.status, data1: Int(msg.data1), data2: Int(msg.data2))?.description ?? "?"
-        record("→ sent " + desc, "Song \(position) picked here")
     }
 
     /// Helix Native: recall snapshot `index` (0–7) with CC 69 on the Helix channel, to the

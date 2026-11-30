@@ -162,11 +162,6 @@ public struct MIDIMapping: Codable, Equatable {
     public var setSlotsEnabled = true
     public var setSlotFirstCC = 101
     public var setSlotCount = 10
-    /// Two-way: when a song is picked on the device, send a message out (e.g. to Ableton).
-    public enum SendKind: String, Codable, CaseIterable { case setSlotCC, programChange }
-    public var sendSongChanges = false
-    public var sendKind: SendKind = .setSlotCC
-
     public init(listenChannel: Int = 1, programChangeSelectsSong: Bool = true, bindings: [String: MIDITrigger]? = nil) {
         self.listenChannel = listenChannel
         self.programChangeSelectsSong = programChangeSelectsSong
@@ -175,7 +170,7 @@ public struct MIDIMapping: Codable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case listenChannel, programChangeSelectsSong, bindings, setSlotsEnabled, setSlotFirstCC, setSlotCount
-        case sendSongChanges, sendKind, extraBindings
+        case extraBindings
     }
 
     /// Tolerates mappings saved by earlier versions (missing keys get defaults).
@@ -187,24 +182,7 @@ public struct MIDIMapping: Codable, Equatable {
         setSlotsEnabled = try c.decodeIfPresent(Bool.self, forKey: .setSlotsEnabled) ?? true
         setSlotFirstCC = try c.decodeIfPresent(Int.self, forKey: .setSlotFirstCC) ?? 101
         setSlotCount = try c.decodeIfPresent(Int.self, forKey: .setSlotCount) ?? 10
-        sendSongChanges = try c.decodeIfPresent(Bool.self, forKey: .sendSongChanges) ?? false
-        sendKind = try c.decodeIfPresent(SendKind.self, forKey: .sendKind) ?? .setSlotCC
         extraBindings = try c.decodeIfPresent([String: MIDITrigger].self, forKey: .extraBindings) ?? MIDIMapping.defaultExtraBindings
-    }
-
-    /// Outgoing message (status, data1, data2) announcing that set position `n` was picked on the device.
-    /// Uses the listen channel (channel 1 when listening omni).
-    public func outgoingSongMessage(position n: Int) -> (status: UInt8, data1: UInt8, data2: UInt8)? {
-        guard sendSongChanges, n >= 1 else { return nil }
-        let ch = UInt8(max(1, listenChannel) - 1)
-        switch sendKind {
-        case .setSlotCC:
-            guard let cc = setSlotCC(forPosition: n) ?? (n <= 10 ? setSlotFirstCC + n - 1 : nil), cc <= 127 else { return nil }
-            return (0xB0 | ch, UInt8(cc), 127)
-        case .programChange:
-            guard n <= 128 else { return nil }
-            return (0xC0 | ch, UInt8(n - 1), 0)
-        }
     }
 
     /// The CC that opens set position `n` (1-based), if slots are on and n is in range.
@@ -311,5 +289,22 @@ public struct KnobTracker {
         if d > 64 { d -= 128 } else if d < -64 { d += 128 }
         if d == 0 { return value >= 127 ? 1 : value <= 0 ? -1 : 0 }
         return d
+    }
+}
+
+/// Drops a message that arrives again on a *different* input almost at once — e.g. an MC8 connected by USB
+/// and through a Bluetooth MIDI adapter at the same time, which would otherwise skip two songs per press.
+/// Repeats from the same input (a knob turning, a switch pressed twice) always pass.
+public struct DuplicateFilter {
+    public var window: TimeInterval
+    private var recent: [(message: MIDIMessage, source: UInt, time: TimeInterval)] = []
+    public init(window: TimeInterval = 0.15) { self.window = window }
+
+    /// True if `m` from `source` is a copy of one just seen from another input.
+    public mutating func isDuplicate(_ m: MIDIMessage, source: UInt, at time: TimeInterval) -> Bool {
+        recent.removeAll { time - $0.time > window }
+        if recent.contains(where: { $0.message == m && $0.source != source }) { return true }
+        recent.append((m, source, time))
+        return false
     }
 }

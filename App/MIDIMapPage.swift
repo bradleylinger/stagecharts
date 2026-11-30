@@ -244,16 +244,6 @@ struct MIDIMapPage: View {
             out.append(.init(channel: helixChannel, message: "CC 14–16", target: "Helix Native · Knobs 14–16",
                              detail: "guitar EQ level, low, high for the guitar you're playing"))
         }
-        if m.sendSongChanges {
-            let ch = max(1, m.listenChannel)
-            switch m.sendKind {
-            case .setSlotCC:
-                out.append(.init(channel: ch, message: "CC \(m.setSlotFirstCC)+", target: "Song picked on this device",
-                                 detail: "set position"))
-            case .programChange:
-                out.append(.init(channel: ch, message: "Program", target: "Song picked on this device"))
-            }
-        }
         if mc8Labels {
             out.append(.init(channel: nil, message: "SysEx", target: "Morningstar MC8 · switch labels",
                              detail: "per song, only on the \(MC8Link.shared.bankName) bank"))

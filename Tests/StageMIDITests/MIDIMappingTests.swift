@@ -82,16 +82,6 @@ final class MIDIMappingTests: XCTestCase {
         XCTAssertNil(MIDITrigger(learning: msg(0x90, 60, 100), for: .goToSection))   // CC only
     }
 
-    func testOutgoingSongMessages() {
-        var m = MIDIMapping()
-        XCTAssertNil(m.outgoingSongMessage(position: 2))                 // off by default
-        m.sendSongChanges = true
-        m.listenChannel = 4
-        XCTAssertTrue(m.outgoingSongMessage(position: 2)! == (0xB3, 102, 127))
-        m.sendKind = .programChange
-        XCTAssertTrue(m.outgoingSongMessage(position: 2)! == (0xC3, 1, 0)) // Program 2 (0-based 1)
-    }
-
     func testDecodesOlderSavedMapping() throws {
         let old = #"{"listenChannel":4,"programChangeSelectsSong":true,"bindings":{}}"#.data(using: .utf8)!
         let m = try JSONDecoder().decode(MIDIMapping.self, from: old)
@@ -180,5 +170,26 @@ final class ScrollKnobTests: XCTestCase {
     func testLearnAcceptsZeroForKnob() {
         XCTAssertNotNil(MIDITrigger(learning: .controlChange(channel: 1, controller: 3, value: 0), for: .scrollKnob))
         XCTAssertNil(MIDITrigger(learning: .noteOn(channel: 1, note: 3, velocity: 9), for: .scrollKnob))
+    }
+}
+
+final class DuplicateFilterTests: XCTestCase {
+    func testSameMessageOnTwoInputsIsDroppedOnce() {
+        var f = DuplicateFilter()
+        let m = MIDIMessage.controlChange(channel: 1, controller: 82, value: 127)
+        XCTAssertFalse(f.isDuplicate(m, source: 1, at: 10.00))   // USB
+        XCTAssertTrue(f.isDuplicate(m, source: 2, at: 10.03))    // same press via Bluetooth
+        XCTAssertFalse(f.isDuplicate(m, source: 1, at: 11.00))   // the next real press
+    }
+    func testRepeatsFromOneInputPass() {
+        var f = DuplicateFilter()
+        let m = MIDIMessage.controlChange(channel: 1, controller: 3, value: 127)
+        XCTAssertFalse(f.isDuplicate(m, source: 1, at: 1.00))
+        XCTAssertFalse(f.isDuplicate(m, source: 1, at: 1.02))    // a knob held at the top
+    }
+    func testDifferentMessagesPass() {
+        var f = DuplicateFilter()
+        XCTAssertFalse(f.isDuplicate(.controlChange(channel: 1, controller: 82, value: 127), source: 1, at: 1))
+        XCTAssertFalse(f.isDuplicate(.controlChange(channel: 1, controller: 80, value: 127), source: 2, at: 1.01))
     }
 }

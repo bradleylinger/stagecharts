@@ -12,11 +12,13 @@ enum MIDIAction: Equatable {
     case pageDown, pageUp
     case nextSection, previousSection
     case scrollTo(Double)            // 0...1 of the chart
+    case scrollBy(Int)               // knob steps: + = down the chart
     case keyUp, keyDown
 
     init(_ resolved: ResolvedAction) {
         switch resolved {
         case .scroll(let f): self = .scrollTo(f)
+        case .scrollKnob: self = .scrollBy(0)        // handle() fills in the steps
         case .selectSongProgram(let n): self = .selectProgram(n)
         case .selectSong(let id): self = .selectSong(id)
         case .selectSetPosition(let n): self = .selectSetPosition(n)
@@ -32,6 +34,7 @@ enum MIDIAction: Equatable {
             case .keyUp: self = .keyUp
             case .keyDown: self = .keyDown
             case .scrollPosition: self = .scrollTo(0)
+            case .scrollKnob: self = .scrollBy(0)
             case .goToSection: self = .goToSection(1)
             }
         }
@@ -44,6 +47,7 @@ enum MIDIAction: Equatable {
         case .selectSetPosition(let n): return "Set song \(n)"
         case .goToSection(let n): return "Go to section \(n)"
         case .scrollTo(let f): return String(format: "Scroll to %.0f%%", f * 100)
+        case .scrollBy(let n): return n >= 0 ? "Scroll down \(n)" : "Scroll up \(-n)"
         case .nextSong: return StageAction.nextSong.title
         case .previousSong: return StageAction.previousSong.title
         case .pageDown: return StageAction.pageDown.title
@@ -349,10 +353,16 @@ final class MIDIController: ObservableObject {
 
     // MARK: Handling
 
+    private var knob = KnobTracker()
+
     private func handle(_ m: MIDIMessage) {
         if let target = learning, learn(m, for: target) { return }
         let resolved = mapping.resolve(m, songTriggers: songTriggers(), setLength: activeSetLength())
-        let action = resolved.map(MIDIAction.init)
+        var action = resolved.map(MIDIAction.init)
+        if case .scrollKnob(let v)? = resolved {
+            let steps = knob.steps(for: v)
+            action = steps == 0 ? nil : .scrollBy(steps)
+        }
         var label = action?.label
         if case .selectSong(let id)? = action { label = "Song: " + songTitle(id) }
         record(m.description, label)

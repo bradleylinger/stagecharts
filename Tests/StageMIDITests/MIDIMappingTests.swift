@@ -151,3 +151,34 @@ final class ExtraBindingTests: XCTestCase {
         XCTAssertEqual(m.extraBindings[StageAction.pageUp.rawValue], MIDITrigger(.controlChange, 81))
     }
 }
+
+final class ScrollKnobTests: XCTestCase {
+    func testKnobResolvesRawValues() {
+        var m = MIDIMapping()
+        m.assign(MIDITrigger(.controlChange, 3), to: .scrollKnob)
+        XCTAssertEqual(m.resolve(.controlChange(channel: 1, controller: 3, value: 40)), .scrollKnob(40))
+        XCTAssertEqual(m.resolve(.controlChange(channel: 1, controller: 3, value: 0)), .scrollKnob(0))   // 0 is a value, not a release
+        XCTAssertEqual(m.resolve(.controlChange(channel: 1, controller: 2, value: 127)), .scroll(1))    // absolute scroll still works
+    }
+    func testTrackerSteps() {
+        var k = KnobTracker()
+        XCTAssertEqual(k.steps(for: 52), 0)       // first value is only a reference
+        XCTAssertEqual(k.steps(for: 55), 3)
+        XCTAssertEqual(k.steps(for: 49), -6)
+        XCTAssertEqual(k.steps(for: 49), 0)
+    }
+    func testTrackerWrapAndEnds() {
+        var k = KnobTracker()
+        _ = k.steps(for: 125)
+        XCTAssertEqual(k.steps(for: 1), 4)        // wrapped 125 → 1 going up
+        XCTAssertEqual(k.steps(for: 126), -3)     // wrapped 1 → 126 going down
+        XCTAssertEqual(k.steps(for: 127), 1)
+        XCTAssertEqual(k.steps(for: 127), 1)      // held at the top: keep scrolling down
+        _ = k.steps(for: 0)
+        XCTAssertEqual(k.steps(for: 0), -1)       // held at the bottom: keep scrolling up
+    }
+    func testLearnAcceptsZeroForKnob() {
+        XCTAssertNotNil(MIDITrigger(learning: .controlChange(channel: 1, controller: 3, value: 0), for: .scrollKnob))
+        XCTAssertNil(MIDITrigger(learning: .noteOn(channel: 1, note: 3, velocity: 9), for: .scrollKnob))
+    }
+}

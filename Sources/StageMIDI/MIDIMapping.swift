@@ -37,7 +37,7 @@ public enum MIDIMessage: Equatable, CustomStringConvertible {
 
 /// App actions that can be bound to a MIDI message.
 public enum StageAction: String, Codable, CaseIterable, Identifiable {
-    case pageDown, pageUp, nextSection, previousSection, nextSong, previousSong, keyUp, keyDown, scrollPosition, goToSection
+    case pageDown, pageUp, nextSection, previousSection, nextSong, previousSong, keyUp, keyDown, scrollPosition, scrollKnob, goToSection
 
     public var id: String { rawValue }
 
@@ -52,12 +52,13 @@ public enum StageAction: String, Codable, CaseIterable, Identifiable {
         case .keyUp: return "Key up ½ step"
         case .keyDown: return "Key down ½ step"
         case .scrollPosition: return "Scroll position"
+        case .scrollKnob: return "Scroll knob (turn up / down)"
         case .goToSection: return "Go to section (value = section #)"
         }
     }
 
     /// Continuous actions follow a CC value (0-127) instead of firing once.
-    public var isContinuous: Bool { self == .scrollPosition || self == .goToSection }
+    public var isContinuous: Bool { self == .scrollPosition || self == .scrollKnob || self == .goToSection }
 }
 
 /// The message that triggers an action. `channel == nil` means any channel.
@@ -138,6 +139,7 @@ public struct MIDITrigger: Codable, Hashable, CustomStringConvertible {
 public enum ResolvedAction: Equatable {
     case perform(StageAction)
     case scroll(Double)             // 0...1
+    case scrollKnob(Int)            // raw CC value from a knob; KnobTracker turns it into steps
     case selectSongProgram(Int)     // 1-128, by list position (fallback)
     case selectSong(id: String)     // a song with its own trigger
     case selectSetPosition(Int)     // 1-based position in the loaded set list
@@ -274,6 +276,7 @@ public struct MIDIMapping: Codable, Equatable {
             if action.isContinuous {
                 guard case .controlChange(_, _, let v) = m else { continue }
                 if action == .goToSection { return v > 0 ? .goToSection(v) : nil }
+                if action == .scrollKnob { return .scrollKnob(v) }
                 return .scroll(Double(v) / 127)
             }
             return isRelease ? nil : .perform(action)
@@ -289,5 +292,24 @@ public struct MIDIMapping: Codable, Equatable {
         }
         if programChangeSelectsSong, case .programChange(_, let p) = m { return .selectSongProgram(p) }
         return nil
+    }
+}
+
+/// Turns the values an endless knob sends (e.g. a Luminite EC encoder driving a CC) into up/down steps,
+/// so the chart scrolls from wherever it is instead of jumping to the knob's position.
+/// Wrap-around (127 → 0) counts as continuing in the same direction, and a repeated 127 / 0
+/// (a knob held at the end of its range) still counts as one more step.
+public struct KnobTracker {
+    public private(set) var last: Int?
+    public init() {}
+
+    /// Steps since the previous value: positive = turned up (scroll down the chart), 0 = nothing to do.
+    public mutating func steps(for value: Int) -> Int {
+        defer { last = value }
+        guard let last else { return 0 }          // first value only sets the reference point
+        var d = value - last
+        if d > 64 { d -= 128 } else if d < -64 { d += 128 }
+        if d == 0 { return value >= 127 ? 1 : value <= 0 ? -1 : 0 }
+        return d
     }
 }

@@ -18,6 +18,8 @@ struct SongView: View {
     @State private var currentSection = -1
     @State private var position = ScrollPosition(edge: .top)
     @State private var metrics = ScrollMetrics()
+    /// Where knob turns are heading, so quick clicks add up instead of starting from a mid-animation offset.
+    @State private var knobTarget: (y: CGFloat, at: Date)?
     @State private var editingNote: EditingNote?
     @State private var swipeOffset: CGFloat = 0
     /// Toolbar hidden/shown. Per window, not per song: swiping or picking another song keeps it as it was.
@@ -452,6 +454,11 @@ struct SongView: View {
             let d = turn.distance(height: metrics.container - metrics.insetTop, size: size)
             scroll(toY: metrics.offset + (action == .pageDown ? d : -d), duration: turn.duration)
         case .scrollTo(let f): scroll(toY: metrics.maxOffset * f, duration: 0.15)
+        case .scrollBy(let n):
+            let from = knobTarget.flatMap { Date().timeIntervalSince($0.at) < 0.4 ? $0.y : nil } ?? metrics.offset
+            let y = min(max(0, from + CGFloat(n) * (metrics.container - metrics.insetTop) * 0.02), metrics.maxOffset)
+            knobTarget = (y, Date())
+            scroll(toY: y, duration: 0.12)
         case .nextSection: goToSection(min(sectionCount - 1, currentSection + 1))
         case .previousSection: goToSection(max(-1, currentSection - 1))
         case .goToSection(let n): goToSection(min(sectionCount - 1, max(0, n - 1)))

@@ -155,6 +155,7 @@ struct ViewerSongView: View {
 
     @State private var contentHeight: CGFloat = 1
     @State private var scrollOffset: CGFloat = 0     // how far the chart is scrolled (for page up / down)
+    @State private var knobTarget: (y: CGFloat, at: Date)?   // quick knob clicks add up from here
     @State private var swipeOffset: CGFloat = 0
     @State private var viewingNote: SongNote?
 
@@ -254,6 +255,11 @@ struct ViewerSongView: View {
                             withAnimation(.easeInOut(duration: 0.3)) { proxy.scrollTo(ids[n - 1], anchor: .top) }
                         }
                     case .scrollTo(let f): go(maxOffset * f)
+                    case .scrollBy(let n):
+                        let from = knobTarget.flatMap { Date().timeIntervalSince($0.at) < 0.4 ? $0.y : nil } ?? scrollOffset
+                        let y = min(max(0, from + CGFloat(n) * outer.size.height * 0.02), maxOffset)
+                        knobTarget = (y, Date())
+                        go(y, duration: 0.12)
                     case .pageDown: go(scrollOffset + page, duration: turn.duration)
                     case .pageUp: go(scrollOffset - page, duration: turn.duration)
                     default: break

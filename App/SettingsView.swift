@@ -43,7 +43,7 @@ struct SettingsView: View {
             case .helix: return "Helix"
             case .morningstar: return "Morningstar"
             case .backingTracks: return "Backing tracks"
-            case .rules: return "When a song opens"
+            case .rules: return "Connections"
             case .rig: return "Rig: export & import"
             case .connections: return "MIDI ports & routes"
             case .control: return "MIDI control"
@@ -61,7 +61,7 @@ struct SettingsView: View {
             case .helix: return "guitars"
             case .morningstar: return DeviceKind.morningstar.icon
             case .backingTracks: return DeviceKind.backingTracks.icon
-            case .rules: return "bolt.fill"
+            case .rules: return "point.3.connected.trianglepath.dotted"
             case .rig: return "square.and.arrow.up.on.square"
             case .connections: return "cable.connector"
             case .control: return "pianokeys"
@@ -98,7 +98,7 @@ struct SettingsView: View {
             case .helix: return DeviceKind.helix.keywords
             case .morningstar: return DeviceKind.morningstar.keywords
             case .backingTracks: return DeviceKind.backingTracks.keywords
-            case .rules: return "song opens send rules snapshot program change cc automation follow playback"
+            case .rules: return "connections links when a song opens send rules snapshot program change cc automation follow playback controller routes map"
             case .rig: return "rig export import backup template setup devices profile"
             case .connections: return "network session inputs usb bluetooth routes thru pass channel ableton audio midi setup"
             case .control: return "channel actions learn next previous page scroll knob song numbers program change set slots"
@@ -109,9 +109,9 @@ struct SettingsView: View {
         }
         var section: String {
             switch self {
-            case .display, .library, .songs, .band, .control, .rules, .tempo: return "General"
+            case .display, .library, .songs, .band, .rules, .tempo: return "General"
             case .helix, .morningstar, .backingTracks: return "Devices"
-            case .connections, .monitor, .map, .rig: return "Advanced"
+            case .control, .connections, .monitor, .map, .rig: return "Advanced"
             }
         }
         /// The device this page belongs to (shown only once that device is added).
@@ -261,7 +261,7 @@ struct SettingsView: View {
                 BackingTracksSection()
                 removeDeviceSection(.backingTracks)
             case .rules:
-                SongRulesSection()
+                ConnectionsView(midi: midi) { category = $0 }
             case .rig:
                 RigSection()
             case .connections:

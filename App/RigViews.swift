@@ -11,6 +11,8 @@ struct SongRulesSection: View {
     @ObservedObject private var rig = RigStore.shared
     /// Only this device's rules (on a device page); nil = all.
     var device: DeviceKind? = nil
+    /// Header on the all-rules list (Connections names it by its source).
+    var title: String? = nil
     @State private var editing: SongRule?
 
     private var shown: [SongRule] {
@@ -46,11 +48,11 @@ struct SongRulesSection: View {
             .onMove(perform: device == nil ? { from, to in rig.profile.rules.move(fromOffsets: from, toOffset: to) } : nil)
             addMenu
         } header: {
-            Text(device == nil ? "Rules" : "When a song opens")
+            Text(title ?? (device == nil ? "Rules" : "When a song opens"))
         } footer: {
             Text(device == nil
                  ? "When a song in the loaded set opens, StageCharts sends these, in order, about 0.3 s later (so flicking past songs sends nothing). A rule sends nothing when the song has no value for it, e.g. no snapshot. Right-click (or touch and hold) a rule to send it now for the song that's open; the bin deletes it."
-                 : "Also listed, with every other rule, under General → When a song opens.")
+                 : "Also listed, with every other connection, under General → Connections.")
         }
         .sheet(item: $editing) { r in
             if let b = rig.binding(for: r.id) { SongRuleEditor(rule: b, onDelete: { delete(r) }) }

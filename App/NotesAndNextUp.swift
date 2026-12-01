@@ -220,12 +220,15 @@ struct FormatTag: View {
 
 // MARK: - Tempo & time signature
 
-/// Edit BPM (with tap tempo) and time signature for a song.
+/// Edit BPM (with tap tempo), time signature, and the song's own click and pad choices.
 struct TempoEditor: View {
     @State var tempo: Int
     let chartTempo: Int?
     @State var time: String
-    let onSave: (Int, String) -> Void
+    @State var audio: SongAudio
+    /// Pad sounds on this device (built-in, then packs).
+    let padSounds: [PadSound]
+    let onSave: (Int, String, SongAudio) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var taps: [Date] = []
 
@@ -258,14 +261,34 @@ struct TempoEditor: View {
                     .pickerStyle(.segmented)
                     .labelsHidden()
                 }
+                Section(header: Text("Click & pad for this song"),
+                        footer: Text("“As in Settings” follows Settings → Click & pad. A song's pad sound replaces the usual one while the song is open (it crossfades). Saved with the song, so every device follows it; a pad pack only plays on devices that have it.")) {
+                    Picker("Click", selection: $audio.click) {
+                        Text("As in Settings").tag(SongAudio.Choice.auto)
+                        Text("Start when the song opens").tag(SongAudio.Choice.start)
+                        Text("No click (stops it)").tag(SongAudio.Choice.stop)
+                    }
+                    Picker("Pad", selection: $audio.pad) {
+                        Text("As in Settings").tag(SongAudio.Choice.auto)
+                        Text("Start when the song opens").tag(SongAudio.Choice.start)
+                        Text("No pad (stops it)").tag(SongAudio.Choice.stop)
+                    }
+                    Picker("Pad sound", selection: $audio.padSound) {
+                        Text("Usual sound").tag(String?.none)
+                        ForEach(padSounds) { Text($0.title).tag(Optional($0.raw)) }
+                        if let raw = audio.padSound, !padSounds.contains(where: { $0.raw == raw }) {
+                            Text(PadSound(raw: raw).title + " (not on this device)").tag(Optional(raw))
+                        }
+                    }
+                }
             }
             #if os(macOS)
             .formStyle(.grouped)
             #endif
-            .navigationTitle("Tempo & time")
+            .navigationTitle("Tempo, time & click")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Save") { onSave(tempo, time); dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Save") { onSave(tempo, time, audio); dismiss() } }
             }
         }
         #if os(macOS)

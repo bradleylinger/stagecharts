@@ -125,6 +125,32 @@ final class LinkSession: ObservableObject {
         isPlaying = false
     }
 
+    /// Sets the session tempo without starting anything (tap tempo).
+    func setTempo(_ bpm: Double) {
+        guard enabled, bpm >= 20, bpm <= 999 else { return }
+        #if os(macOS)
+        edit { s, now in abl_link_set_tempo(s, bpm, now) }
+        #else
+        edit { s, now in ABLLinkSetTempo(s, bpm, now) }
+        #endif
+        tempo = bpm
+    }
+
+    /// Audio thread: Link's beat and tempo at host time `host` (mach_absolute_time) for bars of `quantum` beats.
+    #if os(macOS)
+    nonisolated(unsafe) private let audioState = abl_link_create_session_state()
+    nonisolated func audioBeat(host: UInt64, quantum: Double) -> (beat: Double, tempo: Double) {
+        abl_link_capture_audio_session_state(link, audioState)
+        let micros = Int64(MIDIClockEngine.nanos(host) / 1000)
+        return (abl_link_beat_at_time(audioState, micros, quantum), abl_link_tempo(audioState))
+    }
+    #else
+    nonisolated func audioBeat(host: UInt64, quantum: Double) -> (beat: Double, tempo: Double) {
+        guard let s = ABLLinkCaptureAudioSessionState(link) else { return (0, 120) }
+        return (ABLLinkBeatAtTime(s, host, quantum), ABLLinkGetTempo(s))
+    }
+    #endif
+
     #if os(macOS)
     private func edit(_ change: (abl_link_session_state, Int64) -> Void) {
         abl_link_capture_app_session_state(link, state)

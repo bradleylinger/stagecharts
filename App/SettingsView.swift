@@ -29,7 +29,7 @@ struct SettingsView: View {
     // MARK: Categories
 
     enum Category: String, CaseIterable, Identifiable, Hashable {
-        case display, library, songs, band, rules, tempo, helix, morningstar, backingTracks, connections, monitor, map, rig
+        case display, library, songs, band, rules, tempo, audio, helix, morningstar, backingTracks, connections, monitor, map, rig
         var id: String { rawValue }
         var title: String {
             switch self {
@@ -44,6 +44,7 @@ struct SettingsView: View {
             case .rig: return "Rig: export & import"
             case .connections: return "MIDI ports & routes"
             case .tempo: return "Tempo sync"
+            case .audio: return "Click & pad"
             case .monitor: return "MIDI monitor"
             case .map: return "MIDI map"
             }
@@ -61,6 +62,7 @@ struct SettingsView: View {
             case .rig: return "square.and.arrow.up.on.square"
             case .connections: return "cable.connector"
             case .tempo: return "metronome.fill"
+            case .audio: return "speaker.wave.2.fill"
             case .monitor: return "waveform.path.ecg"
             case .map: return "tablecells"
             }
@@ -78,6 +80,7 @@ struct SettingsView: View {
             case .rig: return .gray
             case .connections: return .orange
             case .tempo: return .red
+            case .audio: return .pink
             case .monitor: return .teal
             case .map: return .cyan
             }
@@ -96,13 +99,14 @@ struct SettingsView: View {
             case .rig: return "rig export import backup template setup devices profile"
             case .connections: return "network session inputs usb bluetooth routes thru pass channel ableton audio midi setup"
             case .tempo: return "midi clock send receive pass through ableton link bpm start stop"
+            case .audio: return "click metronome count in tap tempo pad audio output headphones in-ears left right channel interface background"
             case .monitor: return "log messages debug routing map activity routes sent received"
             case .map: return "rig reference document mappings ableton playback mc8 morningstar channels cc chart"
             }
         }
         var section: String {
             switch self {
-            case .display, .library, .songs, .band, .rules, .tempo: return "General"
+            case .display, .library, .songs, .band, .rules, .tempo, .audio: return "General"
             case .helix, .morningstar, .backingTracks: return "Devices"
             case .connections, .monitor, .map, .rig: return "Advanced"
             }
@@ -173,12 +177,22 @@ struct SettingsView: View {
                         }
                     }
                 }
+                #if os(iOS)
+                // iPad: at the end of the list (a bottom inset can sit hidden under the sheet's edge).
+                Text("StageCharts \(BandSync.appVersion)")
+                    .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                    .frame(maxWidth: .infinity)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                #endif
             }
+            #if os(macOS)
             .safeAreaInset(edge: .bottom) {
                 Text("StageCharts \(BandSync.appVersion)")
                     .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                     .frame(maxWidth: .infinity).padding(.vertical, 8)
             }
+            #endif
             .searchable(text: $search, placement: .sidebar, prompt: "Search settings")
             .navigationTitle("Settings")
             #if os(macOS)
@@ -307,10 +321,13 @@ struct SettingsView: View {
                 RigSection()
             case .connections:
                 connectionSection
+                if NetworkJoiner.isAvailable { NetworkJoinSection(joiner: midi.networkJoin) }
                 MIDIRoutesSection(midi: midi)
             case .tempo:
                 clockSection
                 LinkSettingsSection(link: midi.link)
+            case .audio:
+                ClickSettingsSections(audio: midi.audio, link: midi.link)
             case .monitor:
                 MIDIRoutingMonitor(midi: midi)
                 monitorSection
@@ -493,7 +510,7 @@ struct SettingsView: View {
             Text("MIDI connection")
         } footer: {
             #if os(iOS)
-            Text("On the Mac: Audio MIDI Setup → Window → Show MIDI Network Setup → select “\(midi.networkSessionName)” under Directory → Connect. In your DAW or plugin host, send to “Network Session 1”. USB MIDI (USB‑C cable or camera adapter) works as soon as it's plugged in. Bluetooth MIDI pedals and adapters: pair them with Bluetooth MIDI devices… (not in iOS Settings). StageCharts listens to every input.")
+            Text("Join the computer below (or on the Mac: Audio MIDI Setup → Window → Show MIDI Network Setup → select “\(midi.networkSessionName)” under Directory → Connect). In your DAW or plugin host, send to “Network Session 1”. USB MIDI (USB‑C cable or camera adapter) works as soon as it's plugged in. Bluetooth MIDI pedals and adapters: pair them with Bluetooth MIDI devices… (not in iOS Settings). StageCharts listens to every input.")
             #else
             Text("On the Mac: Audio MIDI Setup → Window → Show MIDI Network Setup → select “\(midi.networkSessionName)” under Directory → Connect. In your DAW or plugin host, send to “Network Session 1”. USB MIDI works as soon as it's plugged in. Bluetooth MIDI: Audio MIDI Setup → Window → Show MIDI Studio → Bluetooth button → Connect. StageCharts listens to every input.")
             #endif

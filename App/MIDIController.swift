@@ -1,6 +1,7 @@
 import Foundation
 import CoreMIDI
 import StageMIDI
+import ChordProKit
 
 /// Commands the views act on (from MIDI, keyboard or toolbar).
 enum MIDIAction: Equatable {
@@ -14,6 +15,7 @@ enum MIDIAction: Equatable {
     case scrollTo(Double)            // 0...1 of the chart
     case scrollBy(Int)               // knob steps: + = down the chart
     case keyUp, keyDown
+    case clickStartStop, tapTempo, padOnOff, padEngage    // handled by StageAudio, never reach the views
 
     init(_ resolved: ResolvedAction) {
         switch resolved {
@@ -36,6 +38,10 @@ enum MIDIAction: Equatable {
             case .scrollPosition: self = .scrollTo(0)
             case .scrollKnob: self = .scrollBy(0)
             case .goToSection: self = .goToSection(1)
+            case .clickStartStop: self = .clickStartStop
+            case .tapTempo: self = .tapTempo
+            case .padOnOff: self = .padOnOff
+            case .padEngage: self = .padEngage
             }
         }
     }
@@ -56,6 +62,10 @@ enum MIDIAction: Equatable {
         case .previousSection: return StageAction.previousSection.title
         case .keyUp: return StageAction.keyUp.title
         case .keyDown: return StageAction.keyDown.title
+        case .clickStartStop: return StageAction.clickStartStop.title
+        case .tapTempo: return StageAction.tapTempo.title
+        case .padOnOff: return StageAction.padOnOff.title
+        case .padEngage: return StageAction.padEngage.title
         }
     }
 }
@@ -118,6 +128,10 @@ final class MIDIController: ObservableObject {
     @Published private(set) var outputs: [MIDIEndpointInfo] = []
     /// Ableton Link (see LinkSession.swift).
     let link = LinkSession()
+    /// iPad: joins a computer's network MIDI session itself and rejoins it (see NetworkJoin.swift).
+    let networkJoin = NetworkJoiner()
+    /// The click (and later pads): StageCharts' own audio (see StageAudio.swift).
+    lazy var audio = StageAudio(link: link)
     @Published var clockMode: MIDIClockMode = MIDIClockMode(rawValue: UserDefaults.standard.string(forKey: "midiClockMode") ?? "") ?? .off {
         didSet { UserDefaults.standard.set(clockMode.rawValue, forKey: "midiClockMode"); clock.setMode(clockMode); watchClock() }
     }
@@ -168,7 +182,7 @@ final class MIDIController: ObservableObject {
 
         let clock = self.clock
         let router = self.router
-        let networkSource = MIDINetworkSession.default().sourceEndpoint()
+        let networkSource = MIDIController.networkEndpoint(source: true)
         let receive: MIDIReceiveBlock = { [weak self] list, refCon in
             // Clock and transport are handled right here on the MIDI thread (timing matters).
             let fromNetwork = refCon.map { MIDIEndpointRef(UInt(bitPattern: $0)) } == networkSource && networkSource != 0
@@ -207,7 +221,7 @@ final class MIDIController: ObservableObject {
             let packet = MIDIEventListInit(&list, ._1_0)
             var w = words
             _ = MIDIEventListAdd(&list, MemoryLayout<MIDIEventList>.size, packet, time, w.count, &w)
-            let network = MIDINetworkSession.default().destinationEndpoint()
+            let network = MIDIController.networkDestination()
             if toNetwork, network != 0 { MIDISendEventList(port, network, &list) }
             if source != 0 { MIDIReceivedEventList(source, &list) }
         }
@@ -218,12 +232,28 @@ final class MIDIController: ObservableObject {
         let session = MIDINetworkSession.default()
         session.isEnabled = true
         session.connectionPolicy = .anyone
+        networkJoin.start()
 
         connectSources()
         status = "Listening"
     }
 
     /// Connects the input port to every MIDI source (re-run when devices appear/disappear).
+    /// The network session's endpoint. On the Mac, Audio MIDI Setup owns the session and MIDINetworkSession's own
+    /// endpoints don't reach it, so find "Network Session" among the endpoints (RTP-MIDI driver) instead.
+    nonisolated static func networkEndpoint(source: Bool) -> MIDIEndpointRef {
+        #if os(macOS)
+        let count = source ? MIDIGetNumberOfSources() : MIDIGetNumberOfDestinations()
+        for i in 0..<count {
+            let e = source ? MIDIGetSource(i) : MIDIGetDestination(i)
+            if connectionKind(e) == "Network" { return e }
+        }
+        #endif
+        let session = MIDINetworkSession.default()
+        return source ? session.sourceEndpoint() : session.destinationEndpoint()
+    }
+    nonisolated static func networkDestination() -> MIDIEndpointRef { networkEndpoint(source: false) }
+
     /// USB / Bluetooth / Network / IAC / app, from the driver that owns the endpoint's device.
     nonisolated static func connectionKind(_ endpoint: MIDIEndpointRef) -> String? {
         var entity = MIDIEntityRef(), device = MIDIDeviceRef()
@@ -346,7 +376,9 @@ final class MIDIController: ObservableObject {
     }
 
     /// The song on screen changed: in send mode the clock follows its tempo (and may send Start).
-    func songTempoChanged(_ bpm: Int?) {
+    func songTempoChanged(_ bpm: Int?, songID: String? = nil, time: String? = nil, key: Key? = nil,
+                          choices: SongAudio? = nil) {
+        if let songID { audio.songChanged(id: songID, bpm: bpm, time: time, key: key, choices: choices ?? SongAudio()) }
         link.songTempoChanged(bpm)
         guard clockMode == .send, let bpm, bpm > 0 else { return }
         clock.setTempo(Double(bpm))
@@ -454,7 +486,7 @@ final class MIDIController: ObservableObject {
             var type: MIDIObjectType = .other
             if MIDIObjectFindByUniqueID(o.id, &obj, &type) == noErr { MIDISendEventList(outputPort, MIDIEndpointRef(obj), &list) }
         } else {
-            let network = MIDINetworkSession.default().destinationEndpoint()
+            let network = MIDIController.networkDestination()
             if network != 0 { MIDISendEventList(outputPort, network, &list) }
             if virtualSource != 0 { MIDIReceivedEventList(virtualSource, &list) }
         }
@@ -481,7 +513,7 @@ final class MIDIController: ObservableObject {
         var list = MIDIEventList()
         let packet = MIDIEventListInit(&list, ._1_0)
         _ = MIDIEventListAdd(&list, MemoryLayout<MIDIEventList>.size, packet, 0, 1, &w)
-        let network = MIDINetworkSession.default().destinationEndpoint()
+        let network = MIDIController.networkDestination()
         if network != 0 { MIDISendEventList(outputPort, network, &list) }
         if virtualSource != 0 { MIDIReceivedEventList(virtualSource, &list) }
         let key = cc == 69 ? "snapshot" : HelixBuilder.guitarKnobs.contains(where: { $0.knob == cc }) ? "guitar" : "other"
@@ -502,14 +534,27 @@ final class MIDIController: ObservableObject {
 
     /// Also used by on-screen/keyboard controls so everything goes through one path.
     func send(_ action: MIDIAction) {
+        if handleAudio(action) { return }
         seq += 1
         command = Command(seq: seq, action: action)
     }
 
     /// An action performed by the user on this device (swipe, tap).
     func sendLocal(_ action: MIDIAction) {
+        if handleAudio(action) { return }
         seq += 1
         command = Command(seq: seq, action: action, local: true)
+    }
+
+    /// Click actions go straight to the audio engine (they work on any screen, not just a chart).
+    private func handleAudio(_ action: MIDIAction) -> Bool {
+        switch action {
+        case .clickStartStop: audio.toggle(); return true
+        case .tapTempo: audio.tap(); return true
+        case .padOnOff: audio.togglePad(); return true
+        case .padEngage: audio.engagePad(); return true
+        default: return false
+        }
     }
 
     private func record(_ message: String, _ result: String?) {

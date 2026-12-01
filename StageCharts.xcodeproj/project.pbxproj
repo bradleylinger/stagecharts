@@ -15,9 +15,11 @@
 		0EBC9EAE73520AEE80846B26 /* Holy Forever-chords-Bb.pdf in Resources */ = {isa = PBXBuildFile; fileRef = D2F173F76CF67C4D3EABEEB0 /* Holy Forever-chords-Bb.pdf */; };
 		0EBFFA3014D047715F62332E /* ChartInk.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2648D34FE305C6F093367C1B /* ChartInk.swift */; };
 		0FE9DB52B082178D3A6C8F92 /* RigViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 835FF201BACD215B8E46EB27 /* RigViews.swift */; };
+		204EAC54EB683347576A3802 /* ClickViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E5441656FC78FAF642365D2 /* ClickViews.swift */; };
 		21E310C2C080D23C286791D1 /* PlaybackSyncEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64D26BC6C6E3018DC56ED470 /* PlaybackSyncEngine.swift */; };
 		2EF3C70C5C943BC762437527 /* GoogleDriveSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = F610E83180951504B6804CAF /* GoogleDriveSync.swift */; };
 		303A87FAB87E127745E61A8A /* Goodness Of God-chords-Ab.pdf in Resources */ = {isa = PBXBuildFile; fileRef = A6B63466886982F071B7BC91 /* Goodness Of God-chords-Ab.pdf */; };
+		321B6A12F6BAD3CE52A6C706 /* PadPacks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 859BE08F0055F03AFF7F6159 /* PadPacks.swift */; };
 		35B887185C3446B0A7A15D00 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 18F217431FCFBDA2D948BF85 /* Assets.xcassets */; };
 		3B125EAA9BDFF3924CC3861B /* O Come O Come Emmanuel (Veni Emmanuel)-chords-Em.pdf in Resources */ = {isa = PBXBuildFile; fileRef = 2810C66E88BA23020D1CB4A5 /* O Come O Come Emmanuel (Veni Emmanuel)-chords-Em.pdf */; };
 		3E5E1B8230DD2B52B1CDF795 /* PDFSongs.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1A5BA7E448D4DA7AF76F21D /* PDFSongs.swift */; };
@@ -60,6 +62,7 @@
 		B15C6345E582646960E1826C /* SongView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A468E4AEE93F9977B5A332E /* SongView.swift */; };
 		B1AF04A2A02CC3C57A1CB5D5 /* MIDIController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 612802D3AC5B7FD50E44A145 /* MIDIController.swift */; };
 		B5F4F951EB4787FBB487E842 /* AIViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1669DC711DD54201DAD6ED78 /* AIViews.swift */; };
+		BAF097EE920595C7069EA78C /* StageAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5F16D7AF544BB752C1B00F1 /* StageAudio.swift */; };
 		C21629D041DEBEB1BC954BA9 /* HelixStadium.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDBEFFE214F3C422DF0B9ECB /* HelixStadium.swift */; };
 		C2BD641BB4A6A8BA4DBAD647 /* SetList.swift in Sources */ = {isa = PBXBuildFile; fileRef = 632281883DC5E105CAF56FC7 /* SetList.swift */; };
 		C2FC4A842656B03ECC732E39 /* NotesAndNextUp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4BE29341E15A4E650FA9B446 /* NotesAndNextUp.swift */; };
@@ -67,9 +70,11 @@
 		CBCB2F39D24FA7DF8E365F10 /* Printing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E9BDFB037C4244B90B476FC /* Printing.swift */; };
 		CD22E208E5EE5FB60DA6C967 /* ChartCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9EB08FE317E2A659031F22C2 /* ChartCapture.swift */; };
 		CDA0D06F1F8495B7BC77C50F /* MorningstarMC8.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DB01670C4333333D24C56D9 /* MorningstarMC8.swift */; };
+		D10965D3D872F536B121D518 /* PadSynth.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6A5D5501A7E5A7362C53E44 /* PadSynth.swift */; };
 		D53480A34A8E7338D5F6A057 /* Way Maker-chords-E.pdf in Resources */ = {isa = PBXBuildFile; fileRef = CDBFDF7E21566C93BA44FE75 /* Way Maker-chords-E.pdf */; };
 		D77A2543056C3F26BD86F23C /* AISetBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4EF5C844EA62ACC9B49F009 /* AISetBuilder.swift */; };
 		DBC1C47D4E8C675A3CA11ED7 /* Amazing Grace (SongSelect 22025).chordpro in Resources */ = {isa = PBXBuildFile; fileRef = 3A45187F87DBFD0FAE8A5C89 /* Amazing Grace (SongSelect 22025).chordpro */; };
+		E319F1A3405E4E817C2A4D91 /* NetworkJoin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 216BBBCFB9AFFFDB59CBF438 /* NetworkJoin.swift */; };
 		E5AF3756A5F6FDD5F84686F0 /* SetSharing.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8A2F22BDB2812B05F09E872 /* SetSharing.swift */; };
 		F4354D9EC2B4C9806AE1E48E /* This Is How I Thank The Lord-chords-G.pdf in Resources */ = {isa = PBXBuildFile; fileRef = 188AD18ACA037E4C924A1943 /* This Is How I Thank The Lord-chords-G.pdf */; };
 		F81089CCCBC3A6EF5B96D9D0 /* BluetoothMIDI.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC4438900E261297DD1A442D /* BluetoothMIDI.swift */; };
@@ -84,6 +89,7 @@
 		18F217431FCFBDA2D948BF85 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		1A60633CCE04B60462937752 /* Guitars.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Guitars.swift; sourceTree = "<group>"; };
 		1DB04444EAE1AF678B06E54D /* SongSelectImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongSelectImport.swift; sourceTree = "<group>"; };
+		216BBBCFB9AFFFDB59CBF438 /* NetworkJoin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkJoin.swift; sourceTree = "<group>"; };
 		21A29976A890994F13ECF760 /* ChartStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChartStyle.swift; sourceTree = "<group>"; };
 		23840792A5816EF08D21098D /* LinkKitResources.bundle */ = {isa = PBXFileReference; lastKnownFileType = wrapper.cfbundle; path = LinkKitResources.bundle; sourceTree = "<group>"; };
 		2648D34FE305C6F093367C1B /* ChartInk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChartInk.swift; sourceTree = "<group>"; };
@@ -106,6 +112,7 @@
 		632281883DC5E105CAF56FC7 /* SetList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetList.swift; sourceTree = "<group>"; };
 		64D26BC6C6E3018DC56ED470 /* PlaybackSyncEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackSyncEngine.swift; sourceTree = "<group>"; };
 		6B91C7F828BB31FF7805FA0A /* StageCharts-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "StageCharts-Bridging-Header.h"; sourceTree = "<group>"; };
+		6E5441656FC78FAF642365D2 /* ClickViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClickViews.swift; sourceTree = "<group>"; };
 		6FC899D2D34CC1FB2328FC83 /* CCLIReport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CCLIReport.swift; sourceTree = "<group>"; };
 		7240A0591BF363D3AB174FED /* AIAssistant.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIAssistant.swift; sourceTree = "<group>"; };
 		73AACB4E0A30E0240AB31857 /* DeviceProfiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceProfiles.swift; sourceTree = "<group>"; };
@@ -113,6 +120,7 @@
 		819548E19474BA1CE0510CBE /* MIDIClock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MIDIClock.swift; sourceTree = "<group>"; };
 		835FF201BACD215B8E46EB27 /* RigViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RigViews.swift; sourceTree = "<group>"; };
 		848C1F223AC098EBA0FBA387 /* HelixHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HelixHistory.swift; sourceTree = "<group>"; };
+		859BE08F0055F03AFF7F6159 /* PadPacks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PadPacks.swift; sourceTree = "<group>"; };
 		85DF11484BEEE6BFEB620B20 /* Viewer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Viewer.swift; sourceTree = "<group>"; };
 		8A468E4AEE93F9977B5A332E /* SongView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongView.swift; sourceTree = "<group>"; };
 		95B4C1866A796441E7256D37 /* HelixControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HelixControls.swift; sourceTree = "<group>"; };
@@ -122,6 +130,8 @@
 		A02822CFB3306464EED52B15 /* onsong_replacement */ = {isa = PBXFileReference; lastKnownFileType = folder; name = onsong_replacement; path = .; sourceTree = SOURCE_ROOT; };
 		A4278AE6C351D6B6B365E095 /* What A Beautiful Name-chords-D.pdf */ = {isa = PBXFileReference; lastKnownFileType = image.pdf; path = "What A Beautiful Name-chords-D.pdf"; sourceTree = "<group>"; };
 		A529E482C2E62486113D4529 /* CustomDevices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomDevices.swift; sourceTree = "<group>"; };
+		A5F16D7AF544BB752C1B00F1 /* StageAudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StageAudio.swift; sourceTree = "<group>"; };
+		A6A5D5501A7E5A7362C53E44 /* PadSynth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PadSynth.swift; sourceTree = "<group>"; };
 		A6B63466886982F071B7BC91 /* Goodness Of God-chords-Ab.pdf */ = {isa = PBXFileReference; lastKnownFileType = image.pdf; path = "Goodness Of God-chords-Ab.pdf"; sourceTree = "<group>"; };
 		AA4DBFF941F031E7FCD6B8CD /* HelixViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HelixViews.swift; sourceTree = "<group>"; };
 		AC0A2D639B81A1C3613FF5C3 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
@@ -226,6 +236,7 @@
 				2648D34FE305C6F093367C1B /* ChartInk.swift */,
 				21A29976A890994F13ECF760 /* ChartStyle.swift */,
 				41BB546B7D9658C33A57F9DB /* ChordDiagram.swift */,
+				6E5441656FC78FAF642365D2 /* ClickViews.swift */,
 				395E6505D40E633228624D82 /* ConnectionsView.swift */,
 				60880C5D22BD5AC229020529 /* ContentView.swift */,
 				59CA50438F4DB4E4AB0E54B7 /* ControllerSections.swift */,
@@ -247,8 +258,11 @@
 				EAC8109AF3F38CCE238F1A25 /* MIDIRouteMap.swift */,
 				F61072584D1025027F4B4F1E /* MIDIRouter.swift */,
 				5DB01670C4333333D24C56D9 /* MorningstarMC8.swift */,
+				216BBBCFB9AFFFDB59CBF438 /* NetworkJoin.swift */,
 				4BE29341E15A4E650FA9B446 /* NotesAndNextUp.swift */,
 				55FBD50C2C4893DEB5077DD6 /* OnSongImporter.swift */,
+				859BE08F0055F03AFF7F6159 /* PadPacks.swift */,
+				A6A5D5501A7E5A7362C53E44 /* PadSynth.swift */,
 				0A1DCCB6F35B8956361516AF /* PageTurn.swift */,
 				F1A5BA7E448D4DA7AF76F21D /* PDFSongs.swift */,
 				64D26BC6C6E3018DC56ED470 /* PlaybackSyncEngine.swift */,
@@ -261,6 +275,7 @@
 				091B996D7D21DDF52EDF2838 /* SongLibrary.swift */,
 				1DB04444EAE1AF678B06E54D /* SongSelectImport.swift */,
 				8A468E4AEE93F9977B5A332E /* SongView.swift */,
+				A5F16D7AF544BB752C1B00F1 /* StageAudio.swift */,
 				6B91C7F828BB31FF7805FA0A /* StageCharts-Bridging-Header.h */,
 				361823FFCAF73327E5C09571 /* StageChartsApp.swift */,
 				85DF11484BEEE6BFEB620B20 /* Viewer.swift */,
@@ -401,6 +416,7 @@
 				0EBFFA3014D047715F62332E /* ChartInk.swift in Sources */,
 				463DDD461CC8CF7012C73666 /* ChartStyle.swift in Sources */,
 				61439E4ACA0CF81350248FF7 /* ChordDiagram.swift in Sources */,
+				204EAC54EB683347576A3802 /* ClickViews.swift in Sources */,
 				008210B327AA7678FA57E20D /* ConnectionsView.swift in Sources */,
 				70260258E1BF55CC5785D8B7 /* ContentView.swift in Sources */,
 				47656FF92713AEB99CA09BDB /* ControllerSections.swift in Sources */,
@@ -421,9 +437,12 @@
 				5A8DB10D6790B0630E697853 /* MIDIRouteMap.swift in Sources */,
 				9568F080B46CC2BBB7C9EA0A /* MIDIRouter.swift in Sources */,
 				CDA0D06F1F8495B7BC77C50F /* MorningstarMC8.swift in Sources */,
+				E319F1A3405E4E817C2A4D91 /* NetworkJoin.swift in Sources */,
 				C2FC4A842656B03ECC732E39 /* NotesAndNextUp.swift in Sources */,
 				AFAFE8471767F73ACB5F5E83 /* OnSongImporter.swift in Sources */,
 				3E5E1B8230DD2B52B1CDF795 /* PDFSongs.swift in Sources */,
+				321B6A12F6BAD3CE52A6C706 /* PadPacks.swift in Sources */,
+				D10965D3D872F536B121D518 /* PadSynth.swift in Sources */,
 				99459916D318ACB44D7E4D47 /* PageTurn.swift in Sources */,
 				21E310C2C080D23C286791D1 /* PlaybackSyncEngine.swift in Sources */,
 				67862352AB7F214372D0D397 /* PlaybackSyncView.swift in Sources */,
@@ -435,6 +454,7 @@
 				98C9B59C2C8F432C3B80A56B /* SongLibrary.swift in Sources */,
 				764CC3F88BD4AFA421CEAD58 /* SongSelectImport.swift in Sources */,
 				B15C6345E582646960E1826C /* SongView.swift in Sources */,
+				BAF097EE920595C7069EA78C /* StageAudio.swift in Sources */,
 				0272F65122764D1B0C4C5682 /* StageChartsApp.swift in Sources */,
 				834E05197C2DBE3C8BD7938D /* Viewer.swift in Sources */,
 			);

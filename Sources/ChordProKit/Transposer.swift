@@ -162,3 +162,22 @@ public enum TransposeError: Error, CustomStringConvertible {
     case missingSourceKey
     public var description: String { "Song has no {key: ...} directive; transpose by semitones instead." }
 }
+
+extension Key {
+    /// The key named in a pad recording's file name ("Pad - C#.m4a", "Ambient_Db_Major.wav", "03 F Sharp.mp3"),
+    /// or nil when none is. Only a capitalised note letter counts, so words like "a" and "be" aren't read as keys;
+    /// when several appear, the last one wins (pack names tend to come first).
+    public static func inFileName(_ name: String) -> Key? {
+        let stem = (name as NSString).deletingPathExtension
+        let tokens = stem.split { !($0.isLetter || $0.isNumber || $0 == "#" || $0 == "♯" || $0 == "♭") }.map(String.init)
+        var found: Key?
+        for (i, raw) in tokens.enumerated() {
+            guard let first = raw.first, "ABCDEFG".contains(first) else { continue }
+            var t = raw.replacingOccurrences(of: "♯", with: "#").replacingOccurrences(of: "♭", with: "b")
+            let next = i + 1 < tokens.count ? tokens[i + 1].lowercased() : ""
+            if t.count == 1, next == "sharp" { t += "#" } else if t.count == 1, next == "flat" { t += "b" }
+            if let k = Key(t) { found = k }
+        }
+        return found
+    }
+}

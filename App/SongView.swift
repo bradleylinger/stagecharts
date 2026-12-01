@@ -105,7 +105,10 @@ struct SongView: View {
             if let (a, b) = transitionPair { TransitionSheet(from: a, to: b, capo: capo) }
         }
         // MIDI clock (send mode) follows the song on screen.
-        .task(id: "\(file.id)|\(library.tempo(for: file) ?? 0)") { midi.songTempoChanged(library.tempo(for: file)) }
+        .task(id: "\(file.id)|\(library.tempo(for: file) ?? 0)|\(file.song.time ?? "")|\(currentKey?.description ?? "")|\(library.settings(for: file.id).audio?.signature ?? "")") {
+            midi.songTempoChanged(library.tempo(for: file), songID: file.id, time: file.song.time, key: currentKey,
+                                  choices: library.settings(for: file.id).audio)
+        }
     }
 
     /// This song and the next one in the set, both in the sounding key (no capo), for transition ideas.
@@ -148,8 +151,10 @@ struct SongView: View {
         }
         .sheet(isPresented: $editingInfo) {
             TempoEditor(tempo: library.tempo(for: file) ?? 0, chartTempo: file.song.tempo.flatMap { Int($0) },
-                        time: file.song.time ?? "4/4") { bpm, time in
+                        time: file.song.time ?? "4/4", audio: library.settings(for: file.id).audio ?? SongAudio(),
+                        padSounds: midi.audio.soundChoices) { bpm, time, audio in
                 let chart = file.song.tempo.flatMap { Int($0) }
+                library.update(file.id) { $0.audio = audio.isDefault ? nil : audio }
                 library.setTempoAndTime(file.id, ourTempo: (bpm == 0 || bpm == chart) ? nil : bpm, time: time)
             }
         }
@@ -256,8 +261,10 @@ struct SongView: View {
         .sheet(isPresented: $editingInfo) {
             TempoEditor(tempo: library.tempo(for: file) ?? 0,
                         chartTempo: file.song.tempo.flatMap { Int($0) },
-                        time: file.song.time ?? "4/4") { bpm, time in
+                        time: file.song.time ?? "4/4", audio: library.settings(for: file.id).audio ?? SongAudio(),
+                        padSounds: midi.audio.soundChoices) { bpm, time, audio in
                 let chart = file.song.tempo.flatMap { Int($0) }
+                library.update(file.id) { $0.audio = audio.isDefault ? nil : audio }
                 library.setTempoAndTime(file.id, ourTempo: (bpm == 0 || bpm == chart) ? nil : bpm, time: time)
             }
         }
@@ -465,6 +472,7 @@ struct SongView: View {
         case .keyUp: shift(1)
         case .keyDown: shift(-1)
         case .selectProgram, .selectSong, .selectSetPosition, .nextSong, .previousSong: break   // ContentView
+        case .clickStartStop, .tapTempo, .padOnOff, .padEngage: break                                                  // StageAudio
         }
     }
 
@@ -575,7 +583,10 @@ struct SongView: View {
                 Label(tempoLabel, systemImage: "metronome")
                     .labelStyle(.titleAndIcon)
             }
-            .help("Tempo (BPM) and time signature")
+            .help("Tempo (BPM), time signature, and this song's click and pad")
+
+            ClickToolbarButton(audio: midi.audio)
+            PadToolbarButton(audio: midi.audio)
 
             #if os(iOS)
             if file.pdfURL == nil {

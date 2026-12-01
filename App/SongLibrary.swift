@@ -18,10 +18,11 @@ struct SongSettings: Codable, Equatable {
     var notes: [SongNote] = []
     var tempo: Int? = nil              // the BPM we play it at (nil = use the chart's tempo)
     var midiTrigger: MIDITrigger? = nil   // message that selects this song (CC, note or program)
+    var audio: SongAudio? = nil           // this song's own click and pad choices (nil = as in Settings)
 
     init() {}
 
-    enum CodingKeys: String, CodingKey { case semitones, capo, fontScale, notes, tempo, midiTrigger, midiProgram }
+    enum CodingKeys: String, CodingKey { case semitones, capo, fontScale, notes, tempo, midiTrigger, midiProgram, audio }
 
     init(from decoder: Decoder) throws {   // tolerate settings files from older versions
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -31,6 +32,7 @@ struct SongSettings: Codable, Equatable {
         notes = try c.decodeIfPresent([SongNote].self, forKey: .notes) ?? []
         tempo = try c.decodeIfPresent(Int.self, forKey: .tempo)
         midiTrigger = try c.decodeIfPresent(MIDITrigger.self, forKey: .midiTrigger)
+        audio = try? c.decodeIfPresent(SongAudio.self, forKey: .audio)
         if midiTrigger == nil, let p = try c.decodeIfPresent(Int.self, forKey: .midiProgram) {
             midiTrigger = MIDITrigger(.programChange, p)
         }
@@ -44,6 +46,7 @@ struct SongSettings: Codable, Equatable {
         if !notes.isEmpty { try c.encode(notes, forKey: .notes) }
         try c.encodeIfPresent(tempo, forKey: .tempo)
         try c.encodeIfPresent(midiTrigger, forKey: .midiTrigger)
+        if let audio, !audio.isDefault { try c.encode(audio, forKey: .audio) }
     }
 }
 

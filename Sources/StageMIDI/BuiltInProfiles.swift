@@ -95,7 +95,11 @@ public enum BuiltInProfiles {
             { "id": "keyDown", "title": "Key down ½ step", "message": "action" },
             { "id": "scrollPosition", "title": "Scroll position", "message": "action", "value": { "range": [0, 127] } },
             { "id": "scrollKnob", "title": "Scroll knob", "message": "action" },
-            { "id": "goToSection", "title": "Go to section", "message": "action", "value": { "range": [1, 127] } }
+            { "id": "goToSection", "title": "Go to section", "message": "action", "value": { "range": [1, 127] } },
+            { "id": "clickStartStop", "title": "Click start / stop", "message": "action" },
+            { "id": "tapTempo", "title": "Tap tempo", "message": "action" },
+            { "id": "padOnOff", "title": "Pad on / off", "message": "action" },
+            { "id": "padEngage", "title": "Pad: change to the new key", "message": "action" }
           ]
         }
         """,

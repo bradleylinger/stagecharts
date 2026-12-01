@@ -72,6 +72,10 @@
 	<integer>3600</integer>
 	<key>StageChartsGoogleClientID</key>
 	<string>647215029653-gkhrq68kcvtkqu768atsmf1bvt3p3enj.apps.googleusercontent.com</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
 	<key>UTExportedTypeDeclarations</key>
 	<array>
 		<dict>

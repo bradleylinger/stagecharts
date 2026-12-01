@@ -173,7 +173,10 @@ struct ViewerSongView: View {
 
     var body: some View {
         content
-            .task(id: "\(file.id)|\(library.tempo(for: file) ?? 0)") { midi.songTempoChanged(library.tempo(for: file)) }
+            .task(id: "\(file.id)|\(library.tempo(for: file) ?? 0)|\(rendered.soundingKey?.description ?? "")|\(settings.audio?.signature ?? "")") {
+                midi.songTempoChanged(library.tempo(for: file), songID: file.id, time: file.song.time, key: rendered.soundingKey,
+                                      choices: settings.audio)
+            }
     }
 
     @ViewBuilder private var content: some View {

@@ -27,6 +27,7 @@ targets:
         SUEnableAutomaticChecks: true
         SUScheduledCheckInterval: 3600
         SUAutomaticallyUpdate: true
+        UIBackgroundModes: [audio]
         NSBonjourServices: [_apple-midi._udp, _stagecharts._tcp, _stagecharts._udp]
         UTExportedTypeDeclarations:
           - UTTypeIdentifier: com.bradlinger.stagecharts.set

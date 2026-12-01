@@ -87,3 +87,19 @@ final class ChordWordTests: XCTestCase {
         XCTAssertEqual(ChordProDocument.chordOnlyLine("Am7(4) C2 (1st x to V.1)"), "[Am7(4)] [C2] [(1st x to V.1)]")
     }
 }
+
+final class PadFileNameTests: XCTestCase {
+    func testKeysInPadFileNames() {
+        func root(_ n: String) -> Int? { Key.inFileName(n)?.root }
+        XCTAssertEqual(root("C.wav"), 0)
+        XCTAssertEqual(root("Pad - C#.m4a"), 1)
+        XCTAssertEqual(root("Ambient_Db_Major.wav"), 1)
+        XCTAssertEqual(root("03 F Sharp.mp3"), 6)
+        XCTAssertEqual(root("Warm Pad Bb.aif"), 10)
+        XCTAssertEqual(root("Foundations - E♭.m4a"), 3)
+        XCTAssertEqual(root("A Pad in G.wav"), 7)
+        XCTAssertEqual(root("Bm.wav"), 11)
+        XCTAssertNil(Key.inFileName("ambient pad.wav"))
+        XCTAssertNil(Key.inFileName("Drone 1.wav"))
+    }
+}

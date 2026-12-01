@@ -1,4 +1,5 @@
 import SwiftUI
+import ChordProKit
 #if os(macOS)
 import Sparkle
 
@@ -125,6 +126,80 @@ struct StageChartsApp: App {
 
     /// Developer hook: STAGECHARTS_EXPORT_PDF=/path.pdf exports the active set as a PDF, then quits.
     private func exportForTesting() {
+        #if os(macOS) && DEBUG
+        if ProcessInfo.processInfo.environment["STAGECHARTS_CLICK_TEST"] != nil {
+            for (bpm, time, countIn, routing, ch) in [(120.0, "4/4", nil, AudioRouting.together, 2), (90.0, "6/8", nil, .clickLeft, 2),
+                                                      (100.0, "3/4", Optional(1), .clickRight, 2), (120.0, "4/4", nil, .outputs, 4)] {
+                let r = StageAudio.debugRender(bpm: bpm, time: time, countInBars: countIn, routing: routing, channels: ch,
+                                               seconds: 4, link: midi.link)
+                let gaps = zip(r.onsets.dropFirst(), r.onsets).map { Double($0 - $1) / 48000 }
+                print("CLICK \(bpm) \(time) countIn=\(countIn.map(String.init) ?? "-") \(routing.rawValue): \(r.onsets.count) clicks, first at \(r.onsets.first ?? -1), gaps \(gaps.map { String(format: "%.3f", $0) }.joined(separator: " ")), peaks \(r.peaks.map { String(format: "%.2f", $0) })")
+            }
+            exit(0)
+        }
+        if let out = ProcessInfo.processInfo.environment["STAGECHARTS_PAD_TEST"] {
+            func wav(_ samples: [Float], _ name: String) {
+                var d = Data()
+                func u32(_ v: UInt32) { withUnsafeBytes(of: v.littleEndian) { d.append(contentsOf: $0) } }
+                func u16(_ v: UInt16) { withUnsafeBytes(of: v.littleEndian) { d.append(contentsOf: $0) } }
+                d.append(contentsOf: Array("RIFF".utf8)); u32(UInt32(36 + samples.count * 4)); d.append(contentsOf: Array("WAVEfmt ".utf8))
+                u32(16); u16(3); u16(2); u32(48000); u32(48000 * 8); u16(8); u16(32)
+                d.append(contentsOf: Array("data".utf8)); u32(UInt32(samples.count * 4))
+                samples.withUnsafeBytes { d.append(contentsOf: $0) }
+                try? d.write(to: URL(fileURLWithPath: out + "/" + name))
+            }
+            /// 10 s: the first sound in E for 3 s, then G, off at 7 s, then the tail.
+            func run(_ name: String, first: (PadSynth) -> Void, second: (PadSynth) -> Void) {
+                let pad = PadSynth(); pad.chord = .triad; pad.fadeSeconds = 2
+                first(pad); pad.requestSerial = 1; pad.on = true
+                var samples: [Float] = [], cpu = 0.0, sum = 0.0, switched = false
+                for block in 0..<(10 * 48000 / 512) {
+                    let t = Double(block * 512) / 48000
+                    if t >= 3 && !switched { second(pad); pad.requestSerial = 2; switched = true }
+                    if t >= 7 { pad.on = false }
+                    let t0 = Date()
+                    pad.render(frames: 512, rate: 48000)
+                    cpu += Date().timeIntervalSince(t0)
+                    for i in 0..<512 {
+                        samples.append(pad.scratchL[i]); samples.append(pad.scratchR[i])
+                        if t >= 1 && t < 3 { sum += Double(pad.scratchL[i] * pad.scratchL[i]) }
+                    }
+                }
+                wav(samples, "pad-\(name).wav")
+                print("PAD \(name): 10 s rendered in \(String(format: "%.3f", cpu)) s, peak \(String(format: "%.2f", samples.map(abs).max() ?? 0)), rms 1-3 s \(String(format: "%.3f", (sum / 96000).squareRoot())), audible at end \(pad.audible)")
+            }
+            for patch in PadPatch.allCases {
+                run(patch.rawValue, first: { $0.requestPatch = patch; $0.requestRoot = 4 }, second: { $0.requestRoot = 7 })
+            }
+            // A "recording": 20 s of a soft C4 tone with its octave, saved as a WAV and loaded like a pack file.
+            var tone: [Float] = []
+            for i in 0..<(20 * 48000) {
+                let x = Double(i) / 48000 * 2 * .pi * 261.63
+                let v = Float(0.3 * sin(x) + 0.1 * sin(2 * x))
+                tone += [v, v]
+            }
+            wav(tone, "source-C.wav")
+            let pack = PadPack(name: "Test", files: [0: URL(fileURLWithPath: out + "/source-C.wav")])
+            print("PACK nearest: E → \(pack.file(for: 4).map { "C +\($0.semitones)" } ?? "-"), G → \(pack.file(for: 7).map { "C \($0.semitones)" } ?? "-")")
+            do {
+                let loop = try PadLoop.load(URL(fileURLWithPath: out + "/source-C.wav"))
+                print("LOOP frames \(loop.frames) (\(String(format: "%.1f", Double(loop.frames) / loop.rate)) s)")
+                let raw = Unmanaged.passUnretained(loop).toOpaque()
+                // C, then D (the C file 2 semitones up): a pack missing D.
+                run("loop", first: { $0.requestLoop = raw; $0.requestRoot = 0 },
+                    second: { $0.requestLoop = raw; $0.requestRoot = 2; $0.requestPitch = pow(2, 2.0 / 12) })
+                withExtendedLifetime(loop) {}
+            } catch { print("LOOP ERROR \(error)") }
+            exit(0)
+        }
+        if ProcessInfo.processInfo.environment["STAGECHARTS_ENGINE_TEST"] != nil {
+            Task { @MainActor in
+                midi.audio.songChanged(id: "test", bpm: 120, time: "4/4", key: Key("D"))
+                print("ENGINE " + (await midi.audio.debugSilentRun()))
+                exit(0)
+            }
+        }
+        #endif
         #if os(macOS)
         if let backup = ProcessInfo.processInfo.environment["STAGECHARTS_IMPORT_ONSONG"] {
             do {

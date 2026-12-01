@@ -83,11 +83,13 @@ struct RigProfile: Codable, Equatable {
     var morningstar = Morningstar()
     var backingTracks = BackingTracks()
     var rules: [SongRule] = []
+    /// Names for controller messages ("MC8 Switch A" for CC 80), keyed by `MIDITrigger.nameKey`.
+    var controlNames: [String: String] = [:]
 
     init() {}
 
     // Tolerant decoding: files from other versions may lack keys.
-    enum CodingKeys: String, CodingKey { case version, devices, helix, morningstar, backingTracks, rules }
+    enum CodingKeys: String, CodingKey { case version, devices, helix, morningstar, backingTracks, rules, controlNames }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         version = try c.decodeIfPresent(Int.self, forKey: .version) ?? 1
@@ -96,6 +98,7 @@ struct RigProfile: Codable, Equatable {
         morningstar = (try? c.decodeIfPresent(Morningstar.self, forKey: .morningstar)) ?? Morningstar()
         backingTracks = (try? c.decodeIfPresent(BackingTracks.self, forKey: .backingTracks)) ?? BackingTracks()
         rules = (try? c.decodeIfPresent([SongRule].self, forKey: .rules)) ?? []
+        controlNames = (try? c.decodeIfPresent([String: String].self, forKey: .controlNames)) ?? [:]
     }
 
     static let fileName = "rig.json"
@@ -355,4 +358,10 @@ final class RigStore: ObservableObject {
         guard sendsHere, let r = rule(.helix, snapshot: snapshot), isLive(r) else { return }
         midi.send(rule: r, song: song)
     }
+}
+
+
+extension MIDITrigger {
+    /// Identifies the message for naming, whatever channel it was learned on: "controlChange-80".
+    var nameKey: String { "\(kind.rawValue)-\(number)" }
 }

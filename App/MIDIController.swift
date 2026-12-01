@@ -70,6 +70,8 @@ struct MIDILogEntry: Identifiable {
 /// What learn mode is waiting to assign.
 enum LearnTarget: Equatable {
     case action(StageAction)
+    /// From Connections: adds a trigger for the action (its second one if it already has one).
+    case addAction(StageAction)
     case song(id: String)
 }
 
@@ -89,6 +91,8 @@ final class MIDIController: ObservableObject {
     @Published private(set) var status = "Starting…"
     @Published var learning: LearnTarget?
     @Published private(set) var learnNotice: String?
+    /// The last trigger learned from Connections (for naming it).
+    @Published var lastLearned: MIDITrigger?
 
     /// Wired to the song library by the app.
     var songTriggers: () -> [(id: String, trigger: MIDITrigger)] = { [] }
@@ -386,6 +390,22 @@ final class MIDIController: ObservableObject {
             onActionClaimedTrigger?(trigger)
             learnNotice = "\(action.title) ← \(trigger)"
                 + (displaced.map { " (removed from \($0.title))" } ?? "")
+        case .addAction(let action):
+            guard var trigger = MIDITrigger(learning: m, for: action) else { return false }
+            if mapping.listenChannel != 0 { trigger.channel = nil }
+            var displaced: StageAction?
+            if mapping.bindings[action.rawValue] == nil || mapping.bindings[action.rawValue] == trigger {
+                displaced = mapping.assign(trigger, to: action)
+            } else {
+                for other in StageAction.allCases where other != action {
+                    if mapping.bindings[other.rawValue] == trigger { mapping.bindings[other.rawValue] = nil; displaced = other }
+                    if mapping.extraBindings[other.rawValue] == trigger { mapping.extraBindings[other.rawValue] = nil; displaced = other }
+                }
+                mapping.extraBindings[action.rawValue] = trigger
+            }
+            onActionClaimedTrigger?(trigger)
+            lastLearned = trigger
+            learnNotice = "\(action.title) ← \(trigger)" + (displaced.map { " (removed from \($0.title))" } ?? "")
         case .song(let id):
             guard var trigger = MIDITrigger(learningForSong: m) else { return false }
             if mapping.listenChannel != 0 { trigger.channel = nil }

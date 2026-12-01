@@ -3,8 +3,14 @@ import SwiftUI
 import Sparkle
 
 /// Sparkle auto-updater (Mac only): checks the GitHub releases appcast daily.
+/// Development builds (Debug, numbered 1.0.0 / 1) never start it: the public release would otherwise
+/// install itself over the build being tested.
 final class AppUpdater {
+    #if DEBUG
+    let controller = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: nil, userDriverDelegate: nil)
+    #else
     let controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+    #endif
 }
 #endif
 

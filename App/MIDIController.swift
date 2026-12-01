@@ -128,7 +128,7 @@ final class MIDIController: ObservableObject {
     @Published private(set) var outputs: [MIDIEndpointInfo] = []
     /// Ableton Link (see LinkSession.swift).
     let link = LinkSession()
-    /// iPad: joins a computer's network MIDI session itself and rejoins it (see NetworkJoin.swift).
+    /// Joins other devices' network MIDI sessions and rejoins them (see NetworkJoin.swift).
     let networkJoin = NetworkJoiner()
     /// The click (and later pads): StageCharts' own audio (see StageAudio.swift).
     lazy var audio = StageAudio(link: link)

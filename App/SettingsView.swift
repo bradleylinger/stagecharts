@@ -25,6 +25,7 @@ struct SettingsView: View {
 
     @State private var showCCLIReport = false
     @AppStorage("chordTapHelp") private var chordTapHelp = true
+    @AppStorage(TuningSetting.key) private var guitarTuning = GuitarTuning.standard.name
 
     // MARK: Categories
 
@@ -285,8 +286,13 @@ struct SettingsView: View {
                 }
                 Section {
                     Toggle("Tap a chord to see how to play it", isOn: $chordTapHelp)
+                    Picker("Guitar tuning", selection: $guitarTuning) {
+                        ForEach(GuitarTuning.presets) { p in
+                            Text(p.isStandard || p.name == p.spelled ? p.name : "\(p.name) (\(p.spelled))").tag(p.name)
+                        }
+                    }
                 } footer: {
-                    Text("Shows a guitar chord box (with other shapes up the neck) or a piano keyboard. Turn off if you tap the chart to hide the toolbar during a set.")
+                    Text("Shows a guitar chord box (with other shapes up the neck) or a piano keyboard. Turn off if you tap the chart to hide the toolbar during a set. Chord boxes use the guitar tuning above; a song can choose its own with a {tuning: DADGAD} line (a tuning name like Drop D or Open G, or six notes low to high).")
                 }
             case .band:
                 bandSection

@@ -149,15 +149,81 @@ public struct GuitarFingering: Equatable, Hashable {
     public var tab: String { frets.map { $0 < 0 ? "x" : ($0 > 9 ? "(\($0))" : String($0)) }.joined() }
 }
 
+/// A six-string guitar tuning, low string first.
+public struct GuitarTuning: Equatable, Hashable, Identifiable {
+    public let name: String
+    /// MIDI note numbers of the open strings, low to high.
+    public let notes: [Int]
+    public var id: String { name }
+    public var isStandard: Bool { notes == GuitarTuning.standard.notes }
+
+    public init(name: String, notes: [Int]) { self.name = name; self.notes = notes }
+
+    static let names = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
+    /// "D A D G A D"
+    public var stringNames: [String] { notes.map { Self.names[$0 % 12] } }
+    /// "DADGAD"
+    public var spelled: String { stringNames.joined() }
+
+    public static let standard = GuitarTuning(name: "Standard", notes: [40, 45, 50, 55, 59, 64])
+    public static let presets: [GuitarTuning] = [
+        standard,
+        .init(name: "Half step down", notes: [39, 44, 49, 54, 58, 63]),
+        .init(name: "Whole step down", notes: [38, 43, 48, 53, 57, 62]),
+        .init(name: "Drop D", notes: [38, 45, 50, 55, 59, 64]),
+        .init(name: "Drop C", notes: [36, 43, 48, 53, 57, 62]),
+        .init(name: "DADGAD", notes: [38, 45, 50, 55, 57, 62]),
+        .init(name: "Open D", notes: [38, 45, 50, 54, 57, 62]),
+        .init(name: "Open G", notes: [38, 43, 50, 55, 59, 62]),
+        .init(name: "Open E", notes: [40, 47, 52, 56, 59, 64]),
+        .init(name: "Open C", notes: [36, 43, 48, 55, 60, 64]),
+        .init(name: "Open A", notes: [40, 45, 52, 57, 61, 64]),
+    ]
+    private static let aliases: [String: String] = [
+        "std": "Standard", "e": "Standard", "eadgbe": "Standard",
+        "halfstepdown": "Half step down", "halfstep": "Half step down", "eb": "Half step down", "ebstandard": "Half step down",
+        "wholestepdown": "Whole step down", "wholestep": "Whole step down", "d": "Whole step down", "dstandard": "Whole step down",
+        "dropd": "Drop D", "dropc": "Drop C", "opend": "Open D", "openg": "Open G", "opene": "Open E",
+        "openc": "Open C", "opena": "Open A",
+    ]
+
+    /// Reads a tuning name ("DADGAD", "Drop D", "Open G", "Eb", "half step down") or six notes, low to high
+    /// ("D A D G A D", "DGDGBD", "Eb Ab Db Gb Bb Eb"). nil if it isn't one.
+    public static func parse(_ text: String) -> GuitarTuning? {
+        let t = text.trimmingCharacters(in: .whitespaces)
+        guard !t.isEmpty else { return nil }
+        let key = t.lowercased().filter { $0.isLetter || $0.isNumber || $0 == "#" }
+        if let p = presets.first(where: { $0.name.lowercased().filter { $0.isLetter } == key }) { return p }
+        if let n = aliases[key], let p = presets.first(where: { $0.name == n }) { return p }
+        // Six note names.
+        var pcs: [Int] = []
+        let chars = Array(t.filter { !$0.isWhitespace && $0 != "-" && $0 != "," })
+        var i = 0
+        while i < chars.count {
+            guard let base = ["C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11][String(chars[i]).uppercased()] else { return nil }
+            var pc = base; i += 1
+            if i < chars.count, chars[i] == "#" || chars[i] == "♯" { pc += 1; i += 1 }
+            else if i < chars.count, chars[i] == "b" || chars[i] == "♭" { pc -= 1; i += 1 }
+            pcs.append((pc + 12) % 12)
+        }
+        guard pcs.count == 6 else { return nil }
+        // Low string between B1 and Bb2; each string above is the next higher note with that name.
+        var notes = [35 + (pcs[0] - 11 + 12) % 12]
+        for pc in pcs.dropFirst() { var n = notes.last! + 1; while n % 12 != pc { n += 1 }; notes.append(n) }
+        if let p = presets.first(where: { $0.notes.map { $0 % 12 } == notes.map { $0 % 12 } }) { return p }
+        return GuitarTuning(name: pcs.map { names[$0] }.joined(), notes: notes)
+    }
+}
+
 public enum Guitar {
     /// Standard tuning, MIDI note numbers of the open strings (E2 A2 D3 G3 B3 E4).
-    public static let tuning = [40, 45, 50, 55, 59, 64]
+    public static let tuning = GuitarTuning.standard.notes
 
-    /// Playable fingerings: the standard shape first (when it's a common chord), then others up the neck.
-    public static func fingerings(for c: ChordSpelling, limit: Int = 8) -> [GuitarFingering] {
+    /// Playable fingerings: the standard shape first (when it's a common chord in standard tuning), then others up the neck.
+    public static func fingerings(for c: ChordSpelling, tuning: GuitarTuning = .standard, limit: Int = 8) -> [GuitarFingering] {
         var out: [GuitarFingering] = []
-        if let tab = standard[key(c)] { out.append(fingering(tab)) }
-        for f in search(c, limit: limit + 1) where !out.contains(where: { $0.frets == f.frets }) { out.append(f) }
+        if tuning.isStandard, let tab = standard[key(c)] { out.append(fingering(tab)) }
+        for f in search(c, tuning: tuning.notes, limit: limit + 1) where !out.contains(where: { $0.frets == f.frets }) { out.append(f) }
         return Array(out.prefix(limit))
     }
 
@@ -205,7 +271,8 @@ public enum Guitar {
         return GuitarFingering(frets: frets, barre: barre)
     }
 
-    static func search(_ c: ChordSpelling, limit: Int) -> [GuitarFingering] {
+    static func search(_ c: ChordSpelling, tuning: [Int] = Guitar.tuning, limit: Int) -> [GuitarFingering] {
+        let alt = tuning != Guitar.tuning
         let pcs = c.pitchClasses
         let bass = c.bass ?? c.root
         let required = Set(c.intervals.filter { !c.optional.contains($0) }.map { (c.root + $0) % 12 })
@@ -224,7 +291,7 @@ public enum Guitar {
             var frets = [Int](repeating: -1, count: 6)
             func walk(_ s: Int) {
                 if s == 6 {
-                    if let scored = evaluate(frets, c: c, bass: bass, required: required), !seen.contains(frets) {
+                    if let scored = evaluate(frets, c: c, bass: bass, required: required, tuning: tuning, alt: alt), !seen.contains(frets) {
                         seen.insert(frets); results.append(scored)
                     }
                     return
@@ -236,7 +303,8 @@ public enum Guitar {
         return results.sorted { $0.1 < $1.1 }.prefix(limit).map(\.0)
     }
 
-    static func evaluate(_ frets: [Int], c: ChordSpelling, bass: Int, required: Set<Int>) -> (GuitarFingering, Double)? {
+    static func evaluate(_ frets: [Int], c: ChordSpelling, bass: Int, required: Set<Int>,
+                         tuning: [Int] = Guitar.tuning, alt: Bool = false) -> (GuitarFingering, Double)? {
         let played = frets.indices.filter { frets[$0] >= 0 }
         guard let low = played.first, played.count >= (c.intervals.count <= 2 ? 3 : 4) else { return nil }
         // Lowest note must be the bass (root, or the slash note).
@@ -252,8 +320,9 @@ public enum Guitar {
         let fretted = played.filter { frets[$0] > 0 }
         let minF = fretted.map { frets[$0] }.min() ?? 0, maxF = fretted.map { frets[$0] }.max() ?? 0
         guard maxF - minF <= 3 else { return nil }
-        // Open strings only go with shapes near the nut.
-        if played.contains(where: { frets[$0] == 0 }) && maxF > 4 { return nil }
+        // Open strings only go with shapes near the nut (in standard tuning; open and modal tunings
+        // are built for open strings ringing against shapes up the neck).
+        if played.contains(where: { frets[$0] == 0 }) && maxF > (alt ? 12 : 4) { return nil }
         var barre: GuitarFingering.Barre?
         var fingers = fretted.count
         if fingers > 4 || (minF >= 2 && fretted.filter { frets[$0] == minF }.count >= 2) {
@@ -263,17 +332,18 @@ public enum Guitar {
             // Every string under the barre must be fretted at or above it (no open/muted strings).
             guard (from...to).allSatisfy({ frets[$0] >= minF }) else {
                 if fingers > 4 { return nil }
-                return finish(frets, nil, fingers, played, inner, low, minF, c)
+                return finish(frets, nil, fingers, played, inner, low, minF, c, tuning, alt)
             }
             barre = .init(fret: minF, from: from, to: to)
             fingers = 1 + fretted.filter { frets[$0] > minF }.count
         }
         guard fingers <= 4 else { return nil }
-        return finish(frets, barre, fingers, played, inner, low, minF, c)
+        return finish(frets, barre, fingers, played, inner, low, minF, c, tuning, alt)
     }
 
     private static func finish(_ frets: [Int], _ barre: GuitarFingering.Barre?, _ fingers: Int, _ played: [Int],
-                               _ inner: Int, _ low: Int, _ minF: Int, _ c: ChordSpelling) -> (GuitarFingering, Double) {
+                               _ inner: Int, _ low: Int, _ minF: Int, _ c: ChordSpelling,
+                               _ tuning: [Int], _ alt: Bool) -> (GuitarFingering, Double) {
         let opens = played.filter { frets[$0] == 0 }.count
         let notes = Set(played.map { (tuning[$0] + frets[$0]) % 12 })
         let missingOptional = c.intervals.filter { c.optional.contains($0) && !notes.contains((c.root + $0) % 12) }.count
@@ -282,7 +352,11 @@ public enum Guitar {
         score += Double(inner) * 2.5
         score += Double(fingers) * 0.35
         score += barre == nil ? 0 : 1.2
-        score -= Double(opens) * (minF <= 3 ? 0.4 : -0.6)   // open strings with a high shape = awkward
+        if alt {
+            score -= Double(opens) * 0.7                     // open strings ringing is the point of these tunings
+        } else {
+            score -= Double(opens) * (minF <= 3 ? 0.4 : -0.6)   // open strings with a high shape = awkward
+        }
         score += Double(missingOptional) * 0.6
         if frets[5] < 0 { score += 0.7 }                // top string muted
         if low > 2 { score += 1.5 }                     // only the top 3–4 strings

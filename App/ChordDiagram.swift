@@ -34,6 +34,24 @@ private struct CompactSheet: ViewModifier {
     }
 }
 
+/// The song's own guitar tuning ({tuning: DADGAD} in its ChordPro), set by the song view.
+private struct SongTuningKey: EnvironmentKey { static let defaultValue: String? = nil }
+extension EnvironmentValues {
+    var songTuning: String? {
+        get { self[SongTuningKey.self] }
+        set { self[SongTuningKey.self] = newValue }
+    }
+}
+
+/// Settings → Chart: the guitar tuning chord boxes use unless a song says otherwise.
+enum TuningSetting {
+    static let key = "guitarTuning"
+    static func resolve(song: String?, setting: String) -> (GuitarTuning, fromSong: Bool) {
+        if let s = song, let t = GuitarTuning.parse(s) { return (t, true) }
+        return (GuitarTuning.parse(setting) ?? .standard, false)
+    }
+}
+
 enum ChordInstrument: String, CaseIterable, Identifiable {
     case guitar, piano
     var id: String { rawValue }
@@ -46,6 +64,9 @@ struct ChordHelpView: View {
     @AppStorage("chordHelpInstrument") private var instrumentRaw = ChordInstrument.guitar.rawValue
     @State private var shape = 0
     @State private var fingerings: [GuitarFingering] = []
+    @AppStorage(TuningSetting.key) private var tuningSetting = GuitarTuning.standard.name
+    @Environment(\.songTuning) private var songTuning
+    private var tuning: (GuitarTuning, fromSong: Bool) { TuningSetting.resolve(song: songTuning, setting: tuningSetting) }
 
     private var spelling: ChordSpelling? { ChordSpelling.parse(chord) }
     private var instrument: ChordInstrument { ChordInstrument(rawValue: instrumentRaw) ?? .guitar }
@@ -74,19 +95,40 @@ struct ChordHelpView: View {
         }
         .padding(20)
         .frame(minWidth: 300, idealWidth: 340, maxWidth: 420)
-        .task(id: chord) {
+        .task(id: "\(chord)|\(tuning.0.spelled)") {
             shape = 0
-            if let s = spelling { fingerings = Guitar.fingerings(for: s) }
+            if let s = spelling { fingerings = Guitar.fingerings(for: s, tuning: tuning.0) }
+        }
+    }
+
+    @ViewBuilder private var tuningRow: some View {
+        let (t, fromSong) = tuning
+        HStack {
+            if fromSong {
+                Text("Tuning: \(t.name == t.spelled ? t.name : "\(t.name) (\(t.spelled))") · from this song")
+                    .font(.callout).foregroundStyle(.secondary)
+            } else {
+                Picker("Tuning", selection: $tuningSetting) {
+                    ForEach(GuitarTuning.presets) { p in
+                        Text(p.isStandard ? p.name : (p.name == p.spelled ? p.name : "\(p.name) (\(p.spelled))")).tag(p.name)
+                    }
+                    if !GuitarTuning.presets.contains(where: { $0.name == t.name }) { Text(t.name).tag(tuningSetting) }
+                }
+                .fixedSize()
+            }
+            Spacer()
         }
     }
 
     @ViewBuilder private var guitar: some View {
+        tuningRow
         if fingerings.isEmpty {
             Text("No guitar shape found for this chord.").foregroundStyle(.secondary).frame(height: 220)
         } else {
             let f = fingerings[min(shape, fingerings.count - 1)]
             VStack(spacing: 8) {
-                GuitarDiagram(fingering: f).frame(width: 200, height: 230)
+                GuitarDiagram(fingering: f, stringNames: tuning.0.isStandard ? nil : tuning.0.stringNames)
+                    .frame(width: 200, height: tuning.0.isStandard ? 230 : 250)
                 HStack {
                     Button { shape = (shape + fingerings.count - 1) % fingerings.count } label: {
                         Image(systemName: "chevron.left")
@@ -108,12 +150,14 @@ struct ChordHelpView: View {
 /// A chord box: strings low E (left) to high E (right), the nut or a fret number, dots, barre, x/o markers.
 struct GuitarDiagram: View {
     let fingering: GuitarFingering
+    /// Open-string names shown under the strings (for non-standard tunings).
+    var stringNames: [String]? = nil
     private let fretsShown = 5
 
     var body: some View {
         Canvas { ctx, size in
             let f = fingering.frets
-            let top: CGFloat = 30, left: CGFloat = 34, right: CGFloat = 14, bottom: CGFloat = 6
+            let top: CGFloat = 30, left: CGFloat = 34, right: CGFloat = 14, bottom: CGFloat = stringNames == nil ? 6 : 26
             let w = size.width - left - right, h = size.height - top - bottom
             let sx = w / 5, fy = h / CGFloat(fretsShown)
             let first = fingering.highestFret <= fretsShown ? 1 : fingering.lowestFret
@@ -128,6 +172,12 @@ struct GuitarDiagram: View {
                 var p = Path(); let y = top + CGFloat(i) * fy
                 p.move(to: .init(x: left, y: y)); p.addLine(to: .init(x: left + w, y: y))
                 ctx.stroke(p, with: line, lineWidth: i == 0 && first == 1 ? 5 : 1)
+            }
+            if let names = stringNames {
+                for (s, n) in names.prefix(6).enumerated() {
+                    ctx.draw(Text(n).font(.system(size: 12, weight: .medium)).foregroundColor(.secondary),
+                             at: .init(x: left + CGFloat(s) * sx, y: top + h + 14))
+                }
             }
             if first > 1 {
                 ctx.draw(Text("\(first)fr").font(.system(size: 13, weight: .semibold)),

@@ -98,7 +98,7 @@ struct SongView: View {
 
     var body: some View {
         Group {
-            if let pdf = file.pdfURL { pdfBody(pdf) } else { textBody }
+            if let pdf = file.pdfURL { pdfBody(pdf) } else { textBody.environment(\.songTuning, file.song.meta["tuning"]) }
         }
         .sheet(isPresented: $showAIConvert) { AIConvertSheet(source: .song(file)) }
         .sheet(isPresented: $showTransition) {

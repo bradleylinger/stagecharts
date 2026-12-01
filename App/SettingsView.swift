@@ -12,6 +12,7 @@ struct SettingsView: View {
     @EnvironmentObject var googleAuth: GoogleAuth
     @EnvironmentObject var drive: GoogleDriveSync
     @EnvironmentObject var importer: AutoImporter
+    @ObservedObject private var devices = RigStore.shared
     @AppStorage("autoImportDownloads") private var autoImport = false
     @AppStorage("songSelectInBrowser") private var songSelectInBrowser = false
     @Environment(\.dismiss) private var dismiss
@@ -31,7 +32,7 @@ struct SettingsView: View {
     // MARK: Categories
 
     enum Category: String, CaseIterable, Identifiable, Hashable {
-        case display, band, library, songs, helix, connections, control, tempo, monitor, map
+        case display, library, songs, band, control, rules, tempo, helix, morningstar, backingTracks, connections, monitor, map, rig
         var id: String { rawValue }
         var title: String {
             switch self {
@@ -40,7 +41,11 @@ struct SettingsView: View {
             case .library: return "Library & sync"
             case .songs: return "SongSelect & AI"
             case .helix: return "Helix"
-            case .connections: return "MIDI connections"
+            case .morningstar: return "Morningstar"
+            case .backingTracks: return "Backing tracks"
+            case .rules: return "When a song opens"
+            case .rig: return "Rig: export & import"
+            case .connections: return "MIDI ports & routes"
             case .control: return "MIDI control"
             case .tempo: return "Tempo sync"
             case .monitor: return "MIDI monitor"
@@ -54,6 +59,10 @@ struct SettingsView: View {
             case .library: return "externaldrive.fill.badge.icloud"
             case .songs: return "music.note.list"
             case .helix: return "guitars"
+            case .morningstar: return DeviceKind.morningstar.icon
+            case .backingTracks: return DeviceKind.backingTracks.icon
+            case .rules: return "bolt.fill"
+            case .rig: return "square.and.arrow.up.on.square"
             case .connections: return "cable.connector"
             case .control: return "pianokeys"
             case .tempo: return "metronome.fill"
@@ -68,6 +77,10 @@ struct SettingsView: View {
             case .library: return .blue
             case .songs: return .purple
             case .helix: return .indigo
+            case .morningstar: return DeviceKind.morningstar.color
+            case .backingTracks: return DeviceKind.backingTracks.color
+            case .rules: return .yellow
+            case .rig: return .gray
             case .connections: return .orange
             case .control: return .pink
             case .tempo: return .red
@@ -82,9 +95,13 @@ struct SettingsView: View {
             case .band: return "follow lead leader followers ipads scrolling"
             case .library: return "google drive sync folder icloud dropbox ccli report usage"
             case .songs: return "songselect import upgrade downloads ai convert claude photo scan api key"
-            case .helix: return "line 6 helix native guitar preset patch tone amp snapshot hlx ai"
+            case .helix: return DeviceKind.helix.keywords
+            case .morningstar: return DeviceKind.morningstar.keywords
+            case .backingTracks: return DeviceKind.backingTracks.keywords
+            case .rules: return "song opens send rules snapshot program change cc automation follow playback"
+            case .rig: return "rig export import backup template setup devices profile"
             case .connections: return "network session inputs usb bluetooth routes thru pass channel ableton audio midi setup"
-            case .control: return "channel actions learn next previous page scroll song numbers program change set slots two-way send"
+            case .control: return "channel actions learn next previous page scroll knob song numbers program change set slots"
             case .tempo: return "midi clock send receive pass through ableton link bpm start stop"
             case .monitor: return "log messages debug routing map activity routes sent received"
             case .map: return "rig reference document mappings ableton playback mc8 morningstar channels cc chart"
@@ -92,8 +109,18 @@ struct SettingsView: View {
         }
         var section: String {
             switch self {
-            case .display, .band, .library, .songs, .helix: return "StageCharts"
-            case .connections, .control, .tempo, .monitor, .map: return "MIDI"
+            case .display, .library, .songs, .band, .control, .rules, .tempo: return "General"
+            case .helix, .morningstar, .backingTracks: return "Devices"
+            case .connections, .monitor, .map, .rig: return "Advanced"
+            }
+        }
+        /// The device this page belongs to (shown only once that device is added).
+        var device: DeviceKind? {
+            switch self {
+            case .helix: return .helix
+            case .morningstar: return .morningstar
+            case .backingTracks: return .backingTracks
+            default: return nil
             }
         }
     }
@@ -108,20 +135,22 @@ struct SettingsView: View {
     @State private var search = ""
     private var visibleCategories: [Category] {
         let q = search.trimmingCharacters(in: .whitespaces).lowercased()
-        guard !q.isEmpty else { return Category.allCases }
-        return Category.allCases.filter { ($0.title + " " + $0.keywords).lowercased().contains(q) }
+        let shown = Category.allCases.filter { $0.device.map(devices.contains) ?? true }
+        guard !q.isEmpty else { return shown }
+        return shown.filter { ($0.title + " " + $0.keywords).lowercased().contains(q) }
     }
 
     var body: some View {
         NavigationSplitView {
             List(selection: $category) {
-                ForEach(["StageCharts", "MIDI"], id: \.self) { group in
+                ForEach(["General", "Devices", "Advanced"], id: \.self) { group in
                     let items = visibleCategories.filter { $0.section == group }
-                    if !items.isEmpty {
+                    if !items.isEmpty || (group == "Devices" && search.isEmpty) {
                         Section(group) {
                             ForEach(items) { c in
                                 NavigationLink(value: c) { CategoryLabel(category: c) }
                             }
+                            if group == "Devices" && search.isEmpty { addDeviceMenu }
                         }
                     }
                 }
@@ -222,6 +251,19 @@ struct SettingsView: View {
                 AISettingsSection()
             case .helix:
                 HelixSettingsSection()
+                removeDeviceSection(.helix)
+            case .morningstar:
+                MC8Section()
+                MorningstarSettingsSection()
+                SongRulesSection(device: .morningstar)
+                removeDeviceSection(.morningstar)
+            case .backingTracks:
+                BackingTracksSection()
+                removeDeviceSection(.backingTracks)
+            case .rules:
+                SongRulesSection()
+            case .rig:
+                RigSection()
             case .connections:
                 connectionSection
                 MIDIRoutesSection(midi: midi)
@@ -245,6 +287,37 @@ struct SettingsView: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
+    }
+
+    // MARK: Devices
+
+    private var addDeviceMenu: some View {
+        let missing = DeviceKind.allCases.filter { !devices.contains($0) }
+        return Menu {
+            ForEach(missing) { k in
+                Button {
+                    devices.add(k)
+                    category = Category.allCases.first { $0.device == k }
+                } label: {
+                    Label(k.title, systemImage: k.icon)
+                    Text(k.blurb)
+                }
+            }
+        } label: {
+            Label(missing.isEmpty ? "All devices added" : "Add device…", systemImage: "plus.circle")
+        }
+        .disabled(missing.isEmpty)
+    }
+
+    private func removeDeviceSection(_ k: DeviceKind) -> some View {
+        Section {
+            Button("Remove \(k.title)", role: .destructive) {
+                devices.remove(k)
+                category = .display
+            }
+        } footer: {
+            Text("Hides this page and stops StageCharts sending to the \(k.title). Its settings are kept: add it again to bring them back.")
+        }
     }
 
     // MARK: Sections
@@ -347,9 +420,9 @@ struct SettingsView: View {
             Text("MIDI connection")
         } footer: {
             #if os(iOS)
-            Text("On the Mac: Audio MIDI Setup → Window → Show MIDI Network Setup → select “\(midi.networkSessionName)” under Directory → Connect. In Ableton, send to “Network Session 1”. USB MIDI (USB‑C cable or camera adapter) works as soon as it's plugged in. Bluetooth MIDI pedals and adapters: pair them with Bluetooth MIDI devices… (not in iOS Settings). StageCharts listens to every input.")
+            Text("On the Mac: Audio MIDI Setup → Window → Show MIDI Network Setup → select “\(midi.networkSessionName)” under Directory → Connect. In your DAW or plugin host, send to “Network Session 1”. USB MIDI (USB‑C cable or camera adapter) works as soon as it's plugged in. Bluetooth MIDI pedals and adapters: pair them with Bluetooth MIDI devices… (not in iOS Settings). StageCharts listens to every input.")
             #else
-            Text("On the Mac: Audio MIDI Setup → Window → Show MIDI Network Setup → select “\(midi.networkSessionName)” under Directory → Connect. In Ableton, send to “Network Session 1”. USB MIDI works as soon as it's plugged in. Bluetooth MIDI: Audio MIDI Setup → Window → Show MIDI Studio → Bluetooth button → Connect. StageCharts listens to every input.")
+            Text("On the Mac: Audio MIDI Setup → Window → Show MIDI Network Setup → select “\(midi.networkSessionName)” under Directory → Connect. In your DAW or plugin host, send to “Network Session 1”. USB MIDI works as soon as it's plugged in. Bluetooth MIDI: Audio MIDI Setup → Window → Show MIDI Studio → Bluetooth button → Connect. StageCharts listens to every input.")
             #endif
         }
     }
@@ -366,7 +439,7 @@ struct SettingsView: View {
             Text("Listen")
         } footer: {
             Text(omni ? "Omni: each trigger uses the channel it was learned on (shown as “Ch n”)."
-                      : "All songs and actions listen on channel \(midi.mapping.listenChannel). Change this to match the channel Ableton sends on.")
+                      : "All songs and actions listen on channel \(midi.mapping.listenChannel). Change this to match the channel your controller or DAW sends on.")
         }
     }
 
@@ -407,7 +480,7 @@ struct SettingsView: View {
         } header: {
             Text("Actions")
         } footer: {
-            Text("Tap Learn, then press the pedal/button or play the clip in Ableton. Notes, CCs and Program Changes can be learned. Scroll position must be a CC (its value 0–127 sets the position).")
+            Text("Tap Learn, then press the pedal or button (or fire the clip or cue in your DAW). Notes, CCs and Program Changes can be learned. Scroll position must be a CC (its value 0–127 sets the position).")
         }
     }
 
@@ -426,7 +499,7 @@ struct SettingsView: View {
             Text("Set list positions")
         } footer: {
             let m = midi.mapping
-            Text("When a set list is loaded, CC \(m.setSlotFirstCC)–\(min(127, m.setSlotFirstCC + m.setSlotCount - 1)) open songs 1–\(m.setSlotCount) of that set, so Ableton never needs remapping week to week. These take priority over per-song messages below.")
+            Text("When a set list is loaded, CC \(m.setSlotFirstCC)–\(min(127, m.setSlotFirstCC + m.setSlotCount - 1)) open songs 1–\(m.setSlotCount) of that set, so your controller or DAW never needs remapping week to week. These take priority over per-song messages below.")
         }
     }
 
@@ -464,8 +537,8 @@ struct SettingsView: View {
         } footer: {
             switch midi.clockMode {
             case .off: Text("Send, receive or pass through MIDI clock (24 per beat) with Start / Stop.")
-            case .send: Text("StageCharts is the clock: it runs at the BPM of the song on screen and goes out over the network session and the “StageCharts” MIDI output. Set Ableton / Playback to follow external sync from that input. Start only goes out when you press Start (or pick a song, if turned on).")
-            case .receive: Text("Shows the tempo and transport of a clock coming in on any MIDI input – e.g. Ableton with Sync turned on for the StageCharts output.")
+            case .send: Text("StageCharts is the clock: it runs at the BPM of the song on screen and goes out over the network session and the “StageCharts” MIDI output. Set your DAW or backing-track app to follow external sync from that input. Start only goes out when you press Start (or pick a song, if turned on).")
+            case .receive: Text("Shows the tempo and transport of a clock coming in on any MIDI input – e.g. a DAW with Sync turned on for the StageCharts output.")
             case .passThrough: Text("Clock, Start / Stop and song position coming in on any input are forwarded to StageCharts’ outputs (network session and the “StageCharts” MIDI output), so other gear can follow. Clock from the network session isn't sent back to it.")
             }
         }
@@ -487,7 +560,7 @@ struct SettingsView: View {
         } header: {
             Text("Songs with their own MIDI message")
         } footer: {
-            Text("For songs Ableton or Playback always select with the same message (e.g. a Playback song-start cue). Learn: tap, then fire the cue. Any CC, note or Program Change works.")
+            Text("For songs another app always selects with the same message (e.g. a backing-track app's song-start cue). Learn: tap, then fire the cue. Any CC, note or Program Change works.")
         }
     }
 

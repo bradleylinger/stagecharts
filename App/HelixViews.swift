@@ -1,6 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 import ChordProKit
+import StageMIDI
 
 // MARK: - Settings → Helix
 
@@ -9,15 +10,15 @@ struct HelixSettingsSection: View {
     @EnvironmentObject var library: SongLibrary
     @AppStorage("helixSendSnapshots") private var sendSnapshots = true
     @AppStorage("helixChannel") private var channel = 1
-    @AppStorage("helixVolumePedal") private var volumePedal = true
-    @AppStorage("helixDriveKnob") private var driveKnob = true
+    @State private var roles = HelixControls.roles
+    @State private var layout = HelixControls.layout
     @AppStorage("helixKnobs") private var knobs = 3
     @AppStorage("helixSwitches") private var switches = 4
     @AppStorage("helixGuitarBlock") private var guitarBlock = true
     @AppStorage("helixEvenLevels") private var evenLevels = true
     @AppStorage("helixOutputLevel") private var outputLevel = 0.0
-    @AppStorage("helixTwoDSP") private var twoDSP = true
-    @AppStorage("helixTarget") private var target = HelixTarget.native.rawValue
+    @ObservedObject private var rig = RigStore.shared
+    private var target: String { rig.profile.helix.target }
     @AppStorage("stadiumControls") private var stadiumControls = StadiumBuilder.ControlMode.automation.rawValue
     @ObservedObject private var guitars = GuitarStore.shared
     @EnvironmentObject var midi: MIDIController
@@ -38,7 +39,7 @@ struct HelixSettingsSection: View {
     var body: some View {
         Group {
             Section {
-                Picker("Make presets for", selection: $target) {
+                Picker("Make presets for", selection: $rig.profile.helix.target) {
                     Text("Helix Native").tag(HelixTarget.native.rawValue)
                     Text("Helix Stadium Native").tag(HelixTarget.stadium.rawValue)
                 }
@@ -107,29 +108,36 @@ struct HelixSettingsSection: View {
             }
 
             Section {
-                Toggle("Start with my volume pedal on Knob 1", isOn: $volumePedal)
-                Toggle("Knob 2 rides the drive pedal's gain", isOn: $driveKnob)
                 Stepper("Knobs on my controller: \(knobs)", value: $knobs, in: 0...16)
                 Stepper("Switches on my controller: \(switches)", value: $switches, in: 0...16)
+                let last = HelixBuilder.lastAIKnob(knobs, guitarBlock: guitarBlock)
+                if last >= 1 {
+                    ForEach(1...last, id: \.self) { n in
+                        Picker("Knob \(n)", selection: role(n)) {
+                            Text("Claude picks per preset").tag(KnobRole?.none)
+                            ForEach(KnobRole.allCases) { Text($0.title).tag(KnobRole?.some($0)) }
+                        }
+                    }
+                }
             } header: {
                 Text("Live controls")
             } footer: {
-                Text("Helix Native's automation Knobs and Switches that your MIDI controller reaches (in Ableton, MIDI-map them on the Helix Native device). Each preset assigns them: Knob 1 to your volume pedal, the other knobs to settings worth riding, and the switches to effects worth turning on and off. The preset shows which is which.")
+                Text("The automation Knobs and Switches your MIDI controller reaches (in Ableton, MIDI-map them on the Helix device). Give a knob a job and every new preset puts that job on it, e.g. a volume pedal (StageCharts adds the volume block), a drive's gain, a wah, or a delay or reverb mix. Claude assigns the other knobs, and the switches, to whatever suits each preset; the preset lists which is which." + (guitarBlock && knobs > 13 ? " Knobs 14–16 are the guitar EQ's." : ""))
             }
 
             Section {
                 Toggle("Even out levels", isOn: $evenLevels)
                 Stepper("Preset output level: \(outputLevel > 0 ? "+" : "")\(outputLevel.formatted(.number.precision(.fractionLength(1)))) dB",
                         value: $outputLevel, in: -12...12, step: 0.5)
-                Toggle(isStadium ? "Use both paths (pedals on Path 1, amps on Path 2)" : "Use both DSPs (pedals on DSP 1, amps on DSP 2)",
-                       isOn: $twoDSP)
+                Picker("Layout", selection: $layout) {
+                    ForEach(HelixControls.Layout.allCases) { Text($0.title(stadium: isStadium)).tag($0) }
+                }
+                .onChange(of: layout) { _, l in UserDefaults.standard.set(l.rawValue, forKey: HelixControls.layoutKey) }
             } header: {
                 Text("Levels and layout")
             } footer: {
-                Text("Even out levels brings each amp's channel volume up so its loudest snapshot sits at 0.85 (quieter snapshots stay proportionally quieter; Master is left alone) and puts cabs at +2.5 dB, like hand-built presets. The output level is the preset's main output gain: nudge it until new presets match one of yours. Both apply to presets made from now on.")
+                Text("Even out levels brings each amp's channel volume up so its loudest snapshot sits at 0.85 (quieter snapshots stay proportionally quieter; Master is left alone) and puts cabs at +2.5 dB, like hand-built presets. The output level is the preset's main output gain: nudge it until new presets match one of yours. Layout: with both \(isStadium ? "paths" : "DSPs"), Claude can split the chain wherever suits each preset, or StageCharts always starts the second at the amp. These apply to presets made from now on.")
             }
-
-            MC8Section()
 
             Section {
                 Toggle("Add a guitar block that matches my guitar", isOn: $guitarBlock)
@@ -176,14 +184,8 @@ struct HelixSettingsSection: View {
             .sheet(item: $editingGuitar) { g in GuitarEditor(guitar: g) }
             .sheet(isPresented: $showingAbletonGuide) { AbletonSetupGuide() }
 
-            Section {
-                Toggle("Recall the song's snapshot when it opens", isOn: $sendSnapshots)
-                Stepper("Helix Native MIDI channel: \(channel)", value: $channel, in: 1...16)
-            } header: {
-                Text("Snapshots")
-            } footer: {
-                Text("Sends CC 69 (0 = snapshot 1) on the \"StageCharts\" MIDI output and the network session. In Ableton, use the Helix Native AU (Audio Units). Add a MIDI track with MIDI From: StageCharts, Monitor: In, and MIDI To: the Helix Native track → Helix Native.")
-            }
+            HelixNumbersSection()
+            SongRulesSection(device: .helix)
         }
         .onAppear { catalog = HelixCatalog.load(from: library.helixFolder) }
         .task(id: target) { await loadStadium() }
@@ -196,6 +198,15 @@ struct HelixSettingsSection: View {
     }
 
     private func loadSavedPresets() { savedPresets = HelixHistory.all(in: library.helixFolder) }
+
+    /// Knob n's job; giving a job to one knob takes it off any other (one volume pedal, one drive knob…).
+    private func role(_ n: Int) -> Binding<KnobRole?> {
+        Binding(get: { roles[n] }, set: { r in
+            if let r { roles = roles.filter { $0.value != r } }
+            roles[n] = r
+            HelixControls.setRoles(roles)
+        })
+    }
 
     private func loadStadium() async {
         guard isStadium, stadium == nil else { return }
@@ -504,7 +515,7 @@ struct HelixPresetView: View {
     /// Settings → Helix → Live controls.
     static var liveControls: (Bool, Int, Int) {
         let u = UserDefaults.standard
-        return (u.object(forKey: "helixVolumePedal") as? Bool ?? true, u.object(forKey: "helixKnobs") as? Int ?? 3,
+        return (HelixControls.volumeKnob != nil, u.object(forKey: "helixKnobs") as? Int ?? 3,
                 u.object(forKey: "helixSwitches") as? Int ?? 4)
     }
 
@@ -835,11 +846,11 @@ struct AbletonSetupGuide: View {
     @EnvironmentObject var midi: MIDIController
     @Environment(\.dismiss) private var dismiss
     @AppStorage("helixChannel") private var channel = 1
-    @AppStorage("helixVolumePedal") private var volumePedal = true
     @AppStorage("helixKnobs") private var knobs = 3
     @AppStorage("helixSwitches") private var switches = 4
     @AppStorage("helixGuitarBlock") private var guitarBlock = true
     @AppStorage("helixSendSnapshots") private var sendSnapshots = true
+    private let roles = HelixControls.roles
 
     var body: some View {
         NavigationStack {
@@ -872,13 +883,11 @@ struct AbletonSetupGuide: View {
                 }
 
                 Section {
-                    if volumePedal {
-                        LabeledContent("Knob 1", value: "your volume (expression) pedal")
-                    }
-                    let first = volumePedal ? 2 : 1
                     let last = HelixBuilder.lastAIKnob(knobs, guitarBlock: guitarBlock)
-                    if last >= first {
-                        LabeledContent(first == last ? "Knob \(first)" : "Knobs \(first)–\(last)", value: "knobs or faders on your controller")
+                    if last >= 1 {
+                        ForEach(1...last, id: \.self) { n in
+                            LabeledContent("Knob \(n)", value: roles[n].map { $0.note } ?? "a knob, fader or pedal on your controller")
+                        }
                     }
                     if switches > 0 {
                         LabeledContent(switches == 1 ? "Switch 1" : "Switches 1–\(switches)", value: "footswitches on your controller")
@@ -930,26 +939,29 @@ struct AbletonSetupGuide: View {
 struct MC8Section: View {
     @EnvironmentObject var midi: MIDIController
     @ObservedObject private var mc8 = MC8Link.shared
-    @AppStorage(MC8Link.enabledKey) private var enabled = false
+    @ObservedObject private var rig = RigStore.shared
     @AppStorage(MC8Link.outputKey) private var output = 0
-    @AppStorage(MC8Link.bankKey) private var bank = "StageCharts"
+    private var bank: String { rig.profile.morningstar.bankName }
+    private var enabled: Bool { rig.labelsEnabled }
 
     var body: some View {
         Section {
-            Toggle("Label the MC8's switches for each song", isOn: $enabled)
+            Toggle("Show each song's Helix switch names on the controller", isOn: Binding(get: { rig.labelsEnabled }, set: { on in
+                rig.setEnabled(on, where: { $0.action == .switchLabels }, otherwise: { SongRuleTemplates.morningstarLabels() })
+            }))
             if enabled {
-                Picker("MC8 is on", selection: $output) {
+                Picker("Controller is on", selection: $output) {
                     Text("Choose…").tag(0)
                     ForEach(midi.outputs) { o in Text(o.name).tag(Int(o.id)) }
                 }
-                TextField("Bank name", text: $bank)
+                TextField("Bank name", text: $rig.profile.morningstar.bankName)
                 HStack { Text("Status"); Spacer(); Text(mc8.status).foregroundColor(.secondary).multilineTextAlignment(.trailing) }
-                Button("Check MC8") { mc8.check() }
+                Button("Check the connection") { mc8.check() }
             }
         } header: {
-            Text("Morningstar MC8")
+            Text("Switch names")
         } footer: {
-            Text("For the MC8's “\(bank)” bank: A = page down (CC 80), E = page up (CC 81), B C D F G H = Switches 1–6 (CC 49–54 on channel 2). When a song opens, StageCharts names B–D and F–H after what the set's Helix preset put on Switches 1–6, with OFF / ON showing the switch's position (e.g. “Scream OFF”, “Scream ON”). Names are only sent when the MC8 is on that bank, and aren't saved, so other banks are never changed. Close the Morningstar Editor while playing – it can undo the names.")
+            Text("When a song opens, StageCharts names the presets you chose for the Helix switches (Settings → Morningstar) after the effects the song's Helix preset put on them, with OFF / ON showing the switch's position (e.g. “Scream OFF”, “Scream ON”). Names are only sent while the controller is on the “\(bank)” bank, and aren't saved, so other banks are never changed. Close the Morningstar Editor while playing – it can undo the names.")
         }
     }
 }

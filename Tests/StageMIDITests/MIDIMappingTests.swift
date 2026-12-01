@@ -193,3 +193,38 @@ final class DuplicateFilterTests: XCTestCase {
         XCTAssertFalse(f.isDuplicate(.controlChange(channel: 1, controller: 80, value: 127), source: 2, at: 1.01))
     }
 }
+
+final class SongRuleTests: XCTestCase {
+    private func bytes(_ r: SongRule, _ s: SongContext) -> [[UInt8]] { r.messages(for: s).map { [$0.status, $0.data1, $0.data2] } }
+
+    func testHelixSnapshotMatchesTodaysMessage() {
+        let r = SongRuleTemplates.helixSnapshot(channel: 2)
+        XCTAssertEqual(bytes(r, SongContext(position: 3, snapshot: 4)), [[0xB1, 69, 4]])   // CC 69 = 4 on ch 2
+        XCTAssertEqual(bytes(r, SongContext(position: 3)), [])                             // no snapshot: nothing
+    }
+    func testGuitarEQSendsThreeCCs() {
+        let r = SongRuleTemplates.helixGuitar(channel: 2)
+        XCTAssertEqual(bytes(r, SongContext(guitar: [64, 56, 69])), [[0xB1, 14, 64], [0xB1, 15, 56], [0xB1, 16, 69]])
+        XCTAssertEqual(bytes(r, SongContext()), [])
+    }
+    func testBackingTracksPerSong() {
+        let r = SongRuleTemplates.backingTracksSong()
+        XCTAssertEqual(bytes(r, SongContext(position: 1)), [[0xB2, 101, 127]])
+        XCTAssertEqual(bytes(r, SongContext(position: 6)), [[0xB2, 106, 127]])
+        XCTAssertEqual(bytes(r, SongContext(position: 40)), [])                            // past CC 127
+        XCTAssertEqual(bytes(r, SongContext()), [])                                        // not in a set
+    }
+    func testProgramChangeAndDisabled() {
+        var r = SongRuleTemplates.programChange(channel: 5)
+        XCTAssertEqual(bytes(r, SongContext(position: 2)), [[0xC4, 1, 0]])
+        r.enabled = false
+        XCTAssertEqual(bytes(r, SongContext(position: 2)), [])
+        XCTAssertEqual(bytes(SongRuleTemplates.morningstarLabels(), SongContext(position: 1)), [])
+    }
+    func testRulesRoundTripThroughJSON() throws {
+        let rules = [SongRuleTemplates.helixSnapshot(channel: 2), SongRuleTemplates.helixGuitar(channel: 2),
+                     SongRuleTemplates.morningstarLabels(), SongRuleTemplates.backingTracksSong(), SongRuleTemplates.customCC()]
+        let back = try JSONDecoder().decode([SongRule].self, from: JSONEncoder().encode(rules))
+        XCTAssertEqual(back, rules)
+    }
+}

@@ -2,6 +2,7 @@ import SwiftUI
 import PhotosUI
 import UniformTypeIdentifiers
 import ChordProKit
+import StageMIDI
 
 /// Sidebar shows either the Library (all songs) or one set list (songs for a service, in order).
 @available(iOS 18, macOS 14, *)
@@ -9,6 +10,7 @@ struct ContentView: View {
     @EnvironmentObject var library: SongLibrary
     @EnvironmentObject var midi: MIDIController
     @EnvironmentObject var band: BandSync
+    @ObservedObject private var rig = RigStore.shared
     @EnvironmentObject var importer: AutoImporter
     @ObservedObject private var guitars = GuitarStore.shared
     @State private var showUpgradeQueue = false
@@ -224,6 +226,7 @@ struct ContentView: View {
         .onChange(of: library.setLists) { _, _ in leadSendSet() }
         .onChange(of: band.peers) { _, _ in }
         .onAppear { wireBand() }
+        .modifier(RigHooks(base: library.base))
         .background {
             Button("Import…") { importing = true }
                 .keyboardShortcut("o", modifiers: .command)
@@ -529,9 +532,12 @@ struct ContentView: View {
         leadSendSelection()
         guard let new, let set = activeSet,
               let i = set.items.firstIndex(where: { "item:" + $0.id.uuidString == new }) else { return }
-        if let snap = set.items[i].helixSnapshot { midi.sendHelixSnapshot(snap) }
-        if let g = guitars.guitar(for: set.items[i], in: set) { midi.sendHelixGuitar(g) }
-        MC8Link.shared.label(switches: library.helixSwitchNames(set))
+        // "When a song opens" rules: Helix snapshot and guitar EQ, Morningstar names, backing tracks…
+        let g = guitars.guitar(for: set.items[i], in: set)
+        if let g { midi.lastGuitarName = g.name }
+        rig.songOpened(SongContext(position: i + 1, snapshot: set.items[i].helixSnapshot,
+                                   guitar: g.map { [$0.level, $0.low, $0.high].map(MyGuitar.cc) }),
+                       switchNames: library.helixSwitchNames(set), follower: band.role == .follow, midi: midi)
     }
 
     // MARK: Band follow mode
@@ -616,5 +622,18 @@ struct ContentView: View {
         if capo > 0 { parts.append("Capo \(capo)") }
         if item != nil, let bpm = library.tempo(for: file) { parts.append("\(bpm) BPM") }
         return parts.joined(separator: " · ")
+    }
+}
+
+/// Loads the rig for the library (and follows it when the library moves); offers first-run setup.
+@available(iOS 18, macOS 14, *)
+private struct RigHooks: ViewModifier {
+    let base: URL
+    @ObservedObject private var rig = RigStore.shared
+    func body(content: Content) -> some View {
+        content
+            .onAppear { rig.configure(base: base) }
+            .onChange(of: base) { _, new in rig.configure(base: new) }
+            .sheet(isPresented: $rig.needsSetup) { RigSetupView() }
     }
 }

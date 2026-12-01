@@ -528,6 +528,8 @@ struct HelixDesign: Codable {
         var max: Double
     }
     var controls: [Control]? = nil
+    /// Index of the first block on DSP 2 (Stadium: Path 2); nil = StageCharts decides (at the first amp).
+    var secondStart: Int? = nil
 }
 
 extension HelixDesign {
@@ -553,6 +555,8 @@ extension HelixDesign {
             guard let n = newIndex[c.block] else { return nil }
             var c = c; c.block = n; return c
         }
+        // DSP 2 starts at the same block (or the next one kept).
+        d.secondStart = secondStart.flatMap { s in keep.first { $0 >= s }.flatMap { newIndex[$0] } }
         return d
     }
 }
@@ -623,8 +627,9 @@ enum HelixDesigner {
 
     static let schema: [String: Any] = [
         "type": "object", "additionalProperties": false,
-        "required": ["name", "blocks", "snapshots", "songs", "summary", "paths", "controls"],
+        "required": ["name", "blocks", "snapshots", "songs", "summary", "paths", "controls", "secondStart"],
         "properties": [
+            "secondStart": ["type": ["integer", "null"]],
             "controls": ["type": "array", "items": [
                 "type": "object", "additionalProperties": false,
                 "required": ["kind", "number", "block", "param", "min", "max"],
@@ -734,41 +739,56 @@ enum HelixDesigner {
         if let research, !research.isEmpty {
             msg += "\n<tone_research>\n\(research)\n</tone_research>\n"
         }
-        let firstKnob = volumePedal ? 2 : 1
         let lastKnob = HelixBuilder.lastAIKnob(knobs, guitarBlock: guitarBlock)
+        let roles = HelixControls.roles.filter { $0.key <= lastKnob }
+        let volumeKnob = volumePedal ? roles.first { $0.value == .volume }?.key : nil
+        let free = lastKnob >= 1 ? (1...lastKnob).filter { roles[$0] == nil } : []
         msg += "\nLive controls available: "
-            + (lastKnob >= firstKnob ? "Knobs \(firstKnob)–\(lastKnob)" : "no knobs")
+            + (free.isEmpty ? "no knobs" : (free.count == 1 ? "Knob " : "Knobs ") + free.map(String.init).joined(separator: ", "))
             + (switches > 0 ? ", Switches 1–\(switches)." : ", no switches.")
-        if HelixBuilder.driveKnob, lastKnob >= 2 {
-            msg += " Knob 2 is the player's drive knob: include at least one drive / boost / fuzz block and put Knob 2 on "
-                + "its gain (Gain, Drive, Fuzz or Sustain), sweeping from a light push to plenty, so the player can pull "
-                + "the drive back or dig in per song and section. Use the other knobs for anything else."
-        }
+        for (n, r) in roles.sorted(by: { $0.key < $1.key }) { if let t = r.prompt(knob: n) { msg += " " + t } }
         var added: [String] = []
         if guitarBlock { added.append("a guitar EQ (first, on Knobs 14–16)") }
-        if volumePedal { added.append("the player's volume pedal (on Knob 1)") }
+        if let volumeKnob { added.append("the player's volume pedal (on Knob \(volumeKnob))") }
         if !added.isEmpty {
             msg += " StageCharts adds " + added.joined(separator: " and ") + " before your blocks."
         }
+        let layout = HelixControls.layout
         if stadium != nil {
-            msg += HelixBuilder.twoDSP
-                ? " Positions: Helix Stadium has two paths of 12 positions each. StageCharts puts your blocks before the "
+            switch layout {
+            case .oneDSP:
+                msg += " Positions: 12 on one path (\(12 - added.count) left for you). Set secondStart to null."
+            case .atAmp:
+                msg += " Positions: Helix Stadium has two paths of 12 positions each. StageCharts puts your blocks before the "
                     + "first amp or preamp on Path 1 (\(12 - added.count) positions there) and the amp and everything after it "
                     + "on Path 2 (12 positions). An amp inside a split takes the whole split to Path 2. With no amp, everything "
-                    + "is on Path 1 (a split goes to Path 2)."
-                : " Positions: 12 on one path (\(12 - added.count) left for you)."
+                    + "is on Path 1 (a split goes to Path 2). Set secondStart to null."
+            case .claude:
+                msg += " Positions: Helix Stadium has two paths of 12 positions each (\(12 - added.count) left for you on "
+                    + "Path 1). Choose where Path 2 starts with secondStart: the index of your first block on Path 2; it and "
+                    + "everything after it run on Path 2, and a split always goes to Path 2 with everything after it. Put the "
+                    + "split where the chain and the DSP costs balance best, e.g. drives and amp on Path 1 with modulation and "
+                    + "time effects on Path 2, or pedals on Path 1 and the amp onward on Path 2. null: Path 2 starts at the first amp."
+            }
             msg += " An amp with its own cab takes two positions (amp and cab). A split and its merge take one position "
                 + "each; its two lanes run side by side between them. Per path at most 2 amps or preamps, 4 cabs and one poly "
                 + "pitch effect, and keep the DSP costs on a path under about 90. Use the room for a fuller pedalboard or "
                 + "a second amp when the tones call for it, not to fill positions."
-        } else if HelixBuilder.twoDSP {
+        } else if layout == .atAmp {
             msg += " Positions: Helix has two DSPs. StageCharts puts your blocks before the first amp or preamp on the "
                 + "first DSP (\(8 - added.count) positions there) and the amp and everything after it on the second (8 "
                 + "positions). An amp inside a split path takes the whole split to the second DSP. With no amp, everything "
                 + "is on the first DSP. Use the room for a fuller pedalboard or a second amp when the tones call for it, not "
-                + "to fill positions."
+                + "to fill positions. Set secondStart to null."
+        } else if layout == .claude {
+            msg += " Positions: Helix has two DSPs of 8 positions each (\(8 - added.count) left for you on DSP 1). Choose "
+                + "where DSP 2 starts with secondStart: the index of your first block on DSP 2; it and everything after it run "
+                + "on DSP 2, and a split path starting on DSP 2 moves there whole. Split where it suits the chain, e.g. pedals "
+                + "and amp on DSP 1 with time effects on DSP 2, or pedals on DSP 1 and the amp onward on DSP 2. null: DSP 2 "
+                + "starts at the first amp. Use the room for a fuller pedalboard or a second amp when the tones call for it, "
+                + "not to fill positions."
         } else {
-            msg += " Positions: \(8 - added.count) in total."
+            msg += " Positions: \(8 - added.count) in total. Set secondStart to null."
         }
         if stadium != nil {
             msg += " Levels: keep amp volumes (ChVol, Level, Output Volume) and cab levels near their defaults"
@@ -846,15 +866,13 @@ enum HelixBuilder {
     static let guitarRange = 12.0           // each guitar knob sweeps -12…+12 dB
     /// The highest knob Claude may use (Knobs 14–16 are the guitar's when the guitar block is on).
     static func lastAIKnob(_ knobs: Int, guitarBlock: Bool) -> Int { guitarBlock ? min(knobs, 13) : knobs }
-    /// Knob 2 always rides a drive pedal's gain (Settings → Helix → Live controls).
-    static var driveKnob: Bool { UserDefaults.standard.object(forKey: "helixDriveKnob") as? Bool ?? true }
 
     /// Settings → Helix → Levels: bring amp channel volumes and cab levels up to where hand-built presets sit.
     static var evenLevels: Bool { UserDefaults.standard.object(forKey: "helixEvenLevels") as? Bool ?? true }
     /// The preset's output level in dB (the main output block's gain), to match hand-built presets.
     static var outputLevel: Double { UserDefaults.standard.double(forKey: "helixOutputLevel") }
-    /// Pedals on DSP 1, the amp and everything after it on DSP 2 (like a hand-built two-DSP preset).
-    static var twoDSP: Bool { UserDefaults.standard.object(forKey: "helixTwoDSP") as? Bool ?? true }
+    /// Both DSPs (Settings → Helix → Layout); where DSP 2 starts is HelixControls.layout.
+    static var twoDSP: Bool { HelixControls.layout != .oneDSP }
     /// The loudest snapshot's amp channel volume after evening out (hand-built presets sit around 0.9).
     static let levelTarget = 0.85
     static let channelVolumeParams = ["ChVol", "Ch Vol"]
@@ -936,14 +954,18 @@ enum HelixBuilder {
 
         // With both DSPs: the pedals before the first amp on DSP 1, the amp and everything after it on DSP 2 (an amp
         // inside a split path takes the whole split along). Each DSP has 8 positions.
+        // Where DSP 2 starts: the block Claude chose (Settings → Helix → Layout), else the first amp.
+        let second: (Kept) -> Bool
+        if HelixControls.layout == .claude, let s = design.secondStart { second = { $0.index >= s } }
+        else { second = { isAmp($0.model.id) } }
         var dsp = [Self.Layout(pre: pre, laneA: laneA, laneB: laneB, post: post), Self.Layout()]
         if twoDSP {
-            if let i = pre.firstIndex(where: { isAmp($0.model.id) }), i > 0 {
+            if let i = pre.firstIndex(where: second), i > 0 {
                 dsp = [.init(pre: Array(pre[..<i])), .init(pre: Array(pre[i...]), laneA: laneA, laneB: laneB, post: post)]
-            } else if !pre.isEmpty, (laneA + laneB).contains(where: { isAmp($0.model.id) }) {
+            } else if !pre.isEmpty, (laneA + laneB).contains(where: second) {
                 dsp = [.init(pre: pre), .init(laneA: laneA, laneB: laneB, post: post)]
-            } else if !pre.contains(where: { isAmp($0.model.id) }), !(laneA + laneB).contains(where: { isAmp($0.model.id) }),
-                      let j = post.firstIndex(where: { isAmp($0.model.id) }) {
+            } else if !pre.contains(where: second), !(laneA + laneB).contains(where: second),
+                      let j = post.firstIndex(where: second) {
                 dsp = [.init(pre: pre, laneA: laneA, laneB: laneB, post: Array(post[..<j])), .init(pre: Array(post[j...]))]
             }
         }
@@ -1101,10 +1123,12 @@ enum HelixBuilder {
             }
         }
         let aiKnobs = lastAIKnob(knobs, guitarBlock: guitarIndex != nil)
-        if let vi = volumeIndex, knobs >= 1, let bi = newIndex[vi], kept[bi].model.id.hasPrefix("HD2_VolPanVol"),
+        let roles = HelixControls.roles.filter { $0.key <= aiKnobs }
+        let volumeKnob = roles.first { $0.value == .volume }?.key ?? 1
+        if let vi = volumeIndex, knobs >= volumeKnob, let bi = newIndex[vi], kept[bi].model.id.hasPrefix("HD2_VolPanVol"),
            kept[bi].model.example["Pedal"] != nil {
-            slots[0] = ["@param": "\(ref(bi)).Pedal", "@min": 0.0, "@max": 1.0]
-            controlNames.append("Knob 1: \(label(bi)) (your volume pedal)")
+            slots[volumeKnob - 1] = ["@param": "\(ref(bi)).Pedal", "@min": 0.0, "@max": 1.0]
+            controlNames.append("Knob \(volumeKnob): \(label(bi)) (your volume pedal)")
         }
         for c in design.controls ?? [] {
             guard let bi = newIndex[c.block] else { continue }
@@ -1113,8 +1137,8 @@ enum HelixBuilder {
                 slots[15 + c.number] = ["@param": "\(ref(bi)).@enabled", "@min": false, "@max": true]
                 controlNames.append("Switch \(c.number): \(label(bi)) on/off")
             } else {
-                if c.number == 2, driveKnob, !kept[bi].model.id.contains("Dist") {
-                    warnings.append("Knob 2 is your drive knob, so it wasn't put on \(label(bi)) \(c.param).")
+                if let r = roles[c.number], !r.fits(native: kept[bi].model.id, category: kept[bi].model.category) {
+                    warnings.append("Knob \(c.number) is \(r.note), so it wasn't put on \(label(bi)) \(c.param).")
                     continue
                 }
                 guard aiKnobs >= 1, (1...aiKnobs).contains(c.number), slots[c.number - 1] == nil,
@@ -1132,22 +1156,21 @@ enum HelixBuilder {
                 controlNames.append("Knob \(c.number): \(label(bi)) \(c.param) (\(HelixCatalog.short(lo))–\(HelixCatalog.short(hi)))")
             }
         }
-        // Knob 2 = the drive's gain (Settings → Helix), if Claude didn't already assign it.
-        if driveKnob, aiKnobs >= 2, slots[1] == nil {
-            let gainParams = ["Gain", "Drive", "Fuzz", "Sustain", "Boost"]
+        // Knobs with a job of their own (Settings → Helix → Live controls), if Claude didn't already assign them.
+        for (n, role) in roles.sorted(by: { $0.key < $1.key }) where role != .volume && slots[n - 1] == nil {
             let pick = kept.indices.lazy.compactMap { bi -> (Int, String)? in
-                guard kept[bi].model.id.contains("Dist") else { return nil }
+                guard role.fits(native: kept[bi].model.id, category: kept[bi].model.category) else { return nil }
                 let snap = controls(bi)
-                guard let p = gainParams.first(where: { kept[bi].model.example[$0] != nil && snap?[$0] == nil }) else { return nil }
+                guard let p = role.params.first(where: { kept[bi].model.example[$0] != nil && snap?[$0] == nil }) else { return nil }
                 return (bi, p)
             }.first
             if let (bi, p) = pick {
                 let l = catalog.limits[kept[bi].model.id]?[p]
                 let lo = l?.lo ?? 0, hi = l?.hi ?? 1
-                slots[1] = ["@param": "\(ref(bi)).\(p)", "@min": lo, "@max": hi]
-                controlNames.append("Knob 2: \(label(bi)) \(p) (your drive knob)")
-            } else {
-                warnings.append("No drive pedal in this preset, so Knob 2 (your drive knob) does nothing.")
+                slots[n - 1] = ["@param": "\(ref(bi)).\(p)", "@min": lo, "@max": hi]
+                controlNames.append("Knob \(n): \(label(bi)) \(p) (\(role.note))")
+            } else if role != .wah {
+                warnings.append("Nothing in this preset fits Knob \(n) (\(role.note)), so it does nothing.")
             }
         }
         for (bi, k) in kept.enumerated() where k.model.category.hasPrefix("wah")

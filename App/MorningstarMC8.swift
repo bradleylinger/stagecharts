@@ -12,7 +12,7 @@ final class MC8Link: ObservableObject {
     static let shared = MC8Link()
 
     static let enabledKey = "mc8Labels", outputKey = "mc8Output", bankKey = "mc8BankName"
-    var enabled: Bool { UserDefaults.standard.bool(forKey: Self.enabledKey) }
+    var enabled: Bool { RigStore.shared.labelsEnabled }
     /// The MIDI output (unique ID) that reaches the MC8: its USB port, or a Bluetooth MIDI adapter.
     var outputID: Int32 { Int32(UserDefaults.standard.integer(forKey: Self.outputKey)) }
     var bankName: String { UserDefaults.standard.string(forKey: Self.bankKey) ?? "StageCharts" }
@@ -20,9 +20,17 @@ final class MC8Link: ObservableObject {
     @Published private(set) var status = "Not used yet"
     @Published private(set) var lastLabels: [String] = []
 
-    /// Presets B, C, D, F, G, H (0-based) carry Switches 1–6.
-    static let switchPresets: [UInt8] = [1, 2, 3, 5, 6, 7]
-    static let model: UInt8 = 0x04
+    /// Letters a preset can have (A–X: three pages of eight).
+    static let presetLetters = (65...88).map { String(UnicodeScalar(UInt8($0))) }
+    /// The preset carrying each of Switches 1–6 (Settings → Morningstar), 0-based; nil = that switch isn't named.
+    static var switchPresets: [UInt8?] { presets(UserDefaults.standard.string(forKey: "mc8SwitchPresets") ?? "ABCDEF") }
+    static func presets(_ letters: String) -> [UInt8?] {
+        Array(letters.uppercased().prefix(6)).map { c in
+            c.asciiValue.flatMap { (65...88).contains($0) ? $0 - 65 : nil }
+        }
+    }
+    /// Morningstar's SysEx model ID (Settings → Morningstar; MC8 = 4). Read from settings so any thread can use it.
+    static var model: UInt8 { UInt8(clamping: UserDefaults.standard.object(forKey: "mc8Model") as? Int ?? 4) }
 
     private var port: MIDIPortRef = 0
     private var pendingBankName: CheckedContinuation<String?, Never>?
@@ -40,20 +48,21 @@ final class MC8Link: ObservableObject {
     }
 
     private func sendLabels(_ names: [String]) async {
-        guard let dest = destination else { status = "Choose the MIDI output that reaches the MC8"; return }
+        guard let dest = destination else { status = "Choose the MIDI output that reaches the controller"; return }
         // Only write when the MC8 says it's on the StageCharts bank (writes always go to its current bank).
         var reply = await currentBankName(dest)
         if reply == nil, !Task.isCancelled { reply = await currentBankName(dest) }    // Bluetooth can be slow: once more
         guard let current = reply else {
-            status = "The MC8 didn't answer – check the MIDI output and that it's connected"; return
+            status = "The controller didn't answer – check the MIDI output and that it's connected"; return
         }
         guard !Task.isCancelled else { return }
         guard current.trimmingCharacters(in: .whitespaces).caseInsensitiveCompare(bankName) == .orderedSame else {
-            status = "MC8 is on “\(current.trimmingCharacters(in: .whitespaces))”, not “\(bankName)” – labels not sent"
+            status = "The controller is on “\(current.trimmingCharacters(in: .whitespaces))”, not “\(bankName)” – labels not sent"
             return
         }
         var labels: [String] = []
         for (i, preset) in Self.switchPresets.enumerated() {
+            guard let preset else { continue }
             let label = Self.label(i < names.count ? names[i] : "", number: i + 1)
             labels.append(label)
             // Short name shows while the switch is off, toggle name once pressed on: "Scream OFF" / "Scream ON".
@@ -82,13 +91,13 @@ final class MC8Link: ObservableObject {
     /// Settings → "Check MC8": asks for the bank name and reports what came back.
     func check() {
         Task {
-            guard let dest = destination else { status = "Choose the MIDI output that reaches the MC8"; return }
+            guard let dest = destination else { status = "Choose the MIDI output that reaches the controller"; return }
             status = "Asking the MC8…"
             let start = Date()
             if let name = await currentBankName(dest) {
                 let ms = Int(Date().timeIntervalSince(start) * 1000)
                 let n = name.trimmingCharacters(in: .whitespaces)
-                status = "MC8 answered in \(ms) ms: on bank “\(n.isEmpty ? "(no name)" : n)”"
+                status = "The controller answered in \(ms) ms: on bank “\(n.isEmpty ? "(no name)" : n)”"
                     + (n.caseInsensitiveCompare(bankName) == .orderedSame ? " – ready" : " – switch to “\(bankName)” for labels")
             } else {
                 status = "No answer from the MC8 on that output" + (lastSysex.map { " (last SysEx seen: \($0))" } ?? "")

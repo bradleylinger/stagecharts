@@ -398,25 +398,48 @@ final class MIDIController: ObservableObject {
         return true
     }
 
-    /// Helix Native: recall snapshot `index` (0–7) with CC 69 on the Helix channel, to the
-    /// "StageCharts" output (apps on this Mac, e.g. Ableton) and the network session.
+    /// Helix: recall snapshot `index` (0–7) now, through the rig's snapshot rule (number and channel from Settings → Helix).
     func sendHelixSnapshot(_ index: Int) {
-        let defaults = UserDefaults.standard
-        guard defaults.object(forKey: "helixSendSnapshots") == nil || defaults.bool(forKey: "helixSendSnapshots") else { return }
-        let channel = sendHelixCC(69, max(0, min(7, index)))
-        record("→ sent CC 69 = \(index) ch \(channel)", "Helix snapshot \(index + 1)")
-        helixSent["snapshot"]?.text = "CC 69 = \(index) · snapshot \(index + 1)"
+        RigStore.shared.runHelix(snapshot: true, SongContext(snapshot: max(0, min(7, index))), midi: self)
     }
 
-    /// Helix Native: the guitar block's level, low and high (CC 14–16 → Knobs 14–16, -12…+12 dB over 0–127).
+    /// Helix: the guitar block's level, low and high now, through the rig's guitar EQ rule (-12…+12 dB over 0–127).
     func sendHelixGuitar(_ g: MyGuitar) {
-        guard UserDefaults.standard.object(forKey: "helixGuitarBlock") as? Bool ?? true else { return }
-        var channel = 1
-        for (k, db) in zip(HelixBuilder.guitarKnobs, [g.level, g.low, g.high]) {
-            channel = sendHelixCC(k.knob, MyGuitar.cc(db))
+        lastGuitarName = g.name
+        RigStore.shared.runHelix(snapshot: false, SongContext(guitar: [g.level, g.low, g.high].map(MyGuitar.cc)), midi: self)
+    }
+    /// The guitar last sent (for MIDI monitor's routing map).
+    var lastGuitarName = ""
+
+    /// Sends what a "When a song opens" rule produces for `song`: to the rule's MIDI output if it names one
+    /// that's connected, otherwise to the network session and the "StageCharts" output.
+    func send(rule: SongRule, song: SongContext) {
+        let msgs = rule.messages(for: song)
+        guard !msgs.isEmpty else { return }
+        var list = MIDIEventList()
+        var packet = MIDIEventListInit(&list, ._1_0)
+        for m in msgs {
+            var w = (UInt32(0x2) << 28) | (UInt32(m.status) << 16) | (UInt32(m.data1) << 8) | UInt32(m.data2)
+            packet = MIDIEventListAdd(&list, MemoryLayout<MIDIEventList>.size, packet, 0, 1, &w)
         }
-        record("→ sent CC 14–16 ch \(channel)", "Guitar: \(g.name)")
-        helixSent["guitar"]?.text = "CC 14–16 · \(MyGuitar.shortName(g.name))"
+        if let name = rule.output, let o = outputs.first(where: { $0.name == name }) {
+            var obj: MIDIObjectRef = 0
+            var type: MIDIObjectType = .other
+            if MIDIObjectFindByUniqueID(o.id, &obj, &type) == noErr { MIDISendEventList(outputPort, MIDIEndpointRef(obj), &list) }
+        } else {
+            let network = MIDINetworkSession.default().destinationEndpoint()
+            if network != 0 { MIDISendEventList(outputPort, network, &list) }
+            if virtualSource != 0 { MIDIReceivedEventList(virtualSource, &list) }
+        }
+        let text = msgs.compactMap { MIDIMessage(status: $0.status, data1: Int($0.data1), data2: Int($0.data2))?.description }
+            .joined(separator: ", ")
+        record("→ sent " + text, rule.name)
+        if rule.device == DeviceKind.helix.rawValue {
+            let snapshot: Bool = { if case .controlChange(_, .snapshot) = rule.action { return true }; return false }()
+            let key = snapshot ? "snapshot" : "guitar"
+            let detail = snapshot ? "snapshot \((song.snapshot ?? 0) + 1)" : MyGuitar.shortName(lastGuitarName)
+            helixSent[key] = HelixSend(time: Date(), text: "\(rule.summary) · \(detail)", count: (helixSent[key]?.count ?? 0) + 1)
+        }
     }
 
     /// One control change on the Helix channel to the "StageCharts" output and the network session. Returns the channel.

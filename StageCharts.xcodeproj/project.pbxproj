@@ -13,6 +13,7 @@
 		0BBD47A191D1F06ABFF2640D /* LinkKitResources.bundle in Resources */ = {isa = PBXBuildFile; fileRef = 23840792A5816EF08D21098D /* LinkKitResources.bundle */; platformFilters = (ios, ); };
 		0EBC9EAE73520AEE80846B26 /* Holy Forever-chords-Bb.pdf in Resources */ = {isa = PBXBuildFile; fileRef = D2F173F76CF67C4D3EABEEB0 /* Holy Forever-chords-Bb.pdf */; };
 		0EBFFA3014D047715F62332E /* ChartInk.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2648D34FE305C6F093367C1B /* ChartInk.swift */; };
+		0FE9DB52B082178D3A6C8F92 /* RigViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 835FF201BACD215B8E46EB27 /* RigViews.swift */; };
 		21E310C2C080D23C286791D1 /* PlaybackSyncEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64D26BC6C6E3018DC56ED470 /* PlaybackSyncEngine.swift */; };
 		2EF3C70C5C943BC762437527 /* GoogleDriveSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = F610E83180951504B6804CAF /* GoogleDriveSync.swift */; };
 		303A87FAB87E127745E61A8A /* Goodness Of God-chords-Ab.pdf in Resources */ = {isa = PBXBuildFile; fileRef = A6B63466886982F071B7BC91 /* Goodness Of God-chords-Ab.pdf */; };
@@ -31,6 +32,7 @@
 		61439E4ACA0CF81350248FF7 /* ChordDiagram.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41BB546B7D9658C33A57F9DB /* ChordDiagram.swift */; };
 		61C92D363343F333FB54D900 /* Guitars.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A60633CCE04B60462937752 /* Guitars.swift */; };
 		67862352AB7F214372D0D397 /* PlaybackSyncView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAACFE9F57E93F1F9E143B57 /* PlaybackSyncView.swift */; };
+		6D7460D50268DD7885C12997 /* Devices.swift in Sources */ = {isa = PBXBuildFile; fileRef = D13BEF9A73A8280313F645C7 /* Devices.swift */; };
 		70260258E1BF55CC5785D8B7 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60880C5D22BD5AC229020529 /* ContentView.swift */; };
 		764CC3F88BD4AFA421CEAD58 /* SongSelectImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1DB04444EAE1AF678B06E54D /* SongSelectImport.swift */; };
 		7D8A8F3B37A602DD049AF85F /* HelixViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA4DBFF941F031E7FCD6B8CD /* HelixViews.swift */; };
@@ -43,6 +45,7 @@
 		8E36E14CEA02648C844A2E2D /* StageMIDI in Frameworks */ = {isa = PBXBuildFile; productRef = 174C2B55B804072679122DFB /* StageMIDI */; };
 		91E4FEA2B78FC52C09672767 /* Helix.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA99902CD7D40BE180FA742 /* Helix.swift */; };
 		9568F080B46CC2BBB7C9EA0A /* MIDIRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = F61072584D1025027F4B4F1E /* MIDIRouter.swift */; };
+		980C736625D4D45AC311731A /* HelixControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95B4C1866A796441E7256D37 /* HelixControls.swift */; };
 		98C9B59C2C8F432C3B80A56B /* SongLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 091B996D7D21DDF52EDF2838 /* SongLibrary.swift */; };
 		99459916D318ACB44D7E4D47 /* PageTurn.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A1DCCB6F35B8956361516AF /* PageTurn.swift */; };
 		9E10E39F98D2A44B25D762DC /* MIDIClock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 819548E19474BA1CE0510CBE /* MIDIClock.swift */; };
@@ -100,9 +103,11 @@
 		7240A0591BF363D3AB174FED /* AIAssistant.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIAssistant.swift; sourceTree = "<group>"; };
 		79304C82310916CD77B2D8AA /* Build My Life-chords-G.pdf */ = {isa = PBXFileReference; lastKnownFileType = image.pdf; path = "Build My Life-chords-G.pdf"; sourceTree = "<group>"; };
 		819548E19474BA1CE0510CBE /* MIDIClock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MIDIClock.swift; sourceTree = "<group>"; };
+		835FF201BACD215B8E46EB27 /* RigViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RigViews.swift; sourceTree = "<group>"; };
 		848C1F223AC098EBA0FBA387 /* HelixHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HelixHistory.swift; sourceTree = "<group>"; };
 		85DF11484BEEE6BFEB620B20 /* Viewer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Viewer.swift; sourceTree = "<group>"; };
 		8A468E4AEE93F9977B5A332E /* SongView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongView.swift; sourceTree = "<group>"; };
+		95B4C1866A796441E7256D37 /* HelixControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HelixControls.swift; sourceTree = "<group>"; };
 		9DD48E38F5779A4CEB59D3CB /* I'm So Blessed-chords-D.pdf */ = {isa = PBXFileReference; lastKnownFileType = image.pdf; path = "I'm So Blessed-chords-D.pdf"; sourceTree = "<group>"; };
 		9E9BDFB037C4244B90B476FC /* Printing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Printing.swift; sourceTree = "<group>"; };
 		9EB08FE317E2A659031F22C2 /* ChartCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChartCapture.swift; sourceTree = "<group>"; };
@@ -116,6 +121,7 @@
 		B8A2F22BDB2812B05F09E872 /* SetSharing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetSharing.swift; sourceTree = "<group>"; };
 		CDBEFFE214F3C422DF0B9ECB /* HelixStadium.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HelixStadium.swift; sourceTree = "<group>"; };
 		CDBFDF7E21566C93BA44FE75 /* Way Maker-chords-E.pdf */ = {isa = PBXFileReference; lastKnownFileType = image.pdf; path = "Way Maker-chords-E.pdf"; sourceTree = "<group>"; };
+		D13BEF9A73A8280313F645C7 /* Devices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Devices.swift; sourceTree = "<group>"; };
 		D2F173F76CF67C4D3EABEEB0 /* Holy Forever-chords-Bb.pdf */ = {isa = PBXFileReference; lastKnownFileType = image.pdf; path = "Holy Forever-chords-Bb.pdf"; sourceTree = "<group>"; };
 		DC4438900E261297DD1A442D /* BluetoothMIDI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BluetoothMIDI.swift; sourceTree = "<group>"; };
 		EAACFE9F57E93F1F9E143B57 /* PlaybackSyncView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackSyncView.swift; sourceTree = "<group>"; };
@@ -210,9 +216,11 @@
 				21A29976A890994F13ECF760 /* ChartStyle.swift */,
 				41BB546B7D9658C33A57F9DB /* ChordDiagram.swift */,
 				60880C5D22BD5AC229020529 /* ContentView.swift */,
+				D13BEF9A73A8280313F645C7 /* Devices.swift */,
 				F610E83180951504B6804CAF /* GoogleDriveSync.swift */,
 				1A60633CCE04B60462937752 /* Guitars.swift */,
 				5DA99902CD7D40BE180FA742 /* Helix.swift */,
+				95B4C1866A796441E7256D37 /* HelixControls.swift */,
 				848C1F223AC098EBA0FBA387 /* HelixHistory.swift */,
 				CDBEFFE214F3C422DF0B9ECB /* HelixStadium.swift */,
 				AA4DBFF941F031E7FCD6B8CD /* HelixViews.swift */,
@@ -231,6 +239,7 @@
 				64D26BC6C6E3018DC56ED470 /* PlaybackSyncEngine.swift */,
 				EAACFE9F57E93F1F9E143B57 /* PlaybackSyncView.swift */,
 				9E9BDFB037C4244B90B476FC /* Printing.swift */,
+				835FF201BACD215B8E46EB27 /* RigViews.swift */,
 				632281883DC5E105CAF56FC7 /* SetList.swift */,
 				B8A2F22BDB2812B05F09E872 /* SetSharing.swift */,
 				AC0A2D639B81A1C3613FF5C3 /* SettingsView.swift */,
@@ -377,9 +386,11 @@
 				463DDD461CC8CF7012C73666 /* ChartStyle.swift in Sources */,
 				61439E4ACA0CF81350248FF7 /* ChordDiagram.swift in Sources */,
 				70260258E1BF55CC5785D8B7 /* ContentView.swift in Sources */,
+				6D7460D50268DD7885C12997 /* Devices.swift in Sources */,
 				2EF3C70C5C943BC762437527 /* GoogleDriveSync.swift in Sources */,
 				61C92D363343F333FB54D900 /* Guitars.swift in Sources */,
 				91E4FEA2B78FC52C09672767 /* Helix.swift in Sources */,
+				980C736625D4D45AC311731A /* HelixControls.swift in Sources */,
 				5BB8B5A83BC54C474D3950F7 /* HelixHistory.swift in Sources */,
 				C21629D041DEBEB1BC954BA9 /* HelixStadium.swift in Sources */,
 				7D8A8F3B37A602DD049AF85F /* HelixViews.swift in Sources */,
@@ -397,6 +408,7 @@
 				21E310C2C080D23C286791D1 /* PlaybackSyncEngine.swift in Sources */,
 				67862352AB7F214372D0D397 /* PlaybackSyncView.swift in Sources */,
 				CBCB2F39D24FA7DF8E365F10 /* Printing.swift in Sources */,
+				0FE9DB52B082178D3A6C8F92 /* RigViews.swift in Sources */,
 				C2BD641BB4A6A8BA4DBAD647 /* SetList.swift in Sources */,
 				E5AF3756A5F6FDD5F84686F0 /* SetSharing.swift in Sources */,
 				42133876C6B29C1C420DD3A4 /* SettingsView.swift in Sources */,

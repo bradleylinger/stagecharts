@@ -330,7 +330,8 @@ enum StadiumBuilder {
         var guitarBlock = false
         var knobs = 3
         var switches = 4
-        var driveKnob = true
+        var roles: [Int: KnobRole] = [:]
+        var secondAtClaude = false
         var evenLevels = true
 
         static var current: Options {
@@ -339,11 +340,12 @@ enum StadiumBuilder {
             o.twoPaths = HelixBuilder.twoDSP
             o.outputLevel = HelixBuilder.outputLevel
             o.controlMode = ControlMode(rawValue: d.string(forKey: "stadiumControls") ?? "") ?? .automation
-            o.volumePedal = d.object(forKey: "helixVolumePedal") as? Bool ?? true
+            o.roles = HelixControls.roles
+            o.volumePedal = o.roles.values.contains(.volume)
+            o.secondAtClaude = HelixControls.layout == .claude
             o.guitarBlock = d.object(forKey: "helixGuitarBlock") as? Bool ?? true
             o.knobs = d.object(forKey: "helixKnobs") as? Int ?? 3
             o.switches = d.object(forKey: "helixSwitches") as? Int ?? 4
-            o.driveKnob = HelixBuilder.driveKnob
             o.evenLevels = HelixBuilder.evenLevels
             return o
         }
@@ -351,8 +353,14 @@ enum StadiumBuilder {
 
     /// With MIDI CC controls: the CC each knob and switch answers to, the same numbers the player's controller and
     /// StageCharts already send (Knob n = CC n, Knobs 14–16 = CC 14–16, Switch n = CC 48 + n).
-    static func cc(knob n: Int) -> Int { n }
-    static func cc(switch n: Int) -> Int { 48 + n }
+    /// MIDI CC for Knob n (Knobs 14–16 = the guitar EQ CCs in Settings → Helix, default 14–16).
+    static func cc(knob n: Int) -> Int {
+        let guitar = UserDefaults.standard.array(forKey: "helixGuitarCCs") as? [Int] ?? [14, 15, 16]
+        if let i = [14, 15, 16].firstIndex(of: n), guitar.indices.contains(i) { return guitar[i] }
+        return n
+    }
+    /// MIDI CC for Switch n (Settings → Helix, Switch 1 default CC 49).
+    static func cc(switch n: Int) -> Int { (UserDefaults.standard.object(forKey: "helixSwitchFirstCC") as? Int ?? 49) + n - 1 }
 
     static let volumeModel = "HD2_VolPanVolMono"
     /// The guitar EQ StageCharts puts first: level and low/high shelves on Knobs 14–16, like Helix Native's.
@@ -412,7 +420,9 @@ enum StadiumBuilder {
         // the whole split (and everything after) to Path 2.
         // With no amp, the split (if any) goes to Path 2 and everything else stays on Path 1.
         var path1 = pre, path2Pre: [Kept] = []
-        if twoPaths, let a = pre.firstIndex(where: { $0.model.isAmp }) {
+        let second: (Kept) -> Bool
+        if o.secondAtClaude, let s = design.secondStart { second = { $0.index >= s } } else { second = { $0.model.isAmp } }
+        if twoPaths, let a = pre.firstIndex(where: second) {
             path1 = Array(pre[..<a]); path2Pre = Array(pre[a...])
         }
 
@@ -564,8 +574,10 @@ enum StadiumBuilder {
             for g in guitarKnobs { if let p = m.param(g.param) { assign(knob: g.knob, block: gi, param: p, lo: -HelixBuilder.guitarRange, hi: HelixBuilder.guitarRange, note: " — set by StageCharts for your guitar") } }
         }
         let aiKnobs = HelixBuilder.lastAIKnob(o.knobs, guitarBlock: guitarIndex != nil)
-        if let vi = volumeIndex, o.knobs >= 1, let p = model(vi)?.param("Pedal") {
-            assign(knob: 1, block: vi, param: p, lo: 0, hi: 1, note: " — your volume pedal")
+        let roles = o.roles.filter { $0.key <= aiKnobs }
+        let volumeKnob = roles.first { $0.value == .volume }?.key ?? 1
+        if let vi = volumeIndex, o.knobs >= volumeKnob, let p = model(vi)?.param("Pedal") {
+            assign(knob: volumeKnob, block: vi, param: p, lo: 0, hi: 1, note: " — your volume pedal")
         }
         for c in design.controls ?? [] {
             guard let m = model(c.block) else { continue }
@@ -576,8 +588,8 @@ enum StadiumBuilder {
             } else {
                 guard aiKnobs >= 1, (1...aiKnobs).contains(c.number), !usedKnobs.contains(c.number),
                       let p = m.param(c.param), p.type != "b" else { continue }
-                if c.number == 2, o.driveKnob, !(m.category == "distortion") {
-                    warnings.append("Knob 2 is your drive knob, so it wasn't put on \(m.name) \(p.name ?? p.id)."); continue
+                if let r = roles[c.number], !r.fits(stadium: m.category) {
+                    warnings.append("Knob \(c.number) is \(r.note), so it wasn't put on \(m.name) \(p.name ?? p.id)."); continue
                 }
                 if snapshotParams[c.block]?.contains(p.id) == true {
                     warnings.append("Knob \(c.number) left unassigned: \(m.name) \(p.name ?? p.id) changes with snapshots."); continue
@@ -585,16 +597,16 @@ enum StadiumBuilder {
                 assign(knob: c.number, block: c.block, param: p, lo: c.min, hi: c.max)
             }
         }
-        if o.driveKnob, aiKnobs >= 2, !usedKnobs.contains(2) {
-            let gains = ["Gain", "Drive", "Fuzz", "Sustain", "Boost"]
+        for (n, role) in roles.sorted(by: { $0.key < $1.key }) where role != .volume && !usedKnobs.contains(n) {
             let pick = kept.lazy.compactMap { k -> (Int, StadiumCatalog.Param)? in
-                guard k.model.category == "distortion", place[k.index] != nil,
-                      let p = gains.lazy.compactMap({ k.model.param($0) }).first(where: { snapshotParams[k.index]?.contains($0.id) != true })
+                guard role.fits(stadium: k.model.category), place[k.index] != nil,
+                      controllers[k.index].map({ c in role.params.contains { c[$0] != nil } }) != true,
+                      let p = role.params.lazy.compactMap({ k.model.param($0) }).first(where: { snapshotParams[k.index]?.contains($0.id) != true })
                 else { return nil }
                 return (k.index, p)
             }.first
-            if let (bi, p) = pick { assign(knob: 2, block: bi, param: p, lo: p.min, hi: p.max, note: " — your drive knob") }
-            else { warnings.append("No drive pedal in this preset, so Knob 2 (your drive knob) does nothing.") }
+            if let (bi, p) = pick { assign(knob: n, block: bi, param: p, lo: p.min, hi: p.max, note: " — \(role.note)") }
+            else if role != .wah { warnings.append("Nothing in this preset fits Knob \(n) (\(role.note)), so it does nothing.") }
         }
         for k in kept where k.model.category == "wah" && place[k.index] != nil && controllers[k.index]?["Pedal"] == nil {
             warnings.append("\(k.model.name) has no knob on its Pedal, so it stays parked where it is.")

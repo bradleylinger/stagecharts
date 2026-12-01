@@ -1,4 +1,5 @@
 import Foundation
+import StageMIDI
 import CoreMIDI
 
 /// A Morningstar MC8 programmed with a "StageCharts" bank (set up once; see Settings → Helix):
@@ -20,13 +21,22 @@ final class MC8Link: ObservableObject {
     @Published private(set) var status = "Not used yet"
     @Published private(set) var lastLabels: [String] = []
 
-    /// Letters a preset can have (A–X: three pages of eight).
-    static let presetLetters = (65...88).map { String(UnicodeScalar(UInt8($0))) }
+    /// Letters the controller's presets can have, from its profile (MC8: A–X, three pages of eight).
+    static var presetLetters: [String] {
+        let labels = BuiltInProfiles.profile(BuiltInProfiles.mc8)?.input("label")?.labels ?? "ABCDEFGHIJKLMNOPQRSTUVWX"
+        return labels.map(String.init)
+    }
+    /// How many switches the guitar processor names, from its profile (Helix: 6).
+    static var namedSwitches: Int {
+        let target = UserDefaults.standard.string(forKey: "helixTarget") ?? HelixTarget.native.rawValue
+        return BuiltInProfiles.profile(DeviceKind.helix.profileID(helixTarget: target))?.output("switchNames")?.count ?? 6
+    }
     /// The preset carrying each of Switches 1–6 (Settings → Morningstar), 0-based; nil = that switch isn't named.
     static var switchPresets: [UInt8?] { presets(UserDefaults.standard.string(forKey: "mc8SwitchPresets") ?? "ABCDEF") }
     static func presets(_ letters: String) -> [UInt8?] {
-        Array(letters.uppercased().prefix(6)).map { c in
-            c.asciiValue.flatMap { (65...88).contains($0) ? $0 - 65 : nil }
+        let allowed = presetLetters
+        return Array(letters.uppercased().prefix(namedSwitches)).map { c in
+            allowed.firstIndex(of: String(c)).map { UInt8($0) }
         }
     }
     /// Morningstar's SysEx model ID (Settings → Morningstar; MC8 = 4). Read from settings so any thread can use it.

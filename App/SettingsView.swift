@@ -144,6 +144,7 @@ struct SettingsView: View {
     }
     @ObservedObject private var rigStore = RigStore.shared
     @State private var newProfile: DeviceProfile?
+    @State private var makingWithAI = false
     @State private var importingDevice = false
     @State private var importError: String?
     @State private var search = ""
@@ -228,6 +229,12 @@ struct SettingsView: View {
             DeviceProfileEditor(profile: p) { saved in
                 let d = rigStore.addCustom(saved)
                 page = Self.devicePage + d.id.uuidString
+            }
+        }
+        .sheet(isPresented: $makingWithAI) {
+            AIDeviceMakerView { p in
+                // Open the draft in the editor once this sheet has gone.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { newProfile = p }
             }
         }
         .fileImporter(isPresented: $importingDevice, allowedContentTypes: DeviceProfileDocument.readableContentTypes) { result in
@@ -355,6 +362,12 @@ struct SettingsView: View {
                 } label: {
                     Label("Make a new device…", systemImage: "wrench.and.screwdriver")
                     Text("Any MIDI gear: enter what it understands from its manual")
+                }
+                Button {
+                    makingWithAI = true
+                } label: {
+                    Label("Make a device with AI…", systemImage: "sparkles")
+                    Text("Claude reads its MIDI manual and drafts it for you to check")
                 }
                 Button {
                     importingDevice = true

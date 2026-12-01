@@ -14,6 +14,8 @@ struct CustomDevice: Codable, Identifiable, Equatable {
     /// The MIDI output it's on (a destination's name); nil = the network session and the "StageCharts" output.
     var output: String? = nil
     var profile: DeviceProfile
+    /// Check this device: input id → it worked.
+    var checks: [String: Bool]? = nil
 
     /// How rules name it.
     var key: String { CustomDevice.prefix + id.uuidString }
@@ -149,6 +151,7 @@ struct CustomDeviceView: View {
     var onRemove: () -> Void
     @State private var editingProfile = false
     @State private var exporting = false
+    @State private var checking = false
 
     private var device: CustomDevice? { rig.profile.customDevices.first { $0.id == id } }
 
@@ -168,7 +171,17 @@ struct CustomDeviceView: View {
             } header: {
                 Text(d.profile.name + (d.profile.maker.map { " · \($0)" } ?? ""))
             } footer: {
-                Text("\(d.profile.kind.title). Made from a profile: what it understands and sends is listed below.")
+                Text("\(d.profile.kind.title). Made from a profile: what it understands and sends is listed below."
+                     + (d.profile.verified.map { " Source: \($0.source)." } ?? "")
+                     + (d.profile.verified?.checkedOn.map { " Checked \($0)." } ?? ""))
+            }
+            if d.profile.needsCheck {
+                Section {
+                    Label("AI-made, not checked yet", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    Button("Check this device…") { checking = true }
+                } footer: {
+                    Text("Claude drafted this from the manual or the web. Send each message once and confirm it works before relying on it on stage.")
+                }
             }
             if !d.profile.settings.isEmpty {
                 Section("Numbers") {
@@ -187,6 +200,7 @@ struct CustomDeviceView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(input.title)
                                 Text(describe(input, d)).font(.caption).foregroundStyle(.secondary)
+                                if let s = input.source { Text(s).font(.caption2).foregroundStyle(.tertiary) }
                             }
                             Spacer()
                             if [.cc, .programChange, .note].contains(input.message) {
@@ -213,14 +227,22 @@ struct CustomDeviceView: View {
             }
             SongRulesSection(custom: d.id)
             Section {
+                Button("Check this device…", systemImage: "checklist") { checking = true }
                 Button("Edit what it understands…", systemImage: "slider.horizontal.3") { editingProfile = true }
                 Button("Export as a device file…", systemImage: "square.and.arrow.up") { exporting = true }
                 Button("Remove \(d.name)", role: .destructive) { rig.removeCustom(id); onRemove() }
             } footer: {
                 Text("A device file (.stagedevice) is this profile on its own, to share with another StageCharts user. Removing the device also removes its rules.")
             }
+            .sheet(isPresented: $checking) { CheckDeviceView(id: d.id) }
             .sheet(isPresented: $editingProfile) {
-                DeviceProfileEditor(profile: d.profile) { p in var c = device ?? d; c.profile = p; rig.updateCustom(c) }
+                DeviceProfileEditor(profile: d.profile) { p in
+                    var c = device ?? d
+                    // Changed messages need checking again.
+                    if p.inputs != c.profile.inputs { c.checks = nil; c.profile = p; c.profile.verified?.checkedOn = nil }
+                    else { c.profile = p }
+                    rig.updateCustom(c)
+                }
             }
             .fileExporter(isPresented: $exporting, document: DeviceProfileDocument(profile: d.profile),
                           contentType: DeviceProfileDocument.type, defaultFilename: d.profile.name) { _ in }
@@ -262,8 +284,16 @@ struct DeviceProfileEditor: View {
     var body: some View {
         NavigationStack {
             Form {
+                if profile.needsCheck {
+                    Section {
+                        Label("Drafted by Claude", systemImage: "sparkles")
+                        Text(profile.verified?.source ?? "").font(.caption).foregroundStyle(.secondary)
+                    } footer: {
+                        Text("Each message shows where its number came from. Fix anything that looks wrong, save, then use Check this device on its page before playing with it.")
+                    }
+                }
                 Section {
-                    TextField("Name", text: $profile.name, prompt: Text("e.g. Quad Cortex"))
+                    TextField("Name", text: $profile.name, prompt: Text("e.g. Kemper Profiler"))
                     TextField("Maker", text: Binding(get: { profile.maker ?? "" }, set: { profile.maker = $0.isEmpty ? nil : $0 }))
                     Picker("Kind", selection: $profile.kind) {
                         ForEach(DeviceProfile.Kind.allCases.filter { $0 != .stageCharts }, id: \.self) { Text($0.title).tag($0) }
@@ -365,6 +395,7 @@ private struct InputRow: View {
     var body: some View {
         VStack(alignment: .leading) {
             TextField("What it does", text: $port.title, prompt: Text("e.g. Scene select"))
+            if let s = port.source { Text("Source: \(s)").font(.caption).foregroundStyle(.secondary) }
             Picker("Message", selection: $port.message) {
                 Text("CC").tag(DeviceProfile.Message.cc)
                 Text("Program Change").tag(DeviceProfile.Message.programChange)
@@ -408,5 +439,89 @@ private struct OutputRow: View {
                       prompt: Text("e.g. ABCDEFGH"))
         }
         .padding(.vertical, 4)
+    }
+}
+
+// MARK: - Check this device
+
+/// Sends each message the device understands, one at a time, and asks whether it worked. When every message has
+/// worked, the profile is marked checked (an AI-made profile stops showing "unchecked").
+@available(iOS 18, macOS 14, *)
+struct CheckDeviceView: View {
+    let id: UUID
+    @EnvironmentObject var midi: MIDIController
+    @ObservedObject private var rig = RigStore.shared
+    @Environment(\.dismiss) private var dismiss
+    @State private var results: [String: Bool] = [:]
+
+    private var device: CustomDevice? { rig.profile.customDevices.first { $0.id == id } }
+    private func checkable(_ d: CustomDevice) -> [DeviceProfile.Port] {
+        d.profile.inputs.filter { [.cc, .programChange, .note].contains($0.message) }
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if let d = device {
+                    Section {
+                        Text("Press Send for each message and watch \(d.name). It goes out on channel \(d.channel)\(d.output.map { " to \($0)" } ?? " over the network session and the StageCharts output"). Then say whether it did what it says.")
+                            .font(.callout).foregroundStyle(.secondary)
+                    }
+                    Section {
+                        ForEach(checkable(d)) { p in
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack {
+                                    Text(p.title).fontWeight(.medium)
+                                    Spacer()
+                                    if let ok = results[p.id] {
+                                        Image(systemName: ok ? "checkmark.circle.fill" : "xmark.circle.fill")
+                                            .foregroundStyle(ok ? .green : .red)
+                                    }
+                                }
+                                if let s = p.source { Text("Source: \(s)").font(.caption).foregroundStyle(.secondary) }
+                                HStack {
+                                    Button("Send") { send(p, d) }
+                                    Spacer()
+                                    Button("It worked") { results[p.id] = true }
+                                    Button("It didn't") { results[p.id] = false }
+                                }
+                                .buttonStyle(.bordered)
+                            }
+                            .padding(.vertical, 4)
+                        }
+                    } footer: {
+                        Text("A message that didn't work: check the device's MIDI channel and that it receives MIDI, then fix the number in Edit what it understands.")
+                    }
+                }
+            }
+            .formStyle(.grouped)
+            .navigationTitle("Check this device")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { save(); dismiss() } }
+            }
+            .onAppear { results = device?.checks ?? [:] }
+        }
+        #if os(macOS)
+        .frame(minWidth: 520, minHeight: 480)
+        #endif
+    }
+
+    private func send(_ p: DeviceProfile.Port, _ d: CustomDevice) {
+        let value = p.value?.fixed ?? p.value?.range?.first ?? 127
+        midi.send(d.profile.messages(input: p.id, value: value, channel: d.channel, settings: d.settings),
+                  output: d.output, label: "\(d.name): check \(p.title)")
+    }
+
+    private func save() {
+        guard var d = device else { return }
+        d.checks = results
+        let all = checkable(d)
+        if !all.isEmpty, all.allSatisfy({ results[$0.id] == true }) {
+            let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"
+            var v = d.profile.verified ?? .init(source: "Made by the player")
+            v.checkedOn = f.string(from: Date())
+            d.profile.verified = v
+        }
+        rig.updateCustom(d)
     }
 }

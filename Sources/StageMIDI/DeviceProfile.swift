@@ -102,6 +102,8 @@ public struct DeviceProfile: Codable, Identifiable, Equatable {
         public var labels: String?          // names per n instead of numbers ("ABCDEFGH")
         public var songValue: String?       // a per-song value this input takes ("scene", "preset", "position")
         public var extra: String?
+        /// Where its numbers came from ("MIDI manual p. 212", a URL).
+        public var source: String?
 
         /// How many of this port there are.
         public var count: Int { labels.map(\.count) ?? `repeat` ?? 1 }
@@ -116,7 +118,16 @@ public struct DeviceProfile: Codable, Identifiable, Equatable {
     public struct Verified: Codable, Equatable {
         public var source: String
         public var firmware: String?
+        /// Made by Claude from the manual or the web: unchecked until the player confirms each message works.
+        public var aiMade: Bool?
+        /// When the player last confirmed every message works (Check this device), as yyyy-MM-dd.
+        public var checkedOn: String?
+        public init(source: String, firmware: String? = nil, aiMade: Bool? = nil, checkedOn: String? = nil) {
+            self.source = source; self.firmware = firmware; self.aiMade = aiMade; self.checkedOn = checkedOn
+        }
     }
+    /// AI-made and not yet checked by the player.
+    public var needsCheck: Bool { verified?.aiMade == true && verified?.checkedOn == nil }
 
     public var id: String
     public var name: String

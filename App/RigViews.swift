@@ -334,7 +334,7 @@ struct MorningstarSettingsSection: View {
             Text("Morningstar's number for your controller in its SysEx API (MC8 = 4; see Morningstar's documentation for others).")
         }
         Section {
-            ForEach(0..<6, id: \.self) { i in
+            ForEach(0..<MC8Link.namedSwitches, id: \.self) { i in
                 Picker("Helix Switch \(i + 1)", selection: preset(i)) {
                     Text("Not shown").tag("-")
                     ForEach(MC8Link.presetLetters, id: \.self) { Text("Preset \($0)").tag($0) }
@@ -343,7 +343,7 @@ struct MorningstarSettingsSection: View {
         } header: {
             Text("Which presets show the Helix switches")
         } footer: {
-            Text("The presets on your controller that carry Helix Switches 1–6. When a song opens, StageCharts names each one after the effect the song's Helix preset put on that switch. Presets not listed here are left alone, so you can keep some for paging, tap tempo or anything else.")
+            Text("The presets on your controller that carry Helix Switches 1–\(MC8Link.namedSwitches). When a song opens, StageCharts names each one after the effect the song's Helix preset put on that switch. Presets not listed here are left alone, so you can keep some for paging, tap tempo or anything else.")
         }
     }
 
@@ -355,9 +355,10 @@ struct MorningstarSettingsSection: View {
             return String(chars[i])
         }, set: { letter in
             var chars = Array(rig.profile.morningstar.switchPresets.uppercased()).map(String.init)
-            while chars.count < 6 { chars.append("-") }
+            let n = MC8Link.namedSwitches
+            while chars.count < n { chars.append("-") }
             chars[i] = letter
-            rig.profile.morningstar.switchPresets = chars.prefix(6).joined()
+            rig.profile.morningstar.switchPresets = chars.prefix(n).joined()
         })
     }
 }

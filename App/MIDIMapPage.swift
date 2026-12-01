@@ -73,7 +73,7 @@ struct MIDIMapPage: View {
             } header: {
                 Text("StageCharts listens for")
             } footer: {
-                Text("From its MIDI inputs and the network session. Change these in MIDI control.")
+                Text("From its MIDI inputs and the network session. Change these in Connections.")
             }
             Section {
                 let sends = stageChartsSends
@@ -82,7 +82,7 @@ struct MIDIMapPage: View {
             } header: {
                 Text("StageCharts sends")
             } footer: {
-                Text("On its “StageCharts” MIDI output and the network session; routes go where each one says. Change these in Helix, MIDI control and MIDI connections.")
+                Text("On its “StageCharts” MIDI output and the network session; routes go where each one says. Change these in Connections, Helix and MIDI ports & routes.")
             }
             ForEach(map.apps) { app in appSection(app) }
             Section {
@@ -209,12 +209,9 @@ struct MIDIMapPage: View {
             }
         }
         for action in StageAction.allCases {
-            if let t = m.trigger(for: action) {
-                out.append(.init(channel: t.channel ?? listenChannel, message: message(t), target: action.title))
-            }
-            if let x = m.extraBindings[action.rawValue] {
-                out.append(.init(channel: x.channel ?? listenChannel, message: message(x), target: action.title,
-                                 detail: "MC8 StageCharts bank"))
+            for t in [m.trigger(for: action), m.extraBindings[action.rawValue]].compactMap({ $0 }) {
+                out.append(.init(channel: t.channel ?? listenChannel, message: message(t), target: action.title,
+                                 detail: RigStore.shared.profile.controlNames[t.nameKey] ?? ""))
             }
         }
         if m.setSlotsEnabled {
@@ -225,7 +222,7 @@ struct MIDIMapPage: View {
         let own = midi.songTriggers()
         if !own.isEmpty {
             out.append(.init(channel: listenChannel, message: "\(own.count) message\(own.count == 1 ? "" : "s")",
-                             target: "Songs with their own MIDI message", detail: "Set per song in MIDI control"))
+                             target: "Songs with their own MIDI message", detail: "Set per song in Connections"))
         }
         if m.programChangeSelectsSong {
             out.append(.init(channel: listenChannel, message: "Program 1–128", target: "Song by list position"))

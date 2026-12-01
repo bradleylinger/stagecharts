@@ -151,13 +151,11 @@ public struct MIDIMapping: Codable, Equatable {
     public var listenChannel: Int = 1             // 0 = omni, else 1-16
     public var programChangeSelectsSong = true
     public var bindings: [String: MIDITrigger]    // StageAction.rawValue → trigger
-    /// Second triggers that also fire an action, e.g. the MC8 StageCharts bank's CC 80/81 alongside a learned note.
+    /// Second triggers that also fire an action, alongside the main one.
     public var extraBindings: [String: MIDITrigger] = MIDIMapping.defaultExtraBindings
-    /// The StageCharts bank on a Morningstar MC8 sends CC 80 (Page down) and CC 81 (Page up); its editor API can't send notes.
-    public static let defaultExtraBindings: [String: MIDITrigger] = [
-        StageAction.pageDown.rawValue: MIDITrigger(.controlChange, 80),
-        StageAction.pageUp.rawValue: MIDITrigger(.controlChange, 81),
-    ]
+    /// Second triggers start empty; players learn them in Connections. (1.0 shipped CC 80 / 81 here for one rig's
+    /// MC8; settings saved since keep whatever they have.)
+    public static let defaultExtraBindings: [String: MIDITrigger] = [:]
     /// Set-list slots: CC (firstCC + n - 1) opens song n of the loaded set (default CC 101–110).
     public var setSlotsEnabled = true
     public var setSlotFirstCC = 101

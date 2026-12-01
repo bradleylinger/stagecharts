@@ -128,16 +128,22 @@ final class MIDIMappingTests: XCTestCase {
 }
 
 final class ExtraBindingTests: XCTestCase {
-    func testMC8BankCCsPageAlongsideNotes() {
-        let m = MIDIMapping()
+    /// A second control (e.g. a controller's CC) pages alongside the first (a note).
+    func testSecondControlPagesAlongsideFirst() {
+        var m = MIDIMapping()
+        m.extraBindings[StageAction.pageDown.rawValue] = MIDITrigger(.controlChange, 80)
+        m.extraBindings[StageAction.pageUp.rawValue] = MIDITrigger(.controlChange, 81)
         XCTAssertEqual(m.resolve(.controlChange(channel: 1, controller: 80, value: 127)), .perform(.pageDown))
         XCTAssertEqual(m.resolve(.controlChange(channel: 1, controller: 81, value: 127)), .perform(.pageUp))
         XCTAssertEqual(m.resolve(.noteOn(channel: 1, note: 1, velocity: 127)), .perform(.pageDown))
         XCTAssertNil(m.resolve(.controlChange(channel: 1, controller: 80, value: 0)))
     }
-    func testOldSavedMappingGetsExtras() throws {
-        let old = #"{"listenChannel":1,"programChangeSelectsSong":true,"bindings":{}}"#.data(using: .utf8)!
-        let m = try JSONDecoder().decode(MIDIMapping.self, from: old)
+    /// New installs have no second controls; saved ones keep theirs.
+    func testNoSecondControlsByDefault() throws {
+        XCTAssertTrue(MIDIMapping().extraBindings.isEmpty)
+        XCTAssertNil(MIDIMapping().resolve(.controlChange(channel: 1, controller: 80, value: 127)))
+        let saved = #"{"listenChannel":1,"programChangeSelectsSong":true,"bindings":{},"extraBindings":{"pageUp":{"kind":"controlChange","number":81}}}"#
+        let m = try JSONDecoder().decode(MIDIMapping.self, from: Data(saved.utf8))
         XCTAssertEqual(m.extraBindings[StageAction.pageUp.rawValue], MIDITrigger(.controlChange, 81))
     }
 }

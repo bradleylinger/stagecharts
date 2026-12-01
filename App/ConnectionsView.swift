@@ -18,12 +18,12 @@ struct ConnectionsView: View {
     var body: some View {
         Group {
             Section {
-                Text("Everything that's linked in your rig: what StageCharts sends when a song opens, what your controllers make StageCharts do, what it forwards between devices, and what your gear does on its own.")
+                Text("Everything that's linked in your rig: what StageCharts sends when a song opens, what your controllers make StageCharts do, what it forwards between devices, and what your gear does on its own. Controller settings are this device's own; the rest is shared through the library.")
                     .font(.callout).foregroundStyle(.secondary)
                 addMenu
             }
             SongRulesSection(title: "StageCharts: song opened \u{2192}")
-            controlSection
+            ControllerSections(midi: midi)
             routesSection
             directSection
         }
@@ -33,80 +33,6 @@ struct ConnectionsView: View {
             MIDIRouteEditor(route: r, inputs: midi.inputs, outputs: midi.outputs) { saved in
                 if let i = midi.routes.firstIndex(where: { $0.id == saved.id }) { midi.routes[i] = saved } else { midi.routes.append(saved) }
             }
-        }
-    }
-
-    // MARK: Controllers → StageCharts
-
-    private var listenChannel: Int { midi.mapping.listenChannel }
-
-    private struct ControlRow: Identifiable {
-        let id: String
-        let from: String
-        let to: String
-        var action: StageAction? = nil
-        var extra = false
-        var trigger: MIDITrigger? = nil
-    }
-
-    private var controlRows: [ControlRow] {
-        let m = midi.mapping
-        var rows: [ControlRow] = []
-        for a in StageAction.allCases {
-            if let t = m.bindings[a.rawValue] {
-                rows.append(.init(id: "b-" + a.rawValue, from: describe(t), to: a.title, action: a, trigger: t))
-            }
-            if let t = m.extraBindings[a.rawValue] {
-                rows.append(.init(id: "x-" + a.rawValue, from: describe(t), to: a.title, action: a, extra: true, trigger: t))
-            }
-        }
-        if m.setSlotsEnabled, m.setSlotCount > 0 {
-            let last = min(127, m.setSlotFirstCC + m.setSlotCount - 1)
-            rows.append(.init(id: "slots", from: "CC \(m.setSlotFirstCC)–\(last)\(channelSuffix(nil))",
-                              to: "Open song 1–\(m.setSlotCount) of the set"))
-        }
-        if m.programChangeSelectsSong {
-            rows.append(.init(id: "pc", from: "Program Change n\(channelSuffix(nil))", to: "Open song n of the set"))
-        }
-        let songs = library.songs.filter { library.settings(for: $0.id).midiTrigger != nil }.count
-        if songs > 0 {
-            rows.append(.init(id: "songs", from: "\(songs) song trigger\(songs == 1 ? "" : "s")", to: "Open that song"))
-        }
-        return rows
-    }
-
-    private func channelSuffix(_ c: Int?) -> String {
-        let ch = c ?? listenChannel
-        return ch == 0 ? " · any channel" : " · ch \(ch)"
-    }
-    private func describe(_ t: MIDITrigger) -> String {
-        let message = t.label(showChannel: false) + channelSuffix(t.channel)
-        guard let name = rig.profile.controlNames[t.nameKey], !name.isEmpty else { return message }
-        return "\(name) (\(message))"
-    }
-
-    private var controlSection: some View {
-        Section {
-            if controlRows.isEmpty {
-                Text("No controller is mapped to StageCharts yet.").foregroundStyle(.secondary)
-            }
-            ForEach(controlRows) { r in
-                HStack {
-                    ConnectionRow(from: r.from, to: "StageCharts: " + r.to)
-                    Spacer()
-                    if let a = r.action, let t = r.trigger {
-                        Button("Edit") { controlEdit = ControlEdit(action: a, trigger: t) }.buttonStyle(.borderless)
-                        Button("Remove", systemImage: "trash", role: .destructive) { remove(a, extra: r.extra) }
-                            .labelStyle(.iconOnly).buttonStyle(.borderless).help("Remove this connection")
-                    }
-                }
-            }
-            Button("Learn a button or pedal…", systemImage: "dot.radiowaves.left.and.right") { controlEdit = ControlEdit(action: .pageDown, trigger: nil) }
-            Button("Channel, set slots and song triggers…", systemImage: "pianokeys") { open(.control) }
-        } header: {
-            Text("Controllers \u{2192} StageCharts")
-        } footer: {
-            Text("Buttons, pedals and other apps that turn pages, change songs or scroll. Learn one: pick what it should do, press Learn, then press the button, and give it a name such as “MC8 Switch A”. Each action takes up to two.")
         }
     }
 
@@ -185,10 +111,6 @@ struct ConnectionsView: View {
         } label: {
             Label("Add a connection…", systemImage: "plus.circle")
         }
-    }
-
-    private func remove(_ a: StageAction, extra: Bool) {
-        if extra { midi.mapping.extraBindings[a.rawValue] = nil } else { midi.mapping.bindings[a.rawValue] = nil }
     }
 
     private func add(_ r: SongRule) {

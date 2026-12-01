@@ -21,9 +21,6 @@ struct SettingsView: View {
     @AppStorage(PageTurn.storageKey) private var pageTurnRaw = PageTurn.scroll.rawValue
     var showsDoneButton = true
     @State private var pickingFolder = false
-    @State private var pickingSong = false
-    @State private var songSearch = ""
-    @State private var pendingSongRow: String?
     @State private var folderError: String?
 
     @State private var showCCLIReport = false
@@ -32,7 +29,7 @@ struct SettingsView: View {
     // MARK: Categories
 
     enum Category: String, CaseIterable, Identifiable, Hashable {
-        case display, library, songs, band, control, rules, tempo, helix, morningstar, backingTracks, connections, monitor, map, rig
+        case display, library, songs, band, rules, tempo, helix, morningstar, backingTracks, connections, monitor, map, rig
         var id: String { rawValue }
         var title: String {
             switch self {
@@ -46,7 +43,6 @@ struct SettingsView: View {
             case .rules: return "Connections"
             case .rig: return "Rig: export & import"
             case .connections: return "MIDI ports & routes"
-            case .control: return "MIDI control"
             case .tempo: return "Tempo sync"
             case .monitor: return "MIDI monitor"
             case .map: return "MIDI map"
@@ -64,7 +60,6 @@ struct SettingsView: View {
             case .rules: return "point.3.connected.trianglepath.dotted"
             case .rig: return "square.and.arrow.up.on.square"
             case .connections: return "cable.connector"
-            case .control: return "pianokeys"
             case .tempo: return "metronome.fill"
             case .monitor: return "waveform.path.ecg"
             case .map: return "tablecells"
@@ -82,7 +77,6 @@ struct SettingsView: View {
             case .rules: return .yellow
             case .rig: return .gray
             case .connections: return .orange
-            case .control: return .pink
             case .tempo: return .red
             case .monitor: return .teal
             case .map: return .cyan
@@ -98,10 +92,9 @@ struct SettingsView: View {
             case .helix: return DeviceKind.helix.keywords
             case .morningstar: return DeviceKind.morningstar.keywords
             case .backingTracks: return DeviceKind.backingTracks.keywords
-            case .rules: return "connections links when a song opens send rules snapshot program change cc automation follow playback controller routes map"
+            case .rules: return "connections links midi control channel actions learn next previous page scroll knob set slots song triggers program change when a song opens send rules snapshot program change cc automation follow playback controller routes map"
             case .rig: return "rig export import backup template setup devices profile"
             case .connections: return "network session inputs usb bluetooth routes thru pass channel ableton audio midi setup"
-            case .control: return "channel actions learn next previous page scroll knob song numbers program change set slots"
             case .tempo: return "midi clock send receive pass through ableton link bpm start stop"
             case .monitor: return "log messages debug routing map activity routes sent received"
             case .map: return "rig reference document mappings ableton playback mc8 morningstar channels cc chart"
@@ -111,7 +104,7 @@ struct SettingsView: View {
             switch self {
             case .display, .library, .songs, .band, .rules, .tempo: return "General"
             case .helix, .morningstar, .backingTracks: return "Devices"
-            case .control, .connections, .monitor, .map, .rig: return "Advanced"
+            case .connections, .monitor, .map, .rig: return "Advanced"
             }
         }
         /// The device this page belongs to (shown only once that device is added).
@@ -315,11 +308,6 @@ struct SettingsView: View {
             case .connections:
                 connectionSection
                 MIDIRoutesSection(midi: midi)
-            case .control:
-                listenSection
-                actionsSection
-                setSlotsSection
-                songsSection
             case .tempo:
                 clockSection
                 LinkSettingsSection(link: midi.link)
@@ -512,81 +500,6 @@ struct SettingsView: View {
         }
     }
 
-    private var omni: Bool { midi.mapping.listenChannel == 0 }
-
-    private var listenSection: some View {
-        Section {
-            Picker("MIDI channel", selection: $midi.mapping.listenChannel) {
-                Text("Omni (all)").tag(0)
-                ForEach(1...16, id: \.self) { Text("Channel \($0)").tag($0) }
-            }
-        } header: {
-            Text("Listen")
-        } footer: {
-            Text(omni ? "Omni: each trigger uses the channel it was learned on (shown as “Ch n”)."
-                      : "All songs and actions listen on channel \(midi.mapping.listenChannel). Change this to match the channel your controller or DAW sends on.")
-        }
-    }
-
-    private var actionsSection: some View {
-        Section {
-            ForEach(StageAction.allCases) { action in
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(action.title)
-                        Text(midi.mapping.trigger(for: action)?.label(showChannel: omni) ?? "Not mapped")
-                            .font(.caption.monospaced())
-                            .foregroundStyle(midi.mapping.trigger(for: action) == nil ? Color.secondary : Color.chord)
-                        if let extra = midi.mapping.extraBindings[action.rawValue] {
-                            Text("also \(extra.label(showChannel: omni)) (MC8 StageCharts bank)")
-                                .font(.caption2).foregroundStyle(.secondary)
-                        }
-                    }
-                    Spacer()
-                    if midi.mapping.trigger(for: action) != nil {
-                        Button { midi.mapping.assign(nil, to: action) } label: {
-                            Image(systemName: "xmark.circle.fill")
-                        }
-                        .buttonStyle(.borderless)
-                        .foregroundStyle(.secondary)
-                        .help("Clear")
-                    }
-                    learnButton(.action(action))
-                }
-            }
-            Menu("Load preset…") {
-                Button("OnSong-style (note C#-2/C-2 page, Breath CC 2 scroll)") {
-                    midi.mapping.bindings = MIDIMapping.onSongPreset
-                }
-                Button("One CC per action (CC 20–28)") {
-                    midi.mapping.bindings = MIDIMapping.ccPreset
-                }
-            }
-        } header: {
-            Text("Actions")
-        } footer: {
-            Text("Tap Learn, then press the pedal or button (or fire the clip or cue in your DAW). Notes, CCs and Program Changes can be learned. Scroll position must be a CC (its value 0–127 sets the position).")
-        }
-    }
-
-    private var setSlotsSection: some View {
-        Section {
-            Toggle("CCs select songs by set position", isOn: $midi.mapping.setSlotsEnabled)
-            if midi.mapping.setSlotsEnabled {
-                Stepper(value: $midi.mapping.setSlotFirstCC, in: 0...(128 - midi.mapping.setSlotCount)) {
-                    LabeledContent("First CC (song 1)", value: "CC \(midi.mapping.setSlotFirstCC)")
-                }
-                Stepper(value: $midi.mapping.setSlotCount, in: 1...30) {
-                    LabeledContent("Number of songs", value: "\(midi.mapping.setSlotCount)")
-                }
-            }
-        } header: {
-            Text("Set list positions")
-        } footer: {
-            let m = midi.mapping
-            Text("When a set list is loaded, CC \(m.setSlotFirstCC)–\(min(127, m.setSlotFirstCC + m.setSlotCount - 1)) open songs 1–\(m.setSlotCount) of that set, so your controller or DAW never needs remapping week to week. These take priority over per-song messages below.")
-        }
-    }
 
     private var clockSection: some View {
         Section {
@@ -629,97 +542,6 @@ struct SettingsView: View {
         }
     }
 
-    private var songsSection: some View {
-        Section {
-            Toggle("Program Change selects song by list position", isOn: $midi.mapping.programChangeSelectsSong)
-            let mapped = library.songs.filter {
-                library.settings(for: $0.id).midiTrigger != nil || midi.learning == .song(id: $0.id) || pendingSongRow == $0.id
-            }
-            if mapped.isEmpty {
-                Text("No songs have their own MIDI message. With set lists, CC \(midi.mapping.setSlotFirstCC)+ usually covers it.")
-                    .font(.callout).foregroundStyle(.secondary)
-            }
-            ForEach(mapped) { file in songMappingRow(file) }
-            Button("Assign a song…", systemImage: "plus.circle") { pickingSong = true }
-                .sheet(isPresented: $pickingSong) { songPicker }
-        } header: {
-            Text("Songs with their own MIDI message")
-        } footer: {
-            Text("For songs another app always selects with the same message (e.g. a backing-track app's song-start cue). Learn: tap, then fire the cue. Any CC, note or Program Change works.")
-        }
-    }
-
-    private func songMappingRow(_ file: SongFile) -> some View {
-        let trigger = library.settings(for: file.id).midiTrigger
-        return HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(file.song.title)
-                Text(trigger?.label(showChannel: omni) ?? (midi.learning == .song(id: file.id) ? "Waiting for MIDI…" : "Not mapped"))
-                    .font(.caption.monospaced())
-                    .foregroundStyle(trigger == nil ? Color.secondary : Color.chord)
-            }
-            Spacer()
-            Button { library.setTrigger(nil, for: file.id) } label: { Image(systemName: "xmark.circle.fill") }
-                .buttonStyle(.borderless)
-                .foregroundStyle(.secondary)
-                .help("Remove this song's MIDI message")
-            Menu {
-                Menu("Control Change") {
-                    ForEach(0...127, id: \.self) { n in
-                        Button(MIDITrigger(.controlChange, n).description) { setSong(file.id, .controlChange, n) }
-                    }
-                }
-                Menu("Note") {
-                    ForEach(0...127, id: \.self) { n in
-                        Button("Note \(MIDITrigger.noteName(n))") { setSong(file.id, .note, n) }
-                    }
-                }
-                Menu("Program Change") {
-                    ForEach(1...128, id: \.self) { n in
-                        Button("Program \(n)") { setSong(file.id, .programChange, n) }
-                    }
-                }
-            } label: { Image(systemName: "slider.horizontal.3") }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            learnButton(.song(id: file.id))
-        }
-    }
-
-    /// Searchable list of all songs; choosing one starts Learn for it.
-    private var songPicker: some View {
-        NavigationStack {
-            List(library.songs.filter { songSearch.isEmpty || $0.song.title.localizedCaseInsensitiveContains(songSearch) }) { file in
-                Button {
-                    pickingSong = false
-                    songSearch = ""
-                    midi.startLearning(.song(id: file.id))
-                    pendingSongRow = file.id
-                } label: {
-                    HStack {
-                        Text(file.song.title).foregroundStyle(.primary)
-                        Spacer()
-                        if let t = library.settings(for: file.id).midiTrigger {
-                            Text(t.label(showChannel: omni)).font(.caption.monospaced()).foregroundStyle(.secondary)
-                        }
-                    }
-                }
-            }
-            .searchable(text: $songSearch, prompt: "Search songs")
-            .navigationTitle("Assign MIDI to a song")
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { pickingSong = false } } }
-        }
-        #if os(macOS)
-        .frame(minWidth: 420, minHeight: 480)
-        #endif
-    }
-
-    private func setSong(_ id: String, _ kind: MIDITrigger.Kind, _ number: Int) {
-        let trigger = MIDITrigger(kind, number)   // no channel: follows the listen channel
-        midi.mapping.release(trigger)
-        library.setTrigger(trigger, for: id)
-    }
-
     private var monitorSection: some View {
         Section {
             if midi.log.isEmpty {
@@ -745,15 +567,6 @@ struct SettingsView: View {
 
     // MARK: Helpers
 
-    private func learnButton(_ target: LearnTarget) -> some View {
-        let active = midi.learning == target
-        return Button { midi.startLearning(target) } label: {
-            Text(active ? "Listening…" : "Learn")
-                .frame(minWidth: 78)
-        }
-        .buttonStyle(.borderedProminent)
-        .tint(active ? .orange : .gray)
-    }
 
 }
 

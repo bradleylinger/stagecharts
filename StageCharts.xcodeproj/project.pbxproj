@@ -24,6 +24,7 @@
 		42133876C6B29C1C420DD3A4 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0A2D639B81A1C3613FF5C3 /* SettingsView.swift */; };
 		43F35AA5022AA0A6EF0ACD7C /* BandSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC1571D3EF446C71B43A48CF /* BandSync.swift */; };
 		463DDD461CC8CF7012C73666 /* ChartStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21A29976A890994F13ECF760 /* ChartStyle.swift */; };
+		47656FF92713AEB99CA09BDB /* ControllerSections.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59CA50438F4DB4E4AB0E54B7 /* ControllerSections.swift */; };
 		4B5A3B0303CD7B2C7E4F965F /* LinkKit.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = FDC6C22DF82DE8963B7F00D2 /* LinkKit.xcframework */; platformFilters = (ios, ); };
 		4F34FA092D94C5350448D441 /* House Of The Lord-chords-Bb.pdf in Resources */ = {isa = PBXBuildFile; fileRef = 4547B3556E743C036C9499A3 /* House Of The Lord-chords-Bb.pdf */; };
 		4FED3463389CD5C9545A839D /* ChordProKit in Frameworks */ = {isa = PBXBuildFile; productRef = C176A684DB57B53C84E15EA8 /* ChordProKit */; };
@@ -97,6 +98,7 @@
 		471BF70D51D2B70D91E80B9E /* songselect-download.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = "songselect-download.js"; sourceTree = "<group>"; };
 		4BE29341E15A4E650FA9B446 /* NotesAndNextUp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotesAndNextUp.swift; sourceTree = "<group>"; };
 		55FBD50C2C4893DEB5077DD6 /* OnSongImporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnSongImporter.swift; sourceTree = "<group>"; };
+		59CA50438F4DB4E4AB0E54B7 /* ControllerSections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControllerSections.swift; sourceTree = "<group>"; };
 		5DA99902CD7D40BE180FA742 /* Helix.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Helix.swift; sourceTree = "<group>"; };
 		5DB01670C4333333D24C56D9 /* MorningstarMC8.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MorningstarMC8.swift; sourceTree = "<group>"; };
 		60880C5D22BD5AC229020529 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
@@ -226,6 +228,7 @@
 				41BB546B7D9658C33A57F9DB /* ChordDiagram.swift */,
 				395E6505D40E633228624D82 /* ConnectionsView.swift */,
 				60880C5D22BD5AC229020529 /* ContentView.swift */,
+				59CA50438F4DB4E4AB0E54B7 /* ControllerSections.swift */,
 				A529E482C2E62486113D4529 /* CustomDevices.swift */,
 				73AACB4E0A30E0240AB31857 /* DeviceProfiles.swift */,
 				D13BEF9A73A8280313F645C7 /* Devices.swift */,
@@ -400,6 +403,7 @@
 				61439E4ACA0CF81350248FF7 /* ChordDiagram.swift in Sources */,
 				008210B327AA7678FA57E20D /* ConnectionsView.swift in Sources */,
 				70260258E1BF55CC5785D8B7 /* ContentView.swift in Sources */,
+				47656FF92713AEB99CA09BDB /* ControllerSections.swift in Sources */,
 				74406A64724F209FB5CED59A /* CustomDevices.swift in Sources */,
 				66EA734C5747DE31B7C96BD5 /* DeviceProfiles.swift in Sources */,
 				6D7460D50268DD7885C12997 /* Devices.swift in Sources */,

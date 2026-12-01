@@ -73,7 +73,7 @@ struct SongRulesSection: View {
             let kinds = device.map { [$0] } ?? rig.kinds
             ForEach(kinds) { k in
                 Section(k.title) {
-                    ForEach(rig.profile.defaultRules(for: k).filter { t in !rig.profile.rules.contains { $0.sameKind(as: t) } }) { t in
+                    ForEach(rig.profile.offeredRules(for: k).filter { t in !rig.profile.rules.contains { $0.sameKind(as: t) } }) { t in
                         Button(t.name) { add(t) }
                     }
                 }
@@ -110,7 +110,7 @@ struct SongRuleEditor: View {
     @Environment(\.dismiss) private var dismiss
 
     enum Kind: String, CaseIterable, Identifiable {
-        case ccFixed, ccSnapshot, ccPosition, ccPerSong, pcPosition, pcFixed, guitarEQ, labels
+        case ccFixed, ccSnapshot, ccPosition, ccPerSong, pcPosition, pcFixed, pcPreset, guitarEQ, labels
         var id: String { rawValue }
         var title: String {
             switch self {
@@ -120,6 +120,7 @@ struct SongRuleEditor: View {
             case .ccPerSong: return "A CC per song (song 1 = first CC)"
             case .pcPosition: return "Program Change = set position"
             case .pcFixed: return "Program Change, fixed number"
+            case .pcPreset: return "Program Change = the song's preset"
             case .guitarEQ: return "Guitar EQ (level, low, high)"
             case .labels: return "Morningstar switch names"
             }
@@ -132,8 +133,10 @@ struct SongRuleEditor: View {
             case .controlChange(_, .fixed): return .ccFixed
             case .controlChange(_, .snapshot): return .ccSnapshot
             case .controlChange(_, .position): return .ccPosition
+            case .controlChange(_, .songValue): return .ccFixed
             case .controlChangePerSong: return .ccPerSong
             case .programChange(.fixed): return .pcFixed
+            case .programChange(.songValue): return .pcPreset
             case .programChange: return .pcPosition
             case .guitarEQ: return .guitarEQ
             case .switchLabels: return .labels
@@ -146,6 +149,7 @@ struct SongRuleEditor: View {
             case .ccPerSong: rule.action = .controlChangePerSong(first: number, value: 127)
             case .pcPosition: rule.action = .programChange(.position(offset: 0))
             case .pcFixed: rule.action = .programChange(.fixed(1))
+            case .pcPreset: rule.action = .programChange(.songValue(SongValueKey.preset))
             case .guitarEQ: rule.action = .guitarEQ(ccs: rig.profile.helix.guitarCCs)
             case .labels: rule.action = .switchLabels
             }
@@ -483,5 +487,39 @@ struct RigSetupView: View {
         #if os(macOS)
         .frame(minWidth: 480, minHeight: 360)
         #endif
+    }
+}
+
+/// A per-song value in the set list (e.g. the Helix preset number): a compact menu, shown as the device shows it.
+@available(iOS 18, macOS 14, *)
+struct SongValuePicker: View {
+    let field: SongValueField
+    let value: Int?
+    let set: (Int?) -> Void
+
+    private func shown(_ v: Int) -> Int { v + field.shownFrom }
+    private var short: String { field.title.replacingOccurrences(of: "Select ", with: "").capitalized }
+
+    var body: some View {
+        Menu {
+            Picker(field.title, selection: Binding(get: { value }, set: set)) {
+                Text("None").tag(Int?.none)
+                ForEach(field.lo...field.hi, id: \.self) { v in Text("\(short) \(shown(v))").tag(Int?.some(v)) }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            if let value {
+                Text("\(short) \(shown(value))")
+                    .font(.caption.weight(.semibold))
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(field.device.color.opacity(0.18), in: Capsule())
+            } else {
+                Image(systemName: "number").font(.caption).foregroundStyle(.tertiary)
+            }
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("\(field.device.title): \(field.title.lowercased()) sent when this song opens in this set")
     }
 }

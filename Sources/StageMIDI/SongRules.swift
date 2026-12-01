@@ -3,10 +3,26 @@ import Foundation
 /// What StageCharts knows about the song that just opened, for "When a song opens" rules.
 public struct SongContext: Equatable {
     public var position: Int?           // 1-based position in the loaded set (nil: opened outside a set)
-    public var snapshot: Int?           // the song's Helix snapshot, 0-based
+    public var snapshot: Int?           // the song's Helix snapshot, 0-based (= values["guitarProcessor.scene"])
     public var guitar: [Int]?           // the guitar's level, low, high as CC values (0–127)
-    public init(position: Int? = nil, snapshot: Int? = nil, guitar: [Int]? = nil) {
-        self.position = position; self.snapshot = snapshot; self.guitar = guitar
+    /// The song's values by role: "guitarProcessor.scene", "guitarProcessor.preset"… (0-based as sent).
+    public var values: [String: Int]
+    public init(position: Int? = nil, snapshot: Int? = nil, guitar: [Int]? = nil, values: [String: Int] = [:]) {
+        self.position = position; self.snapshot = snapshot; self.guitar = guitar; self.values = values
+        if let snapshot, self.values[SongValueKey.scene] == nil { self.values[SongValueKey.scene] = snapshot }
+    }
+    public func value(_ key: String) -> Int? { key == SongValueKey.scene ? (values[key] ?? snapshot) : values[key] }
+}
+
+/// Names for per-song values: "<role>.<value>", the role being the device's kind.
+public enum SongValueKey {
+    public static let scene = "guitarProcessor.scene"
+    public static let preset = "guitarProcessor.preset"
+    public static func key(role: String, value: String) -> String { "\(role).\(value)" }
+    /// ("guitarProcessor", "scene")
+    public static func parts(_ key: String) -> (role: String, value: String)? {
+        let p = key.split(separator: ".", maxSplits: 1).map(String.init)
+        return p.count == 2 ? (p[0], p[1]) : nil
     }
 }
 
@@ -17,6 +33,7 @@ public struct SongRule: Codable, Identifiable, Equatable {
         case fixed(Int)                 // always this number
         case position(offset: Int)      // the song's set position + offset (position 1 + offset 0 = 1)
         case snapshot                   // the song's Helix snapshot (0 = snapshot 1)
+        case songValue(String)          // a value the song stores by role, e.g. "guitarProcessor.preset" (0-based)
     }
     public enum Action: Codable, Equatable {
         case controlChange(number: Int, value: Value)
@@ -52,7 +69,8 @@ public struct SongRule: Codable, Identifiable, Equatable {
             switch v {
             case .fixed(let n): return n
             case .position(let o): return song.position.map { $0 + o }
-            case .snapshot: return song.snapshot
+            case .snapshot: return song.value(SongValueKey.scene)
+            case .songValue(let k): return song.value(k)
             }
         }
         switch action {
@@ -63,13 +81,29 @@ public struct SongRule: Codable, Identifiable, Equatable {
             guard let p = song.position, let m = cc(first + p - 1, v) else { return [] }
             return [m]
         case .programChange(let v):
-            guard let p = resolve(v), (1...128).contains(p) else { return [] }
+            // Song values are stored as sent (0-based); fixed and position numbers are 1–128.
+            guard let r = resolve(v) else { return [] }
+            let p: Int
+            if case .songValue = v { p = r + 1 } else { p = r }
+            guard (1...128).contains(p) else { return [] }
             return [(0xC0 | ch, UInt8(p - 1), 0)]
         case .guitarEQ(let ccs):
             guard let g = song.guitar else { return [] }
             return zip(ccs, g).compactMap { cc($0, $1) }
         case .switchLabels:
             return []
+        }
+    }
+
+    /// "preset" from "guitarProcessor.preset".
+    static func valueName(_ key: String) -> String { SongValueKey.parts(key)?.value ?? key }
+
+    /// The song value this rule sends, if any: "guitarProcessor.scene" for a snapshot rule.
+    public var songValueKey: String? {
+        switch action {
+        case .controlChange(_, .snapshot), .programChange(.snapshot): return SongValueKey.scene
+        case .controlChange(_, .songValue(let k)), .programChange(.songValue(let k)): return k
+        default: return nil
         }
     }
 
@@ -80,6 +114,7 @@ public struct SongRule: Codable, Identifiable, Equatable {
         switch (action, other.action) {
         case (.switchLabels, .switchLabels), (.guitarEQ, .guitarEQ): return true
         case (.controlChange(_, .snapshot), .controlChange(_, .snapshot)): return true
+        case (.programChange(.songValue(let a)), .programChange(.songValue(let b))): return a == b
         default: return false
         }
     }
@@ -95,6 +130,8 @@ public struct SongRule: Codable, Identifiable, Equatable {
         case .programChange(.fixed(let p)): return "Program \(p), \(ch)"
         case .programChange(.position): return "Program = set position, \(ch)"
         case .programChange(.snapshot): return "Program = snapshot, \(ch)"
+        case .controlChange(let n, .songValue(let k)): return "CC \(n) = song's \(Self.valueName(k)), \(ch)"
+        case .programChange(.songValue(let k)): return "Program = song's \(Self.valueName(k)), \(ch)"
         case .guitarEQ(let ccs): return "CC " + ccs.map(String.init).joined(separator: ", ") + " = guitar level, low, high, \(ch)"
         case .switchLabels: return "Switch names for the song"
         }
@@ -118,10 +155,27 @@ public enum SongRuleTemplates {
         SongRule(name: "Open the same song in the backing tracks", enabled: enabled, device: "backingTracks",
                  action: .controlChangePerSong(first: firstCC, value: 127), channel: channel)
     }
+    public static func helixPreset(channel: Int, enabled: Bool = true) -> SongRule {
+        SongRule(name: "Select the song's preset", enabled: enabled, device: "helix",
+                 action: .programChange(.songValue(SongValueKey.preset)), channel: channel)
+    }
     public static func programChange(channel: Int = 1) -> SongRule {
         SongRule(name: "Program Change for the song", action: .programChange(.position(offset: 0)), channel: channel)
     }
     public static func customCC(channel: Int = 1) -> SongRule {
         SongRule(name: "Send a CC", action: .controlChange(number: 20, value: .fixed(127)), channel: channel)
+    }
+}
+
+/// Decodes a list of rules, skipping any this version doesn't understand (a newer kind of rule)
+/// instead of losing the whole list.
+public struct LossyRules: Decodable {
+    public var rules: [SongRule] = []
+    private struct Skip: Decodable {}
+    public init(from decoder: Decoder) throws {
+        var c = try decoder.unkeyedContainer()
+        while !c.isAtEnd {
+            if let r = try? c.decode(SongRule.self) { rules.append(r) } else { _ = try? c.decode(Skip.self) }
+        }
     }
 }

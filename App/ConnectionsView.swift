@@ -161,7 +161,7 @@ struct ConnectionsView: View {
         Menu {
             Section("When a song opens") {
                 ForEach(rig.kinds) { k in
-                    ForEach(rig.profile.defaultRules(for: k).filter { t in !rig.profile.rules.contains { $0.sameKind(as: t) } }) { t in
+                    ForEach(rig.profile.offeredRules(for: k).filter { t in !rig.profile.rules.contains { $0.sameKind(as: t) } }) { t in
                         Button("\(k.title): \(t.name)") { add(t) }
                     }
                 }

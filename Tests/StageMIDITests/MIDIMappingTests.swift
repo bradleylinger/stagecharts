@@ -228,3 +228,38 @@ final class SongRuleTests: XCTestCase {
         XCTAssertEqual(back, rules)
     }
 }
+
+final class SongValueTests: XCTestCase {
+    func testSnapshotIsTheGuitarProcessorScene() {
+        let song = SongContext(position: 2, snapshot: 3)
+        XCTAssertEqual(song.value(SongValueKey.scene), 3)
+        let r = SongRuleTemplates.helixSnapshot(channel: 2)
+        XCTAssertEqual(r.messages(for: song).map { [$0.status, $0.data1, $0.data2] }, [[0xB1, 69, 3]])
+        // The same from the role-keyed table alone.
+        let byRole = SongContext(values: [SongValueKey.scene: 3])
+        XCTAssertEqual(r.messages(for: byRole).map { [$0.status, $0.data1, $0.data2] }, [[0xB1, 69, 3]])
+        XCTAssertEqual(r.songValueKey, SongValueKey.scene)
+    }
+
+    func testPresetProgramChange() {
+        let r = SongRuleTemplates.helixPreset(channel: 1)
+        XCTAssertEqual(r.messages(for: SongContext(values: [SongValueKey.preset: 11])).map { [$0.status, $0.data1] }, [[0xC0, 11]])
+        XCTAssertTrue(r.messages(for: SongContext(values: [SongValueKey.preset: 128])).isEmpty)
+        XCTAssertTrue(r.messages(for: SongContext()).isEmpty)
+        XCTAssertEqual(r.summary, "Program = song's preset, ch 1")
+        XCTAssertTrue(r.sameKind(as: SongRuleTemplates.helixPreset(channel: 2)))
+        XCTAssertFalse(r.sameKind(as: SongRuleTemplates.helixSnapshot(channel: 1)))
+    }
+
+    func testFixedProgramChangeUnchanged() {
+        let r = SongRule(name: "PC", action: .programChange(.fixed(5)), channel: 1)
+        XCTAssertEqual(r.messages(for: SongContext()).map { $0.data1 }, [4])
+    }
+
+    func testUnknownRuleIsSkipped() throws {
+        let known = try JSONEncoder().encode(SongRuleTemplates.helixSnapshot(channel: 1))
+        let json = "[" + String(decoding: known, as: UTF8.self) + #", {"id":"8C062219-9F8D-4452-83D4-EBFFCCD7E72E","name":"x","enabled":true,"channel":1,"action":{"teleport":{}}}]"#
+        let r = try JSONDecoder().decode(LossyRules.self, from: Data(json.utf8))
+        XCTAssertEqual(r.rules.count, 1)
+    }
+}

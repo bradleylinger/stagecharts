@@ -1,4 +1,5 @@
 import Foundation
+import StageMIDI
 
 /// One song in a set, with its own key and capo for that service (nil = use the song's saved setting).
 struct SetItem: Codable, Identifiable, Hashable {
@@ -13,6 +14,23 @@ struct SetItem: Codable, Identifiable, Hashable {
     /// MultiTracks Playback pad for this song in this set: a pad's ContentID, 0 = Playback's default pad,
     /// nil = leave Playback's choice alone. Written by Sync to Playback (Mac).
     var playbackPad: Int? = nil
+    /// Values this song sends in this set, by role ("guitarProcessor.preset" → 11, as sent). The Helix snapshot
+    /// stays in `helixSnapshot` so devices still on 1.1 keep reading it.
+    var values: [String: Int]? = nil
+
+    func value(_ key: String) -> Int? { key == SongValueKey.scene ? helixSnapshot : values?[key] }
+    mutating func setValue(_ v: Int?, for key: String) {
+        if key == SongValueKey.scene { helixSnapshot = v; return }
+        var d = values ?? [:]
+        d[key] = v
+        values = d.isEmpty ? nil : d
+    }
+    /// Every value, the snapshot included, for the song-open rules.
+    var allValues: [String: Int] {
+        var d = values ?? [:]
+        if let s = helixSnapshot { d[SongValueKey.scene] = s }
+        return d
+    }
 }
 
 struct SetList: Codable, Identifiable, Hashable {

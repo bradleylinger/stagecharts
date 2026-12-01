@@ -97,7 +97,7 @@ struct RigProfile: Codable, Equatable {
         helix = (try? c.decodeIfPresent(Helix.self, forKey: .helix)) ?? Helix()
         morningstar = (try? c.decodeIfPresent(Morningstar.self, forKey: .morningstar)) ?? Morningstar()
         backingTracks = (try? c.decodeIfPresent(BackingTracks.self, forKey: .backingTracks)) ?? BackingTracks()
-        rules = (try? c.decodeIfPresent([SongRule].self, forKey: .rules)) ?? []
+        rules = (try? c.decodeIfPresent(LossyRules.self, forKey: .rules))?.rules ?? []
         controlNames = (try? c.decodeIfPresent([String: String].self, forKey: .controlNames)) ?? [:]
     }
 
@@ -111,6 +111,14 @@ struct RigProfile: Codable, Equatable {
         case .morningstar: return [SongRuleTemplates.morningstarLabels()]
         case .backingTracks: return [SongRuleTemplates.backingTracksSong(channel: backingTracks.channel,
                                                                          firstCC: backingTracks.firstCC)]
+        }
+    }
+
+    /// Every rule a device can have: its defaults, then ones the player can add (a Program Change per song).
+    func offeredRules(for k: DeviceKind) -> [SongRule] {
+        switch k {
+        case .helix: return defaultRules(for: k) + [SongRuleTemplates.helixPreset(channel: helix.channel)]
+        default: return defaultRules(for: k)
         }
     }
 
@@ -364,4 +372,32 @@ final class RigStore: ObservableObject {
 extension MIDITrigger {
     /// Identifies the message for naming, whatever channel it was learned on: "controlChange-80".
     var nameKey: String { "\(kind.rawValue)-\(number)" }
+}
+
+
+/// A per-song value the set list asks for: one a live rule sends (the Helix snapshot, a preset number…).
+struct SongValueField: Identifiable, Equatable {
+    var key: String             // "guitarProcessor.preset"
+    var title: String           // "Select preset"
+    var device: DeviceKind
+    var lo: Int, hi: Int        // as sent
+    var shownFrom: Int          // 1 when 0 is shown as "1"
+    var id: String { key }
+}
+
+extension RigStore {
+    /// The song values live rules send, described by the device profile's matching input.
+    var songValueFields: [SongValueField] {
+        var out: [SongValueField] = []
+        for r in profile.rules where isLive(r) {
+            guard let key = r.songValueKey, !out.contains(where: { $0.key == key }),
+                  let k = r.device.flatMap(DeviceKind.init(rawValue:)), let p = profile.deviceProfile(k),
+                  let parts = SongValueKey.parts(key), p.kind.rawValue == parts.role,
+                  let input = p.inputs.first(where: { $0.songValue == parts.value }) else { continue }
+            let range = input.value?.range ?? [0, 127]
+            out.append(SongValueField(key: key, title: input.title, device: k, lo: range.first ?? 0, hi: range.last ?? 127,
+                                      shownFrom: input.value?.shownFrom ?? (input.message == .programChange ? 1 : 0)))
+        }
+        return out
+    }
 }

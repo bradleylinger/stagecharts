@@ -312,7 +312,10 @@ struct ContentView: View {
                             songRow(title: file.song.title, key: keyText(file, item: item), subtitle: file.song.artists.first)
                             Spacer(minLength: 4)
                             guitarPicker(set, item)
-                            snapshotPicker(set, item, names: snapshotNames)
+                            if rig.contains(.helix) || item.helixSnapshot != nil { snapshotPicker(set, item, names: snapshotNames) }
+                            ForEach(rig.songValueFields.filter { $0.key != SongValueKey.scene }) { f in
+                                SongValuePicker(field: f, value: item.value(f.key)) { v in setValue(v, f, set, item) }
+                            }
                             if let cc = midi.mapping.setSlotCC(forPosition: index + 1) {
                                 Text("CC \(cc)")
                                     .font(.caption2.monospacedDigit())
@@ -379,6 +382,16 @@ struct ContentView: View {
               let item = set.items.first(where: { "item:" + $0.id.uuidString == sel }),
               let g = guitars.guitar(for: item, in: set) else { return }
         midi.sendHelixGuitar(g)
+    }
+
+    /// Stores a per-song value; if the song is open, sends it now as opening it would.
+    private func setValue(_ v: Int?, _ f: SongValueField, _ set: SetList, _ item: SetItem) {
+        library.updateItem(set: set.id, item: item.id) { $0.setValue(v, for: f.key) }
+        guard v != nil, selection == "item:" + item.id.uuidString else { return }
+        var values = item.allValues
+        values[f.key] = v
+        let song = SongContext(values: values)
+        for r in rig.profile.rules where rig.isLive(r) && r.songValueKey == f.key { rig.run(r, song, midi: midi) }
     }
 
     /// The Helix Native snapshot this song recalls in this set only (not stored with the song).
@@ -536,7 +549,8 @@ struct ContentView: View {
         let g = guitars.guitar(for: set.items[i], in: set)
         if let g { midi.lastGuitarName = g.name }
         rig.songOpened(SongContext(position: i + 1, snapshot: set.items[i].helixSnapshot,
-                                   guitar: g.map { [$0.level, $0.low, $0.high].map(MyGuitar.cc) }),
+                                   guitar: g.map { [$0.level, $0.low, $0.high].map(MyGuitar.cc) },
+                                   values: set.items[i].allValues),
                        switchNames: library.helixSwitchNames(set), follower: band.role == .follow, midi: midi)
     }
 

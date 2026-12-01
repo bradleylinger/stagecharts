@@ -436,13 +436,20 @@ final class MIDIController: ObservableObject {
     func send(rule: SongRule, song: SongContext) {
         let msgs = rule.messages(for: song)
         guard !msgs.isEmpty else { return }
+        send(msgs, output: rule.output, label: rule.name)
+        if rule.device == DeviceKind.helix.rawValue { noteHelixSent(rule, song) }
+    }
+
+    /// Sends channel messages to the named output, or else the network session and the "StageCharts" output.
+    func send(_ msgs: [(status: UInt8, data1: UInt8, data2: UInt8)], output: String?, label: String) {
+        guard !msgs.isEmpty else { return }
         var list = MIDIEventList()
         var packet = MIDIEventListInit(&list, ._1_0)
         for m in msgs {
             var w = (UInt32(0x2) << 28) | (UInt32(m.status) << 16) | (UInt32(m.data1) << 8) | UInt32(m.data2)
             packet = MIDIEventListAdd(&list, MemoryLayout<MIDIEventList>.size, packet, 0, 1, &w)
         }
-        if let name = rule.output, let o = outputs.first(where: { $0.name == name }) {
+        if let name = output, let o = outputs.first(where: { $0.name == name }) {
             var obj: MIDIObjectRef = 0
             var type: MIDIObjectType = .other
             if MIDIObjectFindByUniqueID(o.id, &obj, &type) == noErr { MIDISendEventList(outputPort, MIDIEndpointRef(obj), &list) }
@@ -453,8 +460,11 @@ final class MIDIController: ObservableObject {
         }
         let text = msgs.compactMap { MIDIMessage(status: $0.status, data1: Int($0.data1), data2: Int($0.data2))?.description }
             .joined(separator: ", ")
-        record("→ sent " + text, rule.name)
-        if rule.device == DeviceKind.helix.rawValue {
+        record("→ sent " + text, label)
+    }
+
+    private func noteHelixSent(_ rule: SongRule, _ song: SongContext) {
+        do {
             let snapshot: Bool = { if case .controlChange(_, .snapshot) = rule.action { return true }; return false }()
             let key = snapshot ? "snapshot" : "guitar"
             let detail = snapshot ? "snapshot \((song.snapshot ?? 0) + 1)" : MyGuitar.shortName(lastGuitarName)

@@ -69,4 +69,28 @@ final class DeviceProfileTests: XCTestCase {
         let m = p.messages(input: "preset", value: 130, channel: 1)
         XCTAssertEqual(m.map { [$0.status, $0.data1, $0.data2] }, [[0xB0, 0, 1], [0xC0, 2, 0]])
     }
+
+    /// Custom devices keep their profile inside rig.json, so a profile must survive encoding unchanged.
+    func testProfilesRoundTrip() throws {
+        for p in BuiltInProfiles.all {
+            let back = try DeviceProfile.decode(JSONEncoder().encode(p))
+            XCTAssertEqual(back, p, p.id)
+            XCTAssertEqual(back.messages(input: "scene", value: 1, channel: 1).map { $0.data1 },
+                           p.messages(input: "scene", value: 1, channel: 1).map { $0.data1 })
+        }
+    }
+
+    /// A player's own profile, as the editor makes it: scene on CC 34, preset by Program Change, songs from CC 101.
+    func testHandMadeProfile() throws {
+        let json = """
+        { "id": "user.qc", "name": "Quad Cortex", "kind": "guitarProcessor", "defaultChannel": 1,
+          "inputs": [ { "id": "in1", "title": "Scene", "message": "cc", "number": 34, "songValue": "scene" },
+                      { "id": "in2", "title": "Preset", "message": "programChange", "songValue": "preset" },
+                      { "id": "in3", "title": "Song", "message": "cc", "number": "101 + n - 1", "repeat": 32, "songValue": "position", "value": { "fixed": 127 } } ] }
+        """
+        let p = try DeviceProfile.decode(Data(json.utf8))
+        XCTAssertEqual(p.messages(input: "in1", value: 2, channel: 1).map { [$0.status, $0.data1, $0.data2] }, [[0xB0, 34, 2]])
+        XCTAssertEqual(p.number(input: "in3", n: 4), 104)
+        XCTAssertEqual(try DeviceProfile.decode(JSONEncoder().encode(p)), p)
+    }
 }

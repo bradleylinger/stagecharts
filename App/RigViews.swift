@@ -11,18 +11,24 @@ struct SongRulesSection: View {
     @ObservedObject private var rig = RigStore.shared
     /// Only this device's rules (on a device page); nil = all.
     var device: DeviceKind? = nil
+    /// Or a device made from a profile.
+    var custom: UUID? = nil
     /// Header on the all-rules list (Connections names it by its source).
     var title: String? = nil
     @State private var editing: SongRule?
 
     private var shown: [SongRule] {
-        rig.profile.rules.filter { device == nil || $0.device == device?.rawValue }
+        rig.profile.rules.filter { r in
+            if let custom { return CustomDevice.id(from: r.device) == custom }
+            return device == nil || r.device == device?.rawValue
+        }
     }
+    private var isAll: Bool { device == nil && custom == nil }
 
     var body: some View {
         Section {
             if shown.isEmpty {
-                Text(device == nil ? "Nothing is sent when a song opens." : "No rules for this device.")
+                Text(isAll ? "Nothing is sent when a song opens." : "No rules for this device.")
                     .foregroundStyle(.secondary)
             }
             ForEach(shown) { r in
@@ -45,12 +51,12 @@ struct SongRulesSection: View {
                 }
             }
             .onDelete { idx in for i in idx { delete(shown[i]) } }
-            .onMove(perform: device == nil ? { from, to in rig.profile.rules.move(fromOffsets: from, toOffset: to) } : nil)
+            .onMove(perform: isAll ? { from, to in rig.profile.rules.move(fromOffsets: from, toOffset: to) } : nil)
             addMenu
         } header: {
-            Text(title ?? (device == nil ? "Rules" : "When a song opens"))
+            Text(title ?? (isAll ? "Rules" : "When a song opens"))
         } footer: {
-            Text(device == nil
+            Text(isAll
                  ? "When a song in the loaded set opens, StageCharts sends these, in order, about 0.3 s later (so flicking past songs sends nothing). A rule sends nothing when the song has no value for it, e.g. no snapshot. Right-click (or touch and hold) a rule to send it now for the song that's open; the bin deletes it."
                  : "Also listed, with every other connection, under General → Connections.")
         }
@@ -63,6 +69,7 @@ struct SongRulesSection: View {
         var s = r.summary
         if let o = r.output { s += " → \(o)" }
         if let k = r.device.flatMap(DeviceKind.init(rawValue:)), !rig.contains(k) { s += " · \(k.title) not added, so not sent" }
+        if CustomDevice.id(from: r.device) != nil, rig.customDevice(r.device) == nil { s += " · device removed, so not sent" }
         return s
     }
 
@@ -70,7 +77,14 @@ struct SongRulesSection: View {
 
     private var addMenu: some View {
         Menu {
-            let kinds = device.map { [$0] } ?? rig.kinds
+            let kinds = custom != nil ? [] : device.map { [$0] } ?? rig.kinds
+            ForEach(rig.profile.customDevices.filter { custom == nil ? device == nil : $0.id == custom }) { d in
+                Section(d.name) {
+                    ForEach(d.offeredRules.filter { t in !rig.profile.rules.contains { $0.device == t.device && $0.name == t.name } }) { t in
+                        Button(t.name) { add(t) }
+                    }
+                }
+            }
             ForEach(kinds) { k in
                 Section(k.title) {
                     ForEach(rig.profile.offeredRules(for: k).filter { t in !rig.profile.rules.contains { $0.sameKind(as: t) } }) { t in
@@ -78,7 +92,7 @@ struct SongRulesSection: View {
                     }
                 }
             }
-            if device == nil {
+            if isAll {
                 Section("Any MIDI device") {
                     Button("Program Change = set position") { add(SongRuleTemplates.programChange()) }
                     Button("A CC per song (song 1 = first CC)") {
@@ -221,6 +235,7 @@ struct SongRuleEditor: View {
             Picker("Device", selection: $rule.device) {
                 Text("None").tag(String?.none)
                 ForEach(DeviceKind.allCases) { Text($0.title).tag(String?.some($0.rawValue)) }
+                ForEach(rig.profile.customDevices) { Text($0.name).tag(String?.some($0.key)) }
             }
         }
     }
@@ -512,7 +527,7 @@ struct SongValuePicker: View {
                 Text("\(short) \(shown(value))")
                     .font(.caption.weight(.semibold))
                     .padding(.horizontal, 6).padding(.vertical, 2)
-                    .background(field.device.color.opacity(0.18), in: Capsule())
+                    .background(field.color.opacity(0.18), in: Capsule())
             } else {
                 Image(systemName: "number").font(.caption).foregroundStyle(.tertiary)
             }
@@ -520,6 +535,6 @@ struct SongValuePicker: View {
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help("\(field.device.title): \(field.title.lowercased()) sent when this song opens in this set")
+        .help("\(field.deviceName): \(field.title.lowercased()) sent when this song opens in this set")
     }
 }

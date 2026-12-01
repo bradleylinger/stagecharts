@@ -125,13 +125,27 @@ struct SettingsView: View {
         }
     }
 
-    @State private var category: Category? = {
+    /// The page shown: a category's raw value, or "device:<id>" for a device made from a profile.
+    @State private var page: String? = {
         #if DEBUG
         let a = ProcessInfo.processInfo.arguments       // testing: -settingsCategory map
-        if let i = a.firstIndex(of: "-settingsCategory"), i + 1 < a.count { return Category(rawValue: a[i + 1]) }
+        if let i = a.firstIndex(of: "-settingsCategory"), i + 1 < a.count { return a[i + 1] }
         #endif
         return nil
     }()
+    private var category: Category? {
+        get { page.flatMap(Category.init(rawValue:)) }
+        nonmutating set { page = newValue?.rawValue }
+    }
+    private static let devicePage = "device:"
+    private var customDeviceID: UUID? {
+        guard let page, page.hasPrefix(Self.devicePage) else { return nil }
+        return UUID(uuidString: String(page.dropFirst(Self.devicePage.count)))
+    }
+    @ObservedObject private var rigStore = RigStore.shared
+    @State private var newProfile: DeviceProfile?
+    @State private var importingDevice = false
+    @State private var importError: String?
     @State private var search = ""
     private var visibleCategories: [Category] {
         let q = search.trimmingCharacters(in: .whitespaces).lowercased()
@@ -142,13 +156,24 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationSplitView {
-            List(selection: $category) {
+            List(selection: $page) {
                 ForEach(["General", "Devices", "Advanced"], id: \.self) { group in
                     let items = visibleCategories.filter { $0.section == group }
                     if !items.isEmpty || (group == "Devices" && search.isEmpty) {
                         Section(group) {
                             ForEach(items) { c in
-                                NavigationLink(value: c) { CategoryLabel(category: c) }
+                                NavigationLink(value: c.rawValue) { CategoryLabel(category: c) }
+                            }
+                            if group == "Devices" {
+                                ForEach(customDevicesShown) { d in
+                                    NavigationLink(value: Self.devicePage + d.id.uuidString) {
+                                        Label { Text(d.name) } icon: {
+                                            Image(systemName: d.icon).foregroundStyle(.white).font(.caption)
+                                                .frame(width: 22, height: 22)
+                                                .background(Color.teal, in: RoundedRectangle(cornerRadius: 5))
+                                        }
+                                    }
+                                }
                             }
                             if group == "Devices" && search.isEmpty { addDeviceMenu }
                         }
@@ -174,7 +199,11 @@ struct SettingsView: View {
             }
         } detail: {
             NavigationStack {
-                if let category {
+                if let id = customDeviceID {
+                    Form { CustomDeviceView(id: id) { category = .display } }
+                        .formStyle(.grouped)
+                        .navigationTitle(rigStore.profile.customDevices.first { $0.id == id }?.name ?? "Device")
+                } else if let category {
                     detail(category)
                 } else {
                     Text("Choose a category").foregroundStyle(.secondary)
@@ -193,8 +222,20 @@ struct SettingsView: View {
             #endif
         }
         .onChange(of: search) { _, _ in
-            if let first = visibleCategories.first, !visibleCategories.contains(where: { $0 == category }) { category = first }
+            if customDeviceID == nil, let first = visibleCategories.first, !visibleCategories.contains(where: { $0 == category }) { category = first }
         }
+        .sheet(item: $newProfile) { p in
+            DeviceProfileEditor(profile: p) { saved in
+                let d = rigStore.addCustom(saved)
+                page = Self.devicePage + d.id.uuidString
+            }
+        }
+        .fileImporter(isPresented: $importingDevice, allowedContentTypes: DeviceProfileDocument.readableContentTypes) { result in
+            importDevice(result)
+        }
+        .alert("Couldn't add that device", isPresented: Binding(get: { importError != nil }, set: { if !$0 { importError = nil } })) {
+            Button("OK") { importError = nil }
+        } message: { Text(importError ?? "") }
         .sheet(isPresented: $showCCLIReport) {
             if #available(iOS 16.0, *) { CCLIReportView() }
         }
@@ -291,6 +332,11 @@ struct SettingsView: View {
 
     // MARK: Devices
 
+    private var customDevicesShown: [CustomDevice] {
+        let q = search.trimmingCharacters(in: .whitespaces).lowercased()
+        return rigStore.profile.customDevices.filter { q.isEmpty || ($0.name + " " + $0.profile.name).lowercased().contains(q) }
+    }
+
     private var addDeviceMenu: some View {
         let missing = DeviceKind.allCases.filter { !devices.contains($0) }
         return Menu {
@@ -303,10 +349,36 @@ struct SettingsView: View {
                     Text(k.blurb)
                 }
             }
+            Section {
+                Button {
+                    newProfile = .blank()
+                } label: {
+                    Label("Make a new device…", systemImage: "wrench.and.screwdriver")
+                    Text("Any MIDI gear: enter what it understands from its manual")
+                }
+                Button {
+                    importingDevice = true
+                } label: {
+                    Label("Add from a device file…", systemImage: "square.and.arrow.down")
+                    Text("A .stagedevice file someone shared")
+                }
+            }
         } label: {
-            Label(missing.isEmpty ? "All devices added" : "Add device…", systemImage: "plus.circle")
+            Label("Add device…", systemImage: "plus.circle")
         }
-        .disabled(missing.isEmpty)
+    }
+
+    private func importDevice(_ result: Result<URL, Error>) {
+        guard case .success(let url) = result else { return }
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        do {
+            let p = try DeviceProfile.decode(Data(contentsOf: url))
+            let d = rigStore.addCustom(p)
+            page = Self.devicePage + d.id.uuidString
+        } catch {
+            importError = "It isn't a StageCharts device file (\(error.localizedDescription))."
+        }
     }
 
     private func removeDeviceSection(_ k: DeviceKind) -> some View {

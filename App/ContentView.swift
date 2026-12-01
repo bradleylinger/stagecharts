@@ -312,8 +312,9 @@ struct ContentView: View {
                             songRow(title: file.song.title, key: keyText(file, item: item), subtitle: file.song.artists.first)
                             Spacer(minLength: 4)
                             guitarPicker(set, item)
-                            if rig.contains(.helix) || item.helixSnapshot != nil { snapshotPicker(set, item, names: snapshotNames) }
-                            ForEach(rig.songValueFields.filter { $0.key != SongValueKey.scene }) { f in
+                            if rig.contains(.helix) { snapshotPicker(set, item, names: snapshotNames) }
+                            // The scene uses the Helix picker (with snapshot names) when there's a Helix; else its own.
+                            ForEach(rig.songValueFields.filter { $0.key != SongValueKey.scene || !rig.contains(.helix) }) { f in
                                 SongValuePicker(field: f, value: item.value(f.key)) { v in setValue(v, f, set, item) }
                             }
                             if let cc = midi.mapping.setSlotCC(forPosition: index + 1) {

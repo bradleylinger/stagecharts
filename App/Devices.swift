@@ -85,11 +85,13 @@ struct RigProfile: Codable, Equatable {
     var rules: [SongRule] = []
     /// Names for controller messages ("MC8 Switch A" for CC 80), keyed by `MIDITrigger.nameKey`.
     var controlNames: [String: String] = [:]
+    /// Devices made from any profile (the player's own, or a shared .stagedevice file).
+    var customDevices: [CustomDevice] = []
 
     init() {}
 
     // Tolerant decoding: files from other versions may lack keys.
-    enum CodingKeys: String, CodingKey { case version, devices, helix, morningstar, backingTracks, rules, controlNames }
+    enum CodingKeys: String, CodingKey { case version, devices, helix, morningstar, backingTracks, rules, controlNames, customDevices }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         version = try c.decodeIfPresent(Int.self, forKey: .version) ?? 1
@@ -99,6 +101,7 @@ struct RigProfile: Codable, Equatable {
         backingTracks = (try? c.decodeIfPresent(BackingTracks.self, forKey: .backingTracks)) ?? BackingTracks()
         rules = (try? c.decodeIfPresent(LossyRules.self, forKey: .rules))?.rules ?? []
         controlNames = (try? c.decodeIfPresent([String: String].self, forKey: .controlNames)) ?? [:]
+        customDevices = (try? c.decodeIfPresent([CustomDevice].self, forKey: .customDevices)) ?? []
     }
 
     static let fileName = "rig.json"
@@ -333,7 +336,9 @@ final class RigStore: ObservableObject {
 
     /// A rule is live when it's on and its device (if any) is in the rig.
     func isLive(_ r: SongRule) -> Bool {
-        r.enabled && (r.device.flatMap(DeviceKind.init(rawValue:)).map(contains) ?? true)
+        guard r.enabled else { return false }
+        if let id = CustomDevice.id(from: r.device) { return profile.customDevices.contains { $0.id == id } }
+        return r.device.flatMap(DeviceKind.init(rawValue:)).map(contains) ?? true
     }
 
     /// A song opened: run the rules after a short settle, so flicking past songs sends nothing.
@@ -379,7 +384,8 @@ extension MIDITrigger {
 struct SongValueField: Identifiable, Equatable {
     var key: String             // "guitarProcessor.preset"
     var title: String           // "Select preset"
-    var device: DeviceKind
+    var deviceName: String
+    var color: Color
     var lo: Int, hi: Int        // as sent
     var shownFrom: Int          // 1 when 0 is shown as "1"
     var id: String { key }
@@ -390,12 +396,22 @@ extension RigStore {
     var songValueFields: [SongValueField] {
         var out: [SongValueField] = []
         for r in profile.rules where isLive(r) {
+            if let key = r.songValueKey, !out.contains(where: { $0.key == key }), let d = customDevice(r.device),
+               let parts = SongValueKey.parts(key), d.profile.kind.rawValue == parts.role,
+               let input = d.profile.inputs.first(where: { $0.songValue == parts.value }) {
+                let range = input.value?.range ?? [0, 127]
+                out.append(SongValueField(key: key, title: input.title, deviceName: d.name, color: .teal,
+                                          lo: range.first ?? 0, hi: range.last ?? 127,
+                                          shownFrom: input.value?.shownFrom ?? (input.message == .programChange ? 1 : 0)))
+                continue
+            }
             guard let key = r.songValueKey, !out.contains(where: { $0.key == key }),
                   let k = r.device.flatMap(DeviceKind.init(rawValue:)), let p = profile.deviceProfile(k),
                   let parts = SongValueKey.parts(key), p.kind.rawValue == parts.role,
                   let input = p.inputs.first(where: { $0.songValue == parts.value }) else { continue }
             let range = input.value?.range ?? [0, 127]
-            out.append(SongValueField(key: key, title: input.title, device: k, lo: range.first ?? 0, hi: range.last ?? 127,
+            out.append(SongValueField(key: key, title: input.title, deviceName: k.title, color: k.color,
+                                      lo: range.first ?? 0, hi: range.last ?? 127,
                                       shownFrom: input.value?.shownFrom ?? (input.message == .programChange ? 1 : 0)))
         }
         return out

@@ -160,6 +160,11 @@ struct ConnectionsView: View {
     private var addMenu: some View {
         Menu {
             Section("When a song opens") {
+                ForEach(rig.profile.customDevices) { d in
+                    ForEach(d.offeredRules.filter { t in !rig.profile.rules.contains { $0.device == t.device && $0.name == t.name } }) { t in
+                        Button(t.name) { add(t) }
+                    }
+                }
                 ForEach(rig.kinds) { k in
                     ForEach(rig.profile.offeredRules(for: k).filter { t in !rig.profile.rules.contains { $0.sameKind(as: t) } }) { t in
                         Button("\(k.title): \(t.name)") { add(t) }
@@ -245,7 +250,7 @@ struct ControlConnectionEditor: View {
             guard let p = rig.profile.deviceProfile(k), p.kind == .controller else { return nil }
             let names = p.outputs.flatMap { port in (1...port.count).map { "\(p.name) \(port.name($0))" } }
             return (p.name, names)
-        }
+        } + rig.profile.customDevices.filter { !$0.profile.outputs.isEmpty }.map { ($0.name, $0.partNames) }
     }
 
     var body: some View {

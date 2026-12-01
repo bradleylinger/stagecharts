@@ -1,4 +1,5 @@
 import Foundation
+import StageMIDI
 
 // Helix Stadium Native (and Stadium hardware) presets.
 //
@@ -353,14 +354,25 @@ enum StadiumBuilder {
 
     /// With MIDI CC controls: the CC each knob and switch answers to, the same numbers the player's controller and
     /// StageCharts already send (Knob n = CC n, Knobs 14–16 = CC 14–16, Switch n = CC 48 + n).
-    /// MIDI CC for Knob n (Knobs 14–16 = the guitar EQ CCs in Settings → Helix, default 14–16).
+    /// MIDI CC for Knob n, from the Helix profile with this rig's numbers (Knobs 14–16 = the guitar EQ CCs).
     static func cc(knob n: Int) -> Int {
-        let guitar = UserDefaults.standard.array(forKey: "helixGuitarCCs") as? [Int] ?? [14, 15, 16]
-        if let i = [14, 15, 16].firstIndex(of: n), guitar.indices.contains(i) { return guitar[i] }
-        return n
+        let ids = [14: "guitarLevel", 15: "guitarLow", 16: "guitarHigh"]
+        return helixProfile.number(input: ids[n] ?? "knob", n: n, settings: helixSettings) ?? n
     }
-    /// MIDI CC for Switch n (Settings → Helix, Switch 1 default CC 49).
-    static func cc(switch n: Int) -> Int { (UserDefaults.standard.object(forKey: "helixSwitchFirstCC") as? Int ?? 49) + n - 1 }
+    /// MIDI CC for Switch n (Switch 1 default CC 49).
+    static func cc(switch n: Int) -> Int { helixProfile.number(input: "switch", n: n, settings: helixSettings) ?? 48 + n }
+
+    private static var helixProfile: DeviceProfile { BuiltInProfiles.profile(BuiltInProfiles.helixStadium)! }
+    /// This rig's Helix numbers (mirrored from rig.json, so any thread can read them).
+    private static var helixSettings: [String: Int] {
+        let d = UserDefaults.standard
+        var s: [String: Int] = [:]
+        if let v = d.object(forKey: "helixSwitchFirstCC") as? Int { s["switchFirstCC"] = v }
+        if let g = d.array(forKey: "helixGuitarCCs") as? [Int] {
+            for (i, key) in ["guitarLevelCC", "guitarLowCC", "guitarHighCC"].enumerated() where g.indices.contains(i) { s[key] = g[i] }
+        }
+        return s
+    }
 
     static let volumeModel = "HD2_VolPanVolMono"
     /// The guitar EQ StageCharts puts first: level and low/high shelves on Knobs 14–16, like Helix Native's.

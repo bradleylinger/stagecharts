@@ -31,6 +31,7 @@
 		5BB8B5A83BC54C474D3950F7 /* HelixHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 848C1F223AC098EBA0FBA387 /* HelixHistory.swift */; };
 		61439E4ACA0CF81350248FF7 /* ChordDiagram.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41BB546B7D9658C33A57F9DB /* ChordDiagram.swift */; };
 		61C92D363343F333FB54D900 /* Guitars.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A60633CCE04B60462937752 /* Guitars.swift */; };
+		66EA734C5747DE31B7C96BD5 /* DeviceProfiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73AACB4E0A30E0240AB31857 /* DeviceProfiles.swift */; };
 		67862352AB7F214372D0D397 /* PlaybackSyncView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAACFE9F57E93F1F9E143B57 /* PlaybackSyncView.swift */; };
 		6D7460D50268DD7885C12997 /* Devices.swift in Sources */ = {isa = PBXBuildFile; fileRef = D13BEF9A73A8280313F645C7 /* Devices.swift */; };
 		70260258E1BF55CC5785D8B7 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60880C5D22BD5AC229020529 /* ContentView.swift */; };
@@ -101,6 +102,7 @@
 		6B91C7F828BB31FF7805FA0A /* StageCharts-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "StageCharts-Bridging-Header.h"; sourceTree = "<group>"; };
 		6FC899D2D34CC1FB2328FC83 /* CCLIReport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CCLIReport.swift; sourceTree = "<group>"; };
 		7240A0591BF363D3AB174FED /* AIAssistant.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIAssistant.swift; sourceTree = "<group>"; };
+		73AACB4E0A30E0240AB31857 /* DeviceProfiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceProfiles.swift; sourceTree = "<group>"; };
 		79304C82310916CD77B2D8AA /* Build My Life-chords-G.pdf */ = {isa = PBXFileReference; lastKnownFileType = image.pdf; path = "Build My Life-chords-G.pdf"; sourceTree = "<group>"; };
 		819548E19474BA1CE0510CBE /* MIDIClock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MIDIClock.swift; sourceTree = "<group>"; };
 		835FF201BACD215B8E46EB27 /* RigViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RigViews.swift; sourceTree = "<group>"; };
@@ -216,6 +218,7 @@
 				21A29976A890994F13ECF760 /* ChartStyle.swift */,
 				41BB546B7D9658C33A57F9DB /* ChordDiagram.swift */,
 				60880C5D22BD5AC229020529 /* ContentView.swift */,
+				73AACB4E0A30E0240AB31857 /* DeviceProfiles.swift */,
 				D13BEF9A73A8280313F645C7 /* Devices.swift */,
 				F610E83180951504B6804CAF /* GoogleDriveSync.swift */,
 				1A60633CCE04B60462937752 /* Guitars.swift */,
@@ -386,6 +389,7 @@
 				463DDD461CC8CF7012C73666 /* ChartStyle.swift in Sources */,
 				61439E4ACA0CF81350248FF7 /* ChordDiagram.swift in Sources */,
 				70260258E1BF55CC5785D8B7 /* ContentView.swift in Sources */,
+				66EA734C5747DE31B7C96BD5 /* DeviceProfiles.swift in Sources */,
 				6D7460D50268DD7885C12997 /* Devices.swift in Sources */,
 				2EF3C70C5C943BC762437527 /* GoogleDriveSync.swift in Sources */,
 				61C92D363343F333FB54D900 /* Guitars.swift in Sources */,

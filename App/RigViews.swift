@@ -266,58 +266,16 @@ struct SongRuleEditor: View {
 
 // MARK: - Device pages
 
-/// Settings → Helix: the MIDI numbers StageCharts uses for Helix (sending, and Stadium presets' MIDI CCs).
+/// Settings → Helix: the MIDI numbers StageCharts uses for Helix (sending, and Stadium presets' MIDI CCs),
+/// drawn from the Helix profile, plus the song-open toggles.
 @available(iOS 18, macOS 14, *)
 struct HelixNumbersSection: View {
-    @ObservedObject private var rig = RigStore.shared
-
     var body: some View {
+        DeviceNumbersSection(kind: .helix, footer: "The numbers your Helix is mapped to. Defaults: channel 1, snapshot CC 69 (0 = snapshot 1), guitar EQ CC 14–16 (Knobs 14–16), Switches 1–6 on CC 49–54. Changing a number updates the song-open rules; Stadium presets made with MIDI CCs use these too.")
         Section {
-            Stepper("Channel: \(rig.profile.helix.channel)", value: channel, in: 1...16)
-            Stepper("Snapshot CC: \(rig.profile.helix.snapshotCC)", value: snapshotCC, in: 0...127)
-            Stepper("Guitar level CC: \(guitar(0).wrappedValue)", value: guitar(0), in: 0...127)
-            Stepper("Guitar low CC: \(guitar(1).wrappedValue)", value: guitar(1), in: 0...127)
-            Stepper("Guitar high CC: \(guitar(2).wrappedValue)", value: guitar(2), in: 0...127)
-            Stepper("Switch 1 CC: \(rig.profile.helix.switchFirstCC) (Switches 1–6 = \(rig.profile.helix.switchFirstCC)–\(rig.profile.helix.switchFirstCC + 5))",
-                    value: $rig.profile.helix.switchFirstCC, in: 0...122)
             SongRuleToggle(title: "Recall the song's snapshot when it opens", snapshot: true)
             SongRuleToggle(title: "Send the guitar EQ when a song opens", snapshot: false)
-        } header: {
-            Text("MIDI")
-        } footer: {
-            Text("The numbers your Helix is mapped to. Defaults: channel 1, snapshot CC 69 (0 = snapshot 1), guitar EQ CC 14–16 (Knobs 14–16), Switches 1–6 on CC 49–54. Changing a number updates the song-open rules; Stadium presets made with MIDI CCs use these too.")
         }
-    }
-
-    private var channel: Binding<Int> {
-        Binding(get: { rig.profile.helix.channel }, set: { c in
-            var p = rig.profile
-            p.helix.channel = c
-            for i in p.rules.indices where p.rules[i].device == DeviceKind.helix.rawValue { p.rules[i].channel = c }
-            rig.profile = p
-        })
-    }
-    private var snapshotCC: Binding<Int> {
-        Binding(get: { rig.profile.helix.snapshotCC }, set: { n in
-            var p = rig.profile
-            p.helix.snapshotCC = n
-            for i in p.rules.indices where p.rules[i].device == DeviceKind.helix.rawValue {
-                if case .controlChange(_, .snapshot) = p.rules[i].action { p.rules[i].action = .controlChange(number: n, value: .snapshot) }
-            }
-            rig.profile = p
-        })
-    }
-    private func guitar(_ i: Int) -> Binding<Int> {
-        Binding(get: { rig.profile.helix.guitarCCs.indices.contains(i) ? rig.profile.helix.guitarCCs[i] : 14 + i },
-                set: { n in
-            var p = rig.profile
-            while p.helix.guitarCCs.count < 3 { p.helix.guitarCCs.append(14 + p.helix.guitarCCs.count) }
-            p.helix.guitarCCs[i] = n
-            for j in p.rules.indices where p.rules[j].device == DeviceKind.helix.rawValue {
-                if case .guitarEQ = p.rules[j].action { p.rules[j].action = .guitarEQ(ccs: p.helix.guitarCCs) }
-            }
-            rig.profile = p
-        })
     }
 }
 
@@ -392,28 +350,11 @@ struct BackingTracksSection: View {
     var body: some View {
         Section {
             TextField("App", text: $rig.profile.backingTracks.name)
-            Stepper("Channel: \(rig.profile.backingTracks.channel)", value: setting(\.channel), in: 1...16)
-            Stepper("Song 1 CC: \(rig.profile.backingTracks.firstCC)", value: setting(\.firstCC), in: 0...127)
         } header: {
             Text(rig.profile.backingTracks.name)
-        } footer: {
-            Text("When a song in the loaded set opens, StageCharts sends CC \(rig.profile.backingTracks.firstCC) + (position − 1) = 127 on channel \(rig.profile.backingTracks.channel): song 1 → CC \(rig.profile.backingTracks.firstCC), song 2 → CC \(rig.profile.backingTracks.firstCC + 1)… In \(rig.profile.backingTracks.name), map those CCs to setlist items 1, 2, 3… in the same order as the StageCharts set. It goes out over the network session and the “StageCharts” output, unless the rule names another output.")
         }
+        DeviceNumbersSection(kind: .backingTracks, footer: "When a song in the loaded set opens, StageCharts sends CC \(rig.profile.backingTracks.firstCC) + (position − 1) = 127 on channel \(rig.profile.backingTracks.channel): song 1 → CC \(rig.profile.backingTracks.firstCC), song 2 → CC \(rig.profile.backingTracks.firstCC + 1)… In \(rig.profile.backingTracks.name), map those CCs to setlist items 1, 2, 3… in the same order as the StageCharts set. It goes out over the network session and the “StageCharts” output, unless the rule names another output.")
         SongRulesSection(device: .backingTracks)
-    }
-
-    private func setting(_ key: WritableKeyPath<RigProfile.BackingTracks, Int>) -> Binding<Int> {
-        Binding(get: { rig.profile.backingTracks[keyPath: key] }, set: { v in
-            var p = rig.profile
-            p.backingTracks[keyPath: key] = v
-            for i in p.rules.indices where p.rules[i].device == DeviceKind.backingTracks.rawValue {
-                p.rules[i].channel = p.backingTracks.channel
-                if case .controlChangePerSong(_, let val) = p.rules[i].action {
-                    p.rules[i].action = .controlChangePerSong(first: p.backingTracks.firstCC, value: val)
-                }
-            }
-            rig.profile = p
-        })
     }
 }
 

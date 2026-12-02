@@ -107,6 +107,9 @@ struct NextUpBar: View {
     let style: ChartStyle
     var onTap: () -> Void
     var onTransition: (() -> Void)? = nil
+    /// The transition chosen into the next song, as the chords to play (capo shapes if there's a capo).
+    var transition: String? = nil
+    var transitionNote: String? = nil
 
     /// First chords of the song in order (consecutive repeats kept, like a chart's intro), max 8.
     static func openingChords(_ song: ChordProSong, limit: Int = 8) -> [String] {
@@ -126,6 +129,51 @@ struct NextUpBar: View {
 
     var body: some View {
         let s = size * 0.8
+        VStack(spacing: 0) {
+            if let transition { transitionRow(transition, s: s) }
+            mainRow(s: s)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// "INTO NEXT | C | D/C | Bm7 | E7sus E7 |": tap to change it.
+    private func transitionRow(_ bars: String, s: CGFloat) -> some View {
+        Button { onTransition?() } label: {
+            HStack(spacing: s * 0.8) {
+                Text("INTO NEXT")
+                    .font(ChartFonts.heading(s * 0.6))
+                    .foregroundStyle(style.chord)
+                    .padding(.horizontal, s * 0.4)
+                    .padding(.vertical, s * 0.12)
+                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(style.chord, lineWidth: 1.5))
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: s * 0.7) {
+                        ForEach(Array(bars.split(separator: " ").enumerated()), id: \.offset) { _, tok in
+                            let t = String(tok)
+                            if let f = t.first, "ABCDEFG".contains(f) {
+                                ChordLabel.text(t, size: s, color: style.chord)
+                            } else {
+                                Text(t).font(ChartFonts.heading(s)).foregroundStyle(style.secondary)
+                            }
+                        }
+                    }
+                }
+                if let transitionNote {
+                    Text(transitionNote).font(ChartFonts.heading(s * 0.7)).foregroundStyle(.red).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, s * 1.2)
+            .padding(.vertical, s * 0.4)
+            .frame(maxWidth: .infinity)
+            .background(style.background)
+            .overlay(alignment: .top) { Rectangle().fill(style.secondary.opacity(0.4)).frame(height: 1) }
+        }
+        .buttonStyle(.plain)
+        .help("The transition into the next song (tap to change it)")
+    }
+
+    private func mainRow(s: CGFloat) -> some View {
         HStack(spacing: 0) {
         Button(action: onTap) {
             HStack(spacing: s * 0.8) {
@@ -178,10 +226,9 @@ struct NextUpBar: View {
                     .overlay(alignment: .top) { Rectangle().fill(style.secondary.opacity(0.4)).frame(height: 1) }
             }
             .buttonStyle(.plain)
-            .help("Transition ideas into the next song (AI)")
+            .help(transition == nil ? "Choose a transition into the next song" : "Change the transition into the next song")
         }
         }
-        .fixedSize(horizontal: false, vertical: true)
     }
 }
 

@@ -102,13 +102,28 @@ struct SongView: View {
         }
         .sheet(isPresented: $showAIConvert) { AIConvertSheet(source: .song(file)) }
         .sheet(isPresented: $showTransition) {
-            if let (a, b) = transitionPair { TransitionSheet(from: a, to: b, capo: capo) }
+            if let (a, b) = transitionPair {
+                TransitionSheet(from: a, to: b, capo: capo, chosen: item?.transition) { choice in
+                    if let setID, let itemID { library.updateItem(set: setID, item: itemID) { $0.transition = choice } }
+                }
+            }
         }
         // MIDI clock (send mode) follows the song on screen.
         .task(id: "\(file.id)|\(library.tempo(for: file) ?? 0)|\(file.song.time ?? "")|\(currentKey?.description ?? "")|\(library.settings(for: file.id).audio?.signature ?? "")") {
             midi.songTempoChanged(library.tempo(for: file), songID: file.id, time: file.song.time, key: currentKey,
                                   choices: library.settings(for: file.id).audio)
         }
+    }
+
+    /// The chosen transition into the next song, as played on this device (capo shapes when there's a capo).
+    private var chosenTransitionChords: String? {
+        guard let t = item?.transition else { return nil }
+        return AITransitions.shapes(t.idea.bars, capo: capo, key: currentKey)
+    }
+    private var chosenTransitionNote: String? {
+        guard let t = item?.transition else { return nil }
+        if let (a, b) = transitionPair, t.pair != AITransitions.cacheID(a, b) { return "written for other keys" }
+        return capo > 0 ? "capo \(capo) shapes" : nil
     }
 
     /// This song and the next one in the set, both in the sounding key (no capo), for transition ideas.
@@ -139,7 +154,8 @@ struct SongView: View {
             if let next = nextUp {
                 NextUpBar(position: next.position, total: next.total, next: next.song, size: size, style: style,
                           onTap: { midi.sendLocal(.nextSong) },
-                          onTransition: transitionPair == nil ? nil : { showTransition = true })
+                          onTransition: transitionPair == nil ? nil : { showTransition = true },
+                          transition: chosenTransitionChords, transitionNote: chosenTransitionNote)
             }
         }
         .sheet(item: $editingNote) { e in
@@ -159,6 +175,7 @@ struct SongView: View {
             }
         }
         .toolbar { toolbar(sectionCount: 0) }
+        .background(phoneShortcuts(sectionCount: 0))
         .navigationTitle(file.song.title)
     }
 
@@ -242,7 +259,8 @@ struct SongView: View {
             if let next = nextUp, !marking {
                 NextUpBar(position: next.position, total: next.total, next: next.song, size: size, style: style,
                           onTap: { midi.sendLocal(.nextSong) },
-                          onTransition: transitionPair == nil ? nil : { showTransition = true })
+                          onTransition: transitionPair == nil ? nil : { showTransition = true },
+                          transition: chosenTransitionChords, transitionNote: chosenTransitionNote)
             }
         }
         #if os(iOS)
@@ -280,6 +298,7 @@ struct SongView: View {
             perform(cmd.action, sectionCount: song.sections.count)
         }
         .toolbar { toolbar(sectionCount: song.sections.count) }
+        .background(phoneShortcuts(sectionCount: song.sections.count))
         .navigationTitle(song.title)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
@@ -344,7 +363,8 @@ struct SongView: View {
     }
 
     private var tempoLabel: String {
-        [library.tempo(for: file).map { "\($0) BPM" }, file.song.time].compactMap { $0 }.joined(separator: " · ")
+        let t = [library.tempo(for: file).map { "\($0) BPM" }, file.song.time].compactMap { $0 }.joined(separator: " · ")
+        return t.isEmpty ? "Tempo" : t
     }
 
     // MARK: Notes
@@ -540,89 +560,141 @@ struct SongView: View {
     @ToolbarContentBuilder
     private func toolbar(sectionCount: Int) -> some ToolbarContent {
         ToolbarItemGroup(placement: .primaryAction) {
-            // Page-turner pedals send arrow keys: kept as hidden shortcuts, no toolbar buttons.
-            Button { perform(.previousSection, sectionCount: sectionCount) } label: { EmptyView() }
-                .keyboardShortcut(.upArrow, modifiers: []).frame(width: 0).opacity(0)
-            Button { perform(.nextSection, sectionCount: sectionCount) } label: { EmptyView() }
-                .keyboardShortcut(.downArrow, modifiers: []).frame(width: 0).opacity(0)
-            Button { perform(.pageDown, sectionCount: sectionCount) } label: { EmptyView() }
-                .keyboardShortcut(.pageDown, modifiers: []).frame(width: 0).opacity(0)
-            Button { perform(.pageUp, sectionCount: sectionCount) } label: { EmptyView() }
-                .keyboardShortcut(.pageUp, modifiers: []).frame(width: 0).opacity(0)
+            if isPhone {
+                // iPhone: the few things used mid-song, everything else in one menu. (Hidden keyboard
+                // shortcuts live in the chart's background here; in the toolbar they took up empty slots.)
+                if file.song.source.isTransposable { keyMenu }
+                capoMenu
+                ClickToolbarButton(audio: midi.audio)
+                phoneMoreMenu
+            } else {
+                // Page-turner pedals send arrow keys: kept as hidden shortcuts, no toolbar buttons.
+                hiddenShortcuts(sectionCount: sectionCount)
 
-            if file.song.source.isTransposable {
-                keyMenu
-                // Half-step keys stay available on a keyboard ([ and ]) without toolbar buttons.
-                Button { shift(-1) } label: { EmptyView() }
-                    .keyboardShortcut("[", modifiers: []).frame(width: 0).opacity(0)
-                Button { shift(1) } label: { EmptyView() }
-                    .keyboardShortcut("]", modifiers: []).frame(width: 0).opacity(0)
-            }
+                if file.song.source.isTransposable { keyMenu }
+                capoMenu
 
-            Menu {
-                // Frets listed directly (no nested "Capo" submenu); a checkmark shows the current one.
-                Button { setCapo(0) } label: {
-                    if capo == 0 { Label("No capo", systemImage: "checkmark") } else { Text("No capo") }
+                printMenu
+
+                Button { editingInfo = true } label: {
+                    Label(tempoLabel, systemImage: "slider.horizontal.3")
+                        .labelStyle(.titleAndIcon)
                 }
-                ForEach(1...9, id: \.self) { n in
-                    let name = "Capo \(n)" + (currentKey?.transposed(by: -n).description).map { "  (\($0) shapes)" }.orEmpty
-                    Button { setCapo(n) } label: {
-                        if capo == n { Label(name, systemImage: "checkmark") } else { Text(name) }
+                .help("Song tempo (BPM), time signature, and this song's click and pad settings")
+
+                ClickToolbarButton(audio: midi.audio)
+                PadToolbarButton(audio: midi.audio)
+
+                #if os(iOS)
+                if file.pdfURL == nil {
+                    Button { marking ? stopMarking() : startMarking() } label: {
+                        Label("Mark up", systemImage: marking ? "pencil.tip.crop.circle.fill" : "pencil.tip.crop.circle")
                     }
+                    .help("Draw on the chart with Apple Pencil")
                 }
-            } label: {
-                Text(capo == 0 ? "Capo" : "Capo \(capo)")
-                    .font(.headline)
-                    .foregroundStyle(capo == 0 ? Color.accentColor : Color.red)
+                #endif
+
+                Button { editingNote = EditingNote(note: SongNote(section: nil, text: ""), isNew: true) } label: {
+                    Label("Add sticky note", systemImage: "note.text.badge.plus")
+                }
+                .help("Add a sticky note (long-press a section heading to note that section)")
+
+                displayMenu
             }
-            .help("Capo: chords show the shapes to play; the key stays the sounding key")
+        }
+    }
 
-            printMenu
+    /// Keyboard shortcuts with no visible button: arrows / Page Up / Page Down for page-turner pedals,
+    /// [ and ] for half-step key changes.
+    @ViewBuilder func hiddenShortcuts(sectionCount: Int) -> some View {
+        Button { perform(.previousSection, sectionCount: sectionCount) } label: { EmptyView() }
+            .keyboardShortcut(.upArrow, modifiers: []).frame(width: 0).opacity(0)
+        Button { perform(.nextSection, sectionCount: sectionCount) } label: { EmptyView() }
+            .keyboardShortcut(.downArrow, modifiers: []).frame(width: 0).opacity(0)
+        Button { perform(.pageDown, sectionCount: sectionCount) } label: { EmptyView() }
+            .keyboardShortcut(.pageDown, modifiers: []).frame(width: 0).opacity(0)
+        Button { perform(.pageUp, sectionCount: sectionCount) } label: { EmptyView() }
+            .keyboardShortcut(.pageUp, modifiers: []).frame(width: 0).opacity(0)
+        if file.song.source.isTransposable {
+            Button { shift(-1) } label: { EmptyView() }
+                .keyboardShortcut("[", modifiers: []).frame(width: 0).opacity(0)
+            Button { shift(1) } label: { EmptyView() }
+                .keyboardShortcut("]", modifiers: []).frame(width: 0).opacity(0)
+        }
+    }
 
+    /// iPhone only: the hidden shortcuts behind the chart instead of in the toolbar.
+    @ViewBuilder func phoneShortcuts(sectionCount: Int) -> some View {
+        if isPhone { ZStack { hiddenShortcuts(sectionCount: sectionCount) }.frame(width: 0, height: 0).accessibilityHidden(true) }
+    }
+
+    private var capoMenu: some View {
+        Menu {
+            // Frets listed directly (no nested "Capo" submenu); a checkmark shows the current one.
+            Button { setCapo(0) } label: {
+                if capo == 0 { Label("No capo", systemImage: "checkmark") } else { Text("No capo") }
+            }
+            ForEach(1...9, id: \.self) { n in
+                let name = "Capo \(n)" + (currentKey?.transposed(by: -n).description).map { "  (\($0) shapes)" }.orEmpty
+                Button { setCapo(n) } label: {
+                    if capo == n { Label(name, systemImage: "checkmark") } else { Text(name) }
+                }
+            }
+        } label: {
+            Text(capo == 0 ? "Capo" : "Capo \(capo)")
+                .font(.headline)
+                .foregroundStyle(capo == 0 ? Color.accentColor : Color.red)
+        }
+        .help("Capo: chords show the shapes to play; the key stays the sounding key")
+    }
+
+    private var displayMenu: some View {
+        Menu {
+            Button("Larger text", systemImage: "textformat.size.larger") {
+                library.update(file.id) { $0.fontScale = min(3, $0.fontScale + 0.1) }
+            }
+            Button("Smaller text", systemImage: "textformat.size.smaller") {
+                library.update(file.id) { $0.fontScale = max(0.5, $0.fontScale - 0.1) }
+            }
+            Divider()
+            Picker("Columns", selection: $columnsRaw) {
+                ForEach(ChartColumns.allCases) { Text($0.title).tag($0.rawValue) }
+            }
+            Picker("Style", selection: $styleRaw) {
+                ForEach(ChartStyle.allCases) { Text($0.title).tag($0.rawValue) }
+            }
+            if file.originalURL != nil {
+                Divider()
+                Button("Show original", systemImage: "doc.text.magnifyingglass") { showOriginal = true }
+            }
+        } label: {
+            Label("Display", systemImage: "textformat.size")
+        }
+    }
+
+    /// iPhone: tempo, pad, print/share, markup, notes and display in one menu.
+    private var phoneMoreMenu: some View {
+        Menu {
             Button { editingInfo = true } label: {
-                Label(tempoLabel, systemImage: "metronome")
-                    .labelStyle(.titleAndIcon)
+                Label("Tempo, click & pad… (\(tempoLabel))", systemImage: "slider.horizontal.3")
             }
-            .help("Tempo (BPM), time signature, and this song's click and pad")
-
-            ClickToolbarButton(audio: midi.audio)
-            PadToolbarButton(audio: midi.audio)
-
+            Button(midi.audio.padOn ? "Stop the pad" : "Start the pad",
+                   systemImage: midi.audio.padOn ? "stop.fill" : "waveform.circle") { midi.audio.togglePad() }
+            Divider()
             #if os(iOS)
             if file.pdfURL == nil {
-                Button { marking ? stopMarking() : startMarking() } label: {
-                    Label("Mark up", systemImage: marking ? "pencil.tip.crop.circle.fill" : "pencil.tip.crop.circle")
+                Button(marking ? "Stop marking up" : "Mark up", systemImage: "pencil.tip.crop.circle") {
+                    marking ? stopMarking() : startMarking()
                 }
-                .help("Draw on the chart with Apple Pencil")
             }
             #endif
-
-            Button { editingNote = EditingNote(note: SongNote(section: nil, text: ""), isNew: true) } label: {
-                Label("Add sticky note", systemImage: "note.text.badge.plus")
+            Button("Add sticky note", systemImage: "note.text.badge.plus") {
+                editingNote = EditingNote(note: SongNote(section: nil, text: ""), isNew: true)
             }
-            .help("Add a sticky note (long-press a section heading to note that section)")
-
-            Menu {
-                Button("Larger text", systemImage: "textformat.size.larger") {
-                    library.update(file.id) { $0.fontScale = min(3, $0.fontScale + 0.1) }
-                }
-                Button("Smaller text", systemImage: "textformat.size.smaller") {
-                    library.update(file.id) { $0.fontScale = max(0.5, $0.fontScale - 0.1) }
-                }
-                Divider()
-                Picker("Columns", selection: $columnsRaw) {
-                    ForEach(ChartColumns.allCases) { Text($0.title).tag($0.rawValue) }
-                }
-                Picker("Style", selection: $styleRaw) {
-                    ForEach(ChartStyle.allCases) { Text($0.title).tag($0.rawValue) }
-                }
-                if file.originalURL != nil {
-                    Divider()
-                    Button("Show original", systemImage: "doc.text.magnifyingglass") { showOriginal = true }
-                }
-            } label: {
-                Label("Display", systemImage: "textformat.size")
-            }
+            displayMenu
+            printMenu
+        } label: {
+            Label("More", systemImage: "ellipsis.circle")
         }
     }
 

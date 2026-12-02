@@ -116,17 +116,22 @@ struct AIConvertSheet: View {
     }
 }
 
-/// Transition ideas from one song into the next (AI), cached per song pair and keys.
+/// Transitions from one song into the next: earlier AI suggestions for this pair (kept), a button to ask
+/// Claude for more, and the one chosen for this set (shown at the bottom of the chart).
 struct TransitionSheet: View {
     let from: RenderedSong
     let to: RenderedSong
     /// Capo on this device: shapes are shown under the sounding chords.
     let capo: Int
+    let chosen: ChosenTransition?
+    let onChoose: (ChosenTransition?) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var ideas: [TransitionIdea] = []
     @State private var error: String?
     @State private var working = false
+
+    private var pairID: String { AITransitions.cacheID(from, to) }
 
     var body: some View {
         SheetNavigation {
@@ -138,24 +143,28 @@ struct TransitionSheet: View {
                         songLabel(to)
                     }
                 }
-                if working {
-                    HStack(spacing: 10) { ProgressView(); Text("Claude is writing transitions…") }
-                } else if let error {
-                    Text(error).foregroundColor(.orange)
-                    Button("Try again") { load(force: true) }
+                if let chosen, !ideas.contains(chosen.idea) {
+                    // Chosen earlier for other keys or tempos (or removed from the list): still selectable to clear.
+                    ideaSection(chosen.idea, note: chosen.pair == pairID ? nil : "Chosen when the songs had different keys or tempos")
                 }
-                ForEach(ideas) { idea in
-                    Section(idea.name) {
-                        Text(idea.bars).font(.system(.title3, design: .monospaced).bold()).textSelection(.enabled)
-                        if capo > 0 {
-                            Text("Capo \(capo): " + shapes(idea.bars))
-                                .font(.system(.body, design: .monospaced)).foregroundColor(.red)
+                ForEach(ideas) { idea in ideaSection(idea, note: nil) }
+
+                Section {
+                    if working {
+                        HStack(spacing: 10) { ProgressView(); Text("Claude is writing transitions…") }
+                    } else {
+                        Button {
+                            suggest()
+                        } label: {
+                            Label(ideas.isEmpty ? "Suggest transitions" : "Suggest more transitions", systemImage: "sparkles")
                         }
-                        Text(idea.explanation).font(.callout).foregroundColor(.secondary)
+                        .disabled(!AIKey.isSet)
                     }
-                }
-                if !ideas.isEmpty && !working {
-                    Button("Suggest different transitions") { load(force: true) }
+                    if let error { Text(error).foregroundColor(.orange) }
+                } footer: {
+                    Text(AIKey.isSet
+                         ? "Asks Claude for 3 ideas using both songs' keys, tempos and chords (a few cents on your Anthropic account). Earlier ideas stay here."
+                         : "Add your Anthropic API key in Settings → SongSelect & AI to get transition ideas.")
                 }
             }
             .navigationTitle("Transition")
@@ -164,7 +173,38 @@ struct TransitionSheet: View {
         #if os(macOS)
         .frame(minWidth: 560, minHeight: 560)
         #endif
-        .onAppear { load(force: false) }
+        .onAppear { ideas = AITransitions.cached(pairID) }
+    }
+
+    private func isChosen(_ idea: TransitionIdea) -> Bool { chosen?.idea == idea }
+
+    private func ideaSection(_ idea: TransitionIdea, note: String?) -> some View {
+        Section {
+            Text(idea.bars).font(.system(.title3, design: .monospaced).bold()).textSelection(.enabled)
+            if capo > 0 {
+                Text("Capo \(capo): " + AITransitions.shapes(idea.bars, capo: capo, key: from.soundingKey))
+                    .font(.system(.body, design: .monospaced)).foregroundColor(.red)
+            }
+            Text(idea.explanation).font(.callout).foregroundColor(.secondary)
+            if let note { Text(note).font(.caption).foregroundColor(.orange) }
+            HStack {
+                if isChosen(idea) {
+                    Label("Showing at the bottom of the chart", systemImage: "checkmark.circle.fill").foregroundColor(.green)
+                    Spacer()
+                    Button("Stop showing") { onChoose(nil) }.buttonStyle(.borderless)
+                } else {
+                    Button("Use this transition") { onChoose(ChosenTransition(idea: idea, pair: pairID)) }
+                        .buttonStyle(.borderless)
+                    Spacer()
+                    if ideas.contains(idea) {
+                        Button("Remove", role: .destructive) { ideas = AITransitions.remove(idea, for: pairID) }
+                            .buttonStyle(.borderless)
+                    }
+                }
+            }
+        } header: {
+            Text(idea.name)
+        }
     }
 
     private func songLabel(_ r: RenderedSong) -> some View {
@@ -175,25 +215,14 @@ struct TransitionSheet: View {
         }
     }
 
-    /// The same bars with every chord moved down by the capo (the shapes to play).
-    private func shapes(_ bars: String) -> String {
-        let prefersFlats = to.soundingKey?.transposed(by: -capo).prefersFlats
-        return bars.split(separator: " ", omittingEmptySubsequences: false).map { tok -> String in
-            let t = String(tok)
-            guard let f = t.first, "ABCDEFG".contains(f) else { return t }
-            return Transposer.transposeChord(t, by: -capo, preferFlats: prefersFlats ?? false) ?? t
-        }.joined(separator: " ")
-    }
-
-    private func load(force: Bool) {
-        let id = AITransitions.cacheID(from, to)
-        if !force, let c = AITransitions.cached(id) { ideas = c; return }
+    private func suggest() {
         working = true; error = nil
+        let id = pairID
         Task {
             do {
                 let new = try await AITransitions.suggest(from: from, to: to)
-                AITransitions.store(new, for: id)
-                await MainActor.run { ideas = new; working = false }
+                let list = AITransitions.add(new, for: id)
+                await MainActor.run { ideas = list; working = false }
             } catch {
                 await MainActor.run { self.error = error.localizedDescription; working = false }
             }

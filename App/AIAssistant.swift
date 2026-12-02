@@ -216,6 +216,13 @@ struct TransitionIdea: Codable, Identifiable, Hashable {
     let explanation: String
 }
 
+/// A transition picked for a song in a set, with the song pair it was written for
+/// (if the keys or tempos change afterwards, the chart says so).
+struct ChosenTransition: Codable, Hashable {
+    var idea: TransitionIdea
+    var pair: String          // AITransitions.cacheID at the time
+}
+
 enum AITransitions {
     static let system = """
     You are an experienced worship band music director. Suggest short, playable transitions between two \
@@ -289,20 +296,42 @@ enum AITransitions {
         return reply.options
     }
 
-    // Saved suggestions (per song pair and keys), so they're not requested again.
+    // Every suggestion so far (per song pair, keys and tempos), newest first, so they're never requested
+    // again and earlier ideas stay available.
     private static let cacheKey = "aiTransitions"
     static func cacheID(_ a: RenderedSong, _ b: RenderedSong) -> String {
         "\(a.song.title)|\(a.soundingKey?.description ?? "")|\(a.tempo ?? 0)→\(b.song.title)|\(b.soundingKey?.description ?? "")|\(b.tempo ?? 0)"
     }
-    static func cached(_ id: String) -> [TransitionIdea]? {
-        guard let d = UserDefaults.standard.data(forKey: cacheKey),
-              let all = try? JSONDecoder().decode([String: [TransitionIdea]].self, from: d) else { return nil }
-        return all[id]
-    }
-    static func store(_ ideas: [TransitionIdea], for id: String) {
-        var all = (UserDefaults.standard.data(forKey: cacheKey))
+    private static func all() -> [String: [TransitionIdea]] {
+        UserDefaults.standard.data(forKey: cacheKey)
             .flatMap { try? JSONDecoder().decode([String: [TransitionIdea]].self, from: $0) } ?? [:]
-        all[id] = ideas
-        if let d = try? JSONEncoder().encode(all) { UserDefaults.standard.set(d, forKey: cacheKey) }
+    }
+    static func cached(_ id: String) -> [TransitionIdea] { all()[id] ?? [] }
+    /// Adds new ideas in front of the earlier ones (duplicates dropped). Returns the full list.
+    @discardableResult
+    static func add(_ ideas: [TransitionIdea], for id: String) -> [TransitionIdea] {
+        var a = all()
+        let old = a[id] ?? []
+        let list = ideas + old.filter { o in !ideas.contains { $0.bars == o.bars } }
+        a[id] = list
+        if let d = try? JSONEncoder().encode(a) { UserDefaults.standard.set(d, forKey: cacheKey) }
+        return list
+    }
+    static func remove(_ idea: TransitionIdea, for id: String) -> [TransitionIdea] {
+        var a = all()
+        a[id] = (a[id] ?? []).filter { $0 != idea }
+        if let d = try? JSONEncoder().encode(a) { UserDefaults.standard.set(d, forKey: cacheKey) }
+        return a[id] ?? []
+    }
+
+    /// The same bars with every chord moved down by the capo (the shapes to play).
+    static func shapes(_ bars: String, capo: Int, key: Key?) -> String {
+        guard capo > 0 else { return bars }
+        let prefersFlats = key?.transposed(by: -capo).prefersFlats ?? false
+        return bars.split(separator: " ", omittingEmptySubsequences: false).map { tok -> String in
+            let t = String(tok)
+            guard let f = t.first, "ABCDEFG".contains(f) else { return t }
+            return Transposer.transposeChord(t, by: -capo, preferFlats: prefersFlats) ?? t
+        }.joined(separator: " ")
     }
 }

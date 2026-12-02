@@ -1,28 +1,45 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The chart toolbar's click button: starts and stops the click, and shows the beat while it runs
-/// (the first beat of the bar in red).
+/// The chart toolbar's click button: starts and stops the click.
+/// Stopped: the metronome. Running: a stop button that flashes on each beat (red on the first beat of the bar);
+/// on the Mac it also shows the beats of the bar. It's always a Label with a title and icon, so it still shows
+/// (as "Stop click") when an iPhone or iPad moves it into the toolbar's overflow menu.
 struct ClickToolbarButton: View {
     @ObservedObject var audio: StageAudio
 
     var body: some View {
         Button { audio.toggle() } label: {
             if audio.running {
-                HStack(spacing: 3) {
-                    ForEach(1...min(audio.beatsPerBar, 8), id: \.self) { b in
-                        Circle()
-                            .fill(b == audio.beatInBar ? (b == 1 ? Color.red : Color.accentColor) : Color.secondary.opacity(0.3))
-                            .frame(width: 7, height: 7)
-                    }
+                #if os(macOS)
+                HStack(spacing: 4) {
+                    Image(systemName: "stop.fill").foregroundStyle(beatColor)
+                    beatDots
                 }
-                .padding(.horizontal, 2)
                 .accessibilityLabel("Stop click, beat \(audio.beatInBar)")
+                #else
+                Label("Stop click", systemImage: "stop.circle.fill")
+                    .foregroundStyle(beatColor)
+                    .accessibilityLabel("Stop click, beat \(audio.beatInBar)")
+                #endif
             } else {
                 Label("Click", systemImage: "metronome")
             }
         }
         .help(audio.running ? "Stop the click" : "Start the click at the song's tempo")
+    }
+
+    private var beatColor: Color { audio.beatInBar == 1 ? .red : .accentColor }
+
+    private var beatDots: some View {
+        HStack(spacing: 3) {
+            ForEach(1...min(audio.beatsPerBar, 8), id: \.self) { b in
+                Circle()
+                    .fill(b == audio.beatInBar ? (b == 1 ? Color.red : Color.accentColor) : Color.secondary.opacity(0.3))
+                    .frame(width: 7, height: 7)
+            }
+        }
+        .padding(.horizontal, 2)
     }
 }
 
@@ -103,7 +120,7 @@ struct ClickSettingsSections: View {
         } footer: {
             Text("A soft pad in the key the band hears (after transpose; a capo doesn't change it). When the next song opens it crossfades to that song's key"
                  + (audio.padWaits ? " when you press the pad button or a switch mapped to “Pad: change to the new key” in Connections." : ".")
-                 + " Songs without a key keep the pad where it is. Root and fifth suits any song; Major or minor adds the third. A song can have its own click, pad and sound: open its tempo (the metronome button with the BPM).")
+                 + " Songs without a key keep the pad where it is. Root and fifth suits any song; Major or minor adds the third. A song can have its own click, pad and sound: open its tempo (the BPM button on a chart).")
         }
 
         Section {

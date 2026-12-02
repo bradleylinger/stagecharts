@@ -17,6 +17,8 @@ struct SetItem: Codable, Identifiable, Hashable {
     /// Values this song sends in this set, by role ("guitarProcessor.preset" → 11, as sent). The Helix snapshot
     /// stays in `helixSnapshot` so devices still on 1.1 keep reading it.
     var values: [String: Int]? = nil
+    /// The transition chosen from this song into the next one in the set (shown at the bottom of the chart).
+    var transition: ChosenTransition? = nil
 
     func value(_ key: String) -> Int? { key == SongValueKey.scene ? helixSnapshot : values?[key] }
     mutating func setValue(_ v: Int?, for key: String) {

@@ -437,6 +437,15 @@ final class GoogleDriveSync: ObservableObject {
             let sorted = byID.values.sorted { ($0["date"] as? String ?? "") > ($1["date"] as? String ?? "") }
             return (try? JSONSerialization.data(withJSONObject: sorted, options: [.prettyPrinted])) ?? local
         }
+        if path == RigProfile.fileName,
+           let l = try? JSONDecoder().decode(RigProfile.self, from: local),
+           let r = try? JSONDecoder().decode(RigProfile.self, from: remote) {
+            // A device that just installed StageCharts writes a blank rig before its first sync; being newer,
+            // it used to replace the real one. A rig with devices or rules always beats a blank one.
+            let lBlank = l.devices.isEmpty && l.rules.isEmpty && l.customDevices.isEmpty
+            let rBlank = r.devices.isEmpty && r.rules.isEmpty && r.customDevices.isEmpty
+            if lBlank != rBlank { return lBlank ? remote : local }
+        }
         return remoteNewer ? remote : local
     }
 }

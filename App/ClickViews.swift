@@ -248,6 +248,9 @@ struct PadToolbarButton: View {
             if audio.pendingKey != nil { audio.engagePad() } else { audio.togglePad() }
         }
         .help(audio.pendingKey != nil ? "Tap to move the pad to the new key" : audio.padOn ? "Stop the pad" : "Start a pad in the song's key")
+        // Toolbar menus aren't rebuilt when only their contents change: without this the Sound checkmark
+        // stayed on the old choice (the new sound was playing and saved).
+        .id(audio.padSound.raw)
     }
 
     private var title: String {

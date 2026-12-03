@@ -143,6 +143,7 @@
 		D13BEF9A73A8280313F645C7 /* Devices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Devices.swift; sourceTree = "<group>"; };
 		D2F173F76CF67C4D3EABEEB0 /* Holy Forever-chords-Bb.pdf */ = {isa = PBXFileReference; lastKnownFileType = image.pdf; path = "Holy Forever-chords-Bb.pdf"; sourceTree = "<group>"; };
 		DC4438900E261297DD1A442D /* BluetoothMIDI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BluetoothMIDI.swift; sourceTree = "<group>"; };
+		E92A427FF2374D1A85B4F4DF /* StageCharts-iOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "StageCharts-iOS.entitlements"; sourceTree = "<group>"; };
 		EAACFE9F57E93F1F9E143B57 /* PlaybackSyncView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackSyncView.swift; sourceTree = "<group>"; };
 		EAC8109AF3F38CCE238F1A25 /* MIDIRouteMap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MIDIRouteMap.swift; sourceTree = "<group>"; };
 		ED68B31FB7E29E0616F9335A /* MIDIMapPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MIDIMapPage.swift; sourceTree = "<group>"; };
@@ -277,6 +278,7 @@
 				8A468E4AEE93F9977B5A332E /* SongView.swift */,
 				A5F16D7AF544BB752C1B00F1 /* StageAudio.swift */,
 				6B91C7F828BB31FF7805FA0A /* StageCharts-Bridging-Header.h */,
+				E92A427FF2374D1A85B4F4DF /* StageCharts-iOS.entitlements */,
 				361823FFCAF73327E5C09571 /* StageChartsApp.swift */,
 				85DF11484BEEE6BFEB620B20 /* Viewer.swift */,
 				0087A5A3E4DAF78877D8496C /* Resources */,
@@ -524,6 +526,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = "App/StageCharts-iOS.entitlements";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
@@ -631,6 +634,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = "App/StageCharts-iOS.entitlements";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;

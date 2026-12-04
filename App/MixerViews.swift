@@ -11,6 +11,8 @@ struct MixerPanel: View {
     var onClose: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var editingStrips = false
+    @State private var showingAssistant = ProcessInfo.processInfo.arguments.contains("-openAssistant")   // testing
+    @ObservedObject private var assistant = StreamAssistant.shared
 
     var body: some View {
         VStack(spacing: 0) {
@@ -38,6 +40,7 @@ struct MixerPanel: View {
         .sheet(isPresented: $editingStrips) {
             if let m = store.active { MixerStripPicker(mixer: m) }
         }
+        .sheet(isPresented: $showingAssistant) { StreamAssistantView() }
         #if os(macOS)
         .frame(minWidth: 480, minHeight: 380)
         #endif
@@ -86,6 +89,11 @@ struct MixerPanel: View {
                 .help(store.locked ? "Unlock the controls" : "Lock the controls so nothing changes by accident")
                 Button { editingStrips = true } label: { Label("Choose strips", systemImage: "rectangle.split.3x1") }
                     .help("Choose which channels, buses and DCAs appear here")
+                Button { showingAssistant = true } label: {
+                    Label("Livestream assistant", systemImage: "wand.and.stars")
+                        .foregroundStyle(assistant.running ? (assistant.paused ? Color.orange : Color.green) : Color.primary)
+                }
+                .help("Livestream assistant: balances the stream mix from the console's USB channels")
             }
             if showsDone {
                 Button("Done") { if let onClose { onClose() } else { dismiss() } }.fontWeight(.semibold)
@@ -150,8 +158,10 @@ struct MixerStripView: View {
 
     private var nameplate: some View {
         VStack(spacing: 1) {
-            Text(store.name(strip)).font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.7)
-            Text(strip.label).font(.caption2).foregroundStyle(.secondary)
+            let name = store.name(strip)
+            Text(name).font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.7)
+            // Unnamed strips (often the aux inputs) already show "Aux 1" above.
+            Text(name == strip.label ? " " : strip.label).font(.caption2).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 4)
@@ -294,19 +304,34 @@ struct MixerStripPicker: View {
         NavigationStack {
             List {
                 Section {
-                    Button("Every channel") { chosen = (1...mixer.family.count(.channel)).map { StripID(.channel, $0) } + [StripID(.main, 1)] }
+                    Button("Every channel and aux input") { chosen = SavedMixer.defaultStrips(mixer.family) }
                     Button("Clear") { chosen = [] }
                 } footer: {
                     Text("Pick just the strips you touch: your instrument, vocal and monitor mix, for example. The panel shows them in console order.")
                 }
                 ForEach(StripKind.allCases.filter { mixer.family.count($0) > 0 }, id: \.self) { kind in
-                    Section(kind.title) {
+                    Section {
                         ForEach((1...mixer.family.count(kind)).map { StripID(kind, $0) }) { s in
                             Toggle(isOn: Binding(get: { chosen.contains(s) }, set: { on in
                                 if on { chosen.append(s) } else { chosen.removeAll { $0 == s } }
                             })) {
                                 let n = store.name(s)
                                 Text(n == s.label ? s.label : "\(s.label)  ·  \(n)")
+                            }
+                        }
+                    } header: {
+                        let all = (1...mixer.family.count(kind)).map { StripID(kind, $0) }
+                        let allOn = all.allSatisfy(chosen.contains)
+                        HStack {
+                            Text(kind.title)
+                            Spacer()
+                            if all.count > 1 {
+                                Button(allOn ? "Hide all" : "Show all") {
+                                    chosen.removeAll { $0.kind == kind }
+                                    if !allOn { chosen += all }
+                                }
+                                .font(.caption)
+                                .textCase(nil)
                             }
                         }
                     }

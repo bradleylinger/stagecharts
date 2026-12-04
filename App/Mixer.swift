@@ -7,11 +7,14 @@ struct SavedMixer: Codable, Identifiable, Hashable {
     var name: String
     var host: String
     var family: MixerFamily
-    /// Strips shown on the panel, in order. nil: every channel, then the main.
+    /// Strips shown on the panel, in order. nil: the default set.
     var strips: [StripID]?
 
-    var shownStrips: [StripID] {
-        strips ?? (1...family.count(.channel)).map { StripID(.channel, $0) } + [StripID(.main, 1)]
+    var shownStrips: [StripID] { strips ?? Self.defaultStrips(family) }
+
+    /// Every channel and aux input, then the main.
+    static func defaultStrips(_ family: MixerFamily) -> [StripID] {
+        family.allStrips.filter { $0.kind == .channel || $0.kind == .auxIn || $0.kind == .main }
     }
 }
 
@@ -179,10 +182,14 @@ final class MixerStore: ObservableObject {
                     toggleOn(a.on(StripID(.channel, 2)))
                     stepGain(StripID(.channel, 1), by: 3)
                     stepGain(StripID(.channel, 30), by: -1)
+                    stepGain(StripID(.auxIn, 1), by: 1)
+                    toggleOn(a.on(StripID(.auxIn, 2)))
+                    nudge(a.fader(StripID(.auxIn, 3)), db: 2)
                     nudge(a.fader(StripID(.channel, 3)), db: -5)
                     layer = .bus(3)
                     DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [self] in
                         if let f = faderAddress(StripID(.channel, 9)) { set(f, .float(0.8)) }
+                        if let f = faderAddress(StripID(.auxIn, 4)) { set(f, .float(0.7)) }
                     }
                 }
             }
@@ -284,9 +291,10 @@ final class MixerStore: ObservableObject {
 
     // MARK: Changing
 
-    /// Sets a value now on screen and sends it (fader drags are sent at most every 25 ms).
-    func set(_ address: String, _ v: OSCValue) {
-        guard !locked else { return }
+    /// Sets a value now on screen and sends it (fader drags are sent at most every 25 ms). `force` = the
+    /// livestream assistant, which works while the panel is locked against touches.
+    func set(_ address: String, _ v: OSCValue, force: Bool = false) {
+        guard !locked || force else { return }
         values[address] = v
         pending[address] = v
         guard !flushScheduled else { return }

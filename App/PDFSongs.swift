@@ -25,6 +25,7 @@ extension SongFile {
         case "songselect-pdf": return "Chart: converted from a SongSelect PDF"
         case "chord-chart": return "Chart: converted from a PDF chord chart"
         case "onsong-songselect": return "Chart: from OnSong's SongSelect import"
+        case "planning-center": return "Chart: from Planning Center"
         default:
             switch s.source {
             case .songSelectChordPro: return "Chart: SongSelect ChordPro"

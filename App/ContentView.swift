@@ -12,6 +12,10 @@ struct ContentView: View {
     @EnvironmentObject var band: BandSync
     @ObservedObject private var rig = RigStore.shared
     @EnvironmentObject var importer: AutoImporter
+    @EnvironmentObject var pcoAuth: PlanningCenterAuth
+    @EnvironmentObject var pco: PlanningCenterSync
+    @AppStorage(PlanningCenterSync.importKey) private var pcoImport = true
+    @State private var pickingPlan = ProcessInfo.processInfo.arguments.contains("-pcoPlans")   // testing
     @ObservedObject private var guitars = GuitarStore.shared
     @State private var showUpgradeQueue = false
     @State private var helixSet: SetList?
@@ -121,6 +125,14 @@ struct ContentView: View {
                         }
                         Button("New set list…", systemImage: "music.note.list") { pendingSongForNewSet = nil; startNewSet() }
                         Button("New set list from text…", systemImage: "sparkles") { buildingSetFromText = true }
+                        if pcoAuth.isSignedIn && pcoImport {
+                            Button("Import from Planning Center…", systemImage: "calendar.badge.plus") { pickingPlan = true }
+                        }
+                        if let set = activeSet, set.planningCenter != nil, pcoAuth.isSignedIn {
+                            Button("Sync with Planning Center", systemImage: "arrow.triangle.2.circlepath") {
+                                Task { await pco.sync(set.id, quietly: false) }
+                            }
+                        }
                         if let set = activeSet {
                             Divider()
                             ShareLink(item: SharedSetFile(name: set.name) { try library.exportSetBundle(set) },
@@ -212,6 +224,12 @@ struct ContentView: View {
         .sheet(isPresented: $helixDemo) {
             if #available(iOS 18, macOS 14, *) { HelixPresetView(setID: library.setLists.first?.id) }
         }
+        .sheet(isPresented: $pickingPlan) {
+            PlanningCenterPlanPicker { id in activeSetRaw = id.uuidString }
+        }
+        .alert("Planning Center", isPresented: Binding(get: { pco.notice != nil }, set: { if !$0 { pco.notice = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(pco.notice ?? "") }
         .sheet(isPresented: $buildingSetFromText) {
             AISetBuilderView { id in activeSetRaw = id.uuidString }
         }

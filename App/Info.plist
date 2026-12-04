@@ -60,6 +60,8 @@
 	<string>StageCharts uses the camera to scan paper chord charts so they can be converted into transposable charts.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>StageCharts uses the local network to receive MIDI from your computer, to control your digital mixer, and to share set lists and song changes with your band's iPads.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>StageCharts listens to your mixer's USB channels (not a microphone) so the livestream assistant can balance the stream mix. Nothing is recorded or sent anywhere.</string>
 	<key>SUAutomaticallyUpdate</key>
 	<true/>
 	<key>SUEnableAutomaticChecks</key>
@@ -72,6 +74,8 @@
 	<integer>3600</integer>
 	<key>StageChartsGoogleClientID</key>
 	<string>647215029653-gkhrq68kcvtkqu768atsmf1bvt3p3enj.apps.googleusercontent.com</string>
+	<key>StageChartsPlanningCenterClientID</key>
+	<string>ab8f39a470eecff36bf5d02648200b12b8c2b55db6819d1293a7769eb058f9e2</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

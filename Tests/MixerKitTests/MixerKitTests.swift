@@ -178,3 +178,107 @@ final class MixerClientTests: XCTestCase {
         console.listener.cancel()
     }
 }
+
+final class AutoMixTests: XCTestCase {
+    func sine(_ hz: Double, dBFS: Double, seconds: Double, rate: Double = 48000) -> [Float] {
+        let a = pow(10, dBFS / 20)
+        return (0..<Int(seconds * rate)).map { Float(a * sin(2 * .pi * hz * Double($0) / rate)) }
+    }
+
+    func testLoudnessOfReferenceSine() {
+        // BS.1770: a 997 Hz sine at 0 dBFS reads -3.01 LUFS; at -20 dBFS, -23.01.
+        for rate in [44100.0, 48000.0] {
+            var m = LoudnessMeter(sampleRate: rate)
+            m.process(sine(997, dBFS: 0, seconds: 4, rate: rate))
+            XCTAssertEqual(m.shortTerm, -3.01, accuracy: 0.1)
+            XCTAssertEqual(m.momentary, -3.01, accuracy: 0.1)
+            XCTAssertEqual(m.peak, 0, accuracy: 0.1)
+            var q = LoudnessMeter(sampleRate: rate)
+            q.process(sine(997, dBFS: -20, seconds: 4, rate: rate))
+            XCTAssertEqual(q.shortTerm, -23.01, accuracy: 0.1)
+        }
+        // Low frequencies count for less (high-pass in the weighting).
+        var low = LoudnessMeter(sampleRate: 48000)
+        low.process(sine(30, dBFS: 0, seconds: 4))
+        XCTAssertLessThan(low.shortTerm, -4.5)
+    }
+
+    func testNoiseFloorTracksQuietest() {
+        var m = LoudnessMeter(sampleRate: 48000)
+        m.process(sine(997, dBFS: -80, seconds: 1))
+        XCTAssertEqual(m.noiseFloor, -83, accuracy: 0.5, "drops to a quieter level at once")
+        m.process(sine(997, dBFS: -10, seconds: 1))
+        XCTAssertEqual(m.noiseFloor, -83, accuracy: 0.5, "creeps up slowly")
+        XCTAssertGreaterThan(m.momentary, -15)
+        var pad = LoudnessMeter(sampleRate: 48000)
+        pad.process(sine(440, dBFS: -25, seconds: 30))
+        XCTAssertLessThan(pad.noiseFloor, -65, "a steady pad isn't mistaken for noise")
+    }
+
+    func ch(_ role: AutoMixRole, _ input: Double, fader: Double = 0, home: Double = 0, muted: Bool = false, offset: Double = 0) -> AutoMixChannel {
+        AutoMixChannel(role: role, offset: offset, momentary: input, shortTerm: input, noiseFloor: -80, muted: muted, fader: fader, home: home)
+    }
+
+    /// Runs steps until nothing moves; returns final faders.
+    func settle(_ chans: [Int: AutoMixChannel], _ s: AutoMixSettings = AutoMixSettings()) -> [Int: Double] {
+        var c = chans, moving: Set<Int> = []
+        for _ in 0..<400 {
+            let d = AutoMix.step(c, settings: s, dt: 0.1, moving: moving)
+            moving = d.moving
+            if d.moves.isEmpty { break }
+            for (i, f) in d.moves { c[i]?.fader = f }
+        }
+        return c.mapValues(\.fader)
+    }
+
+    func testBalancesBandAroundLeadVocal() {
+        // Lead vocal comes in quiet, guitar loud: vocal goes up, guitar down, within ±6 dB.
+        var s = AutoMixSettings(); s.target = -20
+        let f = settle([1: ch(.leadVocal, -27), 2: ch(.instrument, -20), 3: ch(.instrument, -24)], s)
+        XCTAssertGreaterThan(f[1]!, 2)
+        XCTAssertEqual(f[2]!, -6, accuracy: 0.26, "loud guitar comes down, but only as far as the range")
+        for v in f.values { XCTAssertLessThanOrEqual(abs(v), 6.01) }
+        // Vocal ends up leadLift above the other instrument.
+        XCTAssertEqual((-27 + f[1]!) - (-24 + f[3]!), 4, accuracy: 0.6)
+    }
+
+    func testRangeAndSilentAndMutedChannelsLeftAlone() {
+        var s = AutoMixSettings(); s.range = 3
+        let quiet = AutoMixChannel(role: .instrument, momentary: -70, shortTerm: -70, noiseFloor: -72, fader: -5, home: -5)
+        let f = settle([1: ch(.leadVocal, -45), 2: quiet, 3: ch(.instrument, -20, muted: true), 4: ch(.ignore, -10)], s)
+        XCTAssertEqual(f[1]!, 3, accuracy: 0.26, "stops at the range")
+        XCTAssertEqual(f[2], -5, "not playing: not raised")
+        XCTAssertEqual(f[3], 0, "muted: not touched")
+        XCTAssertEqual(f[4], 0, "leave alone")
+    }
+
+    func testSpeechOverMusicDucksTheBand() {
+        var s = AutoMixSettings(); s.range = 12
+        let f = settle([1: ch(.speech, -25), 2: ch(.instrument, -25), 3: ch(.leadVocal, -25)], s)
+        XCTAssertGreaterThan((-25 + f[1]!) - (-25 + f[2]!), 9, "band sits well under the voice")
+        XCTAssertEqual(-25 + f[1]!, -20, accuracy: 1.6)
+    }
+
+    func testPausesDontPump() {
+        let s = AutoMixSettings()
+        // The speaker pauses for 2 s: still counts as speaking (band stays down), and their fader isn't ridden up.
+        var speaker = ch(.speech, -90, fader: 2, home: 0); speaker.quietFor = 2
+        let d = AutoMix.step([1: speaker, 2: ch(.instrument, -25)], settings: s, dt: 0.1)
+        XCTAssertTrue(d.playing.contains(1))
+        XCTAssertNil(d.moves[1])
+        XCTAssertLessThan(d.moves[2] ?? 0, 0, "band keeps ducking under the voice")
+        speaker.quietFor = 6
+        let later = AutoMix.step([1: speaker, 2: ch(.instrument, -25)], settings: s, dt: 0.1)
+        XCTAssertFalse(later.playing.contains(1))
+    }
+
+    func testMovesAreSlowAndCutsFaster() {
+        let s = AutoMixSettings()
+        let up = AutoMix.step([1: ch(.instrument, -40)], settings: s, dt: 0.1)
+        XCTAssertEqual(up.moves[1]!, 0.1, accuracy: 0.001)
+        let down = AutoMix.step([1: ch(.instrument, -5)], settings: s, dt: 0.1)
+        XCTAssertEqual(down.moves[1]!, -0.2, accuracy: 0.001)
+        let within = AutoMix.step([1: ch(.instrument, -21)], settings: s, dt: 0.1)
+        XCTAssertNil(within.moves[1], "inside the dead band")
+    }
+}

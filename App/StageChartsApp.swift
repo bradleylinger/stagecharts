@@ -21,9 +21,13 @@ struct StageChartsApp: App {
     @StateObject private var googleAuth: GoogleAuth
     @StateObject private var drive: GoogleDriveSync
     @StateObject private var importer: AutoImporter
+    @StateObject private var pcoAuth: PlanningCenterAuth
+    @StateObject private var pco: PlanningCenterSync
 
     init() {
-        let lib = SongLibrary(), auth = GoogleAuth()
+        let lib = SongLibrary(), auth = GoogleAuth(), pAuth = PlanningCenterAuth()
+        _pcoAuth = StateObject(wrappedValue: pAuth)
+        _pco = StateObject(wrappedValue: PlanningCenterSync(auth: pAuth, library: lib))
         _library = StateObject(wrappedValue: lib)
         _googleAuth = StateObject(wrappedValue: auth)
         _drive = StateObject(wrappedValue: GoogleDriveSync(auth: auth, library: lib))
@@ -46,6 +50,8 @@ struct StageChartsApp: App {
                 .environmentObject(googleAuth)
                 .environmentObject(drive)
                 .environmentObject(importer)
+                .environmentObject(pcoAuth)
+                .environmentObject(pco)
                 #if os(iOS)
                 .onAppear { UIApplication.shared.isIdleTimerDisabled = true }   // keep screen on stage
                 #endif
@@ -56,8 +62,17 @@ struct StageChartsApp: App {
                     guard phase == .active else { return }
                     if library.usesCustomFolder { library.reloadAll() }   // pick up synced changes
                     drive.scheduleSync(after: 0)
+                    Task { await pco.syncAll() }
                 }
-                .onAppear { drive.scheduleSync(after: 0) }
+                .onAppear { drive.scheduleSync(after: 0); Task { await pco.syncAll() } }
+                #if DEBUG
+                .task {
+                    if CommandLine.arguments.contains("-assistantSelfTest") {
+                        try? await Task.sleep(nanoseconds: 3_000_000_000); await StreamAssistant.shared.selfTest()
+                    }
+                }
+                .task { if CommandLine.arguments.contains("-pcoSelfTest") { try? await Task.sleep(nanoseconds: 2_000_000_000); await pco.selfTest() } }
+                #endif
         }
         #if os(macOS)
         .commands {
@@ -81,6 +96,8 @@ struct StageChartsApp: App {
                 .environmentObject(googleAuth)
                 .environmentObject(drive)
                 .environmentObject(importer)
+                .environmentObject(pcoAuth)
+                .environmentObject(pco)
                 .environmentObject(midi)
                 .environmentObject(band)
                 .preferredColorScheme((ChartStyle(rawValue: styleRaw) ?? .classic).colorScheme)

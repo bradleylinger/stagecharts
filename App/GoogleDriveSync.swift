@@ -151,25 +151,24 @@ enum DriveError: LocalizedError {
 }
 
 enum Keychain {
-    private static let service = "StageCharts.Google"
-    static func write(_ key: String, _ value: String) {
-        delete(key)
+    static func write(_ key: String, _ value: String, service: String = "StageCharts.Google") {
+        delete(key, service: service)
         SecItemAdd([kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: key,
                     kSecValueData: Data(value.utf8), kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlock] as CFDictionary, nil)
     }
-    static func read(_ key: String) -> String? {
+    static func read(_ key: String, service: String = "StageCharts.Google") -> String? {
         var out: AnyObject?
         let q = [kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: key,
                  kSecReturnData: true, kSecMatchLimit: kSecMatchLimitOne] as CFDictionary
         guard SecItemCopyMatching(q, &out) == errSecSuccess, let d = out as? Data else { return nil }
         return String(data: d, encoding: .utf8)
     }
-    static func delete(_ key: String) {
+    static func delete(_ key: String, service: String = "StageCharts.Google") {
         SecItemDelete([kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: key] as CFDictionary)
     }
 }
 
-private extension Data {
+extension Data {
     var base64URL: String {
         base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
             .replacingOccurrences(of: "=", with: "")

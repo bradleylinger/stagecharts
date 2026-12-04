@@ -19,6 +19,8 @@ struct SetItem: Codable, Identifiable, Hashable {
     var values: [String: Int]? = nil
     /// The transition chosen from this song into the next one in the set (shown at the bottom of the chart).
     var transition: ChosenTransition? = nil
+    /// The Planning Center plan item this song came from (sets imported from Planning Center).
+    var planningCenter: PlanningCenterItemLink? = nil
 
     func value(_ key: String) -> Int? { key == SongValueKey.scene ? helixSnapshot : values?[key] }
     mutating func setValue(_ v: Int?, for key: String) {
@@ -46,6 +48,26 @@ struct SetList: Codable, Identifiable, Hashable {
     var helixSnapshotNames: [String]? = nil
     /// The guitar normally played in this set (nil = the usual guitar from Settings → Helix).
     var guitar: UUID? = nil
+    /// The Planning Center plan this set mirrors (nil = a set made in StageCharts).
+    var planningCenter: PlanningCenterPlanLink? = nil
+}
+
+/// Which Planning Center plan a set came from, and the song order last seen there.
+struct PlanningCenterPlanLink: Codable, Hashable {
+    var serviceTypeID: String
+    var planID: String
+    /// Plan item ids of the songs, in Planning Center's order at the last sync.
+    var songOrder: [String] = []
+    var lastSynced: Date? = nil
+}
+
+/// The plan item behind a set item, and the key Planning Center had for it at the last sync.
+struct PlanningCenterItemLink: Codable, Hashable {
+    var itemID: String
+    var songID: String?
+    var arrangementID: String?
+    /// The key in Planning Center at the last sync ("Bb"); a different key there means it was changed there.
+    var key: String?
 }
 
 extension JSONEncoder {

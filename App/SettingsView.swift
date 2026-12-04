@@ -30,7 +30,7 @@ struct SettingsView: View {
     // MARK: Categories
 
     enum Category: String, CaseIterable, Identifiable, Hashable {
-        case display, library, songs, band, rules, tempo, audio, helix, morningstar, backingTracks, mixer, connections, monitor, map, rig
+        case display, library, songs, planningCenter, band, rules, tempo, audio, helix, morningstar, backingTracks, mixer, connections, monitor, map, rig
         var id: String { rawValue }
         var title: String {
             switch self {
@@ -38,6 +38,7 @@ struct SettingsView: View {
             case .band: return "Band"
             case .library: return "Library & sync"
             case .songs: return "SongSelect & AI"
+            case .planningCenter: return "Planning Center"
             case .helix: return "Helix"
             case .morningstar: return "Morningstar"
             case .backingTracks: return "Backing tracks"
@@ -57,6 +58,7 @@ struct SettingsView: View {
             case .band: return "person.3.fill"
             case .library: return "externaldrive.fill.badge.icloud"
             case .songs: return "music.note.list"
+            case .planningCenter: return "calendar"
             case .helix: return "guitars"
             case .morningstar: return DeviceKind.morningstar.icon
             case .backingTracks: return DeviceKind.backingTracks.icon
@@ -76,6 +78,7 @@ struct SettingsView: View {
             case .band: return .green
             case .library: return .blue
             case .songs: return .purple
+            case .planningCenter: return .mint
             case .helix: return .indigo
             case .morningstar: return DeviceKind.morningstar.color
             case .backingTracks: return DeviceKind.backingTracks.color
@@ -95,6 +98,7 @@ struct SettingsView: View {
             case .display: return "chart style columns theme text chord diagram guitar piano fingering tap page turn up down pedal scroll"
             case .band: return "follow lead leader followers ipads scrolling"
             case .library: return "google drive sync folder icloud dropbox ccli report usage"
+            case .planningCenter: return "planning center pco services plans schedule set list import sync keys order church"
             case .songs: return "songselect import upgrade downloads ai convert claude photo scan api key"
             case .helix: return DeviceKind.helix.keywords
             case .morningstar: return DeviceKind.morningstar.keywords
@@ -111,7 +115,7 @@ struct SettingsView: View {
         }
         var section: String {
             switch self {
-            case .display, .library, .songs, .band, .rules, .tempo, .audio: return "General"
+            case .display, .library, .songs, .planningCenter, .band, .rules, .tempo, .audio: return "General"
             case .helix, .morningstar, .backingTracks, .mixer: return "Devices"
             case .connections, .monitor, .map, .rig: return "Advanced"
             }
@@ -314,6 +318,8 @@ struct SettingsView: View {
             case .songs:
                 songSelectSection
                 AISettingsSection()
+            case .planningCenter:
+                PlanningCenterSettingsSections()
             case .helix:
                 HelixSettingsSection()
                 removeDeviceSection(.helix)

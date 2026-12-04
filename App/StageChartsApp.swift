@@ -70,6 +70,10 @@ struct StageChartsApp: App {
         }
         #endif
         #if os(macOS)
+        Window("Mixer", id: "mixer") {
+            MixerPanel(showsDone: false)
+        }
+        .defaultSize(width: 900, height: 520)
         Settings {          // ⌘, on the Mac
             SettingsView(showsDoneButton: false)
                 .onAppear { exportForTesting() }      // dev hooks also run if only Settings reopens

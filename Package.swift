@@ -7,12 +7,14 @@ let package = Package(
     products: [
         .library(name: "ChordProKit", targets: ["ChordProKit"]),
         .library(name: "StageMIDI", targets: ["StageMIDI"]),
+        .library(name: "MixerKit", targets: ["MixerKit"]),
         .library(name: "AbletonLink", targets: ["AbletonLink"]),
         .executable(name: "chordpro", targets: ["chordpro"]),
     ],
     targets: [
         .target(name: "ChordProKit"),
         .target(name: "StageMIDI"),
+        .target(name: "MixerKit"),
         // Ableton Link (GPL-2.0-or-later, https://github.com/Ableton/link) through its C API, abl_link.
         .target(
             name: "AbletonLink",
@@ -27,6 +29,7 @@ let package = Package(
             ]
         ),
         .testTarget(name: "StageMIDITests", dependencies: ["StageMIDI"]),
+        .testTarget(name: "MixerKitTests", dependencies: ["MixerKit"]),
         .executableTarget(name: "chordpro", dependencies: ["ChordProKit"]),
         .testTarget(name: "ChordProKitTests", dependencies: ["ChordProKit"]),
     ],

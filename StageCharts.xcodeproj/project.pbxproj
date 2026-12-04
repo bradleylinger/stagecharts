@@ -10,7 +10,7 @@
 		008210B327AA7678FA57E20D /* ConnectionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 395E6505D40E633228624D82 /* ConnectionsView.swift */; };
 		0272F65122764D1B0C4C5682 /* StageChartsApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 361823FFCAF73327E5C09571 /* StageChartsApp.swift */; };
 		07BDAD5006843AE396EC8FAD /* songselect-download.js in Resources */ = {isa = PBXBuildFile; fileRef = 471BF70D51D2B70D91E80B9E /* songselect-download.js */; };
-		0A3D9CEDF4DD95D29573EE5F /* Sparkle in Frameworks */ = {isa = PBXBuildFile; platformFilters = (macos, ); productRef = F841BDEAD333172A85B8241D /* Sparkle */; };
+		0A3D9CEDF4DD95D29573EE5F /* AbletonLink in Frameworks */ = {isa = PBXBuildFile; platformFilters = (macos, ); productRef = 9D45BB865C15BA345FF1CC90 /* AbletonLink */; };
 		0BBD47A191D1F06ABFF2640D /* LinkKitResources.bundle in Resources */ = {isa = PBXBuildFile; fileRef = 23840792A5816EF08D21098D /* LinkKitResources.bundle */; platformFilters = (ios, ); };
 		0EBC9EAE73520AEE80846B26 /* Holy Forever-chords-Bb.pdf in Resources */ = {isa = PBXBuildFile; fileRef = D2F173F76CF67C4D3EABEEB0 /* Holy Forever-chords-Bb.pdf */; };
 		0EBFFA3014D047715F62332E /* ChartInk.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2648D34FE305C6F093367C1B /* ChartInk.swift */; };
@@ -26,6 +26,7 @@
 		42133876C6B29C1C420DD3A4 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0A2D639B81A1C3613FF5C3 /* SettingsView.swift */; };
 		43F35AA5022AA0A6EF0ACD7C /* BandSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC1571D3EF446C71B43A48CF /* BandSync.swift */; };
 		463DDD461CC8CF7012C73666 /* ChartStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21A29976A890994F13ECF760 /* ChartStyle.swift */; };
+		46BBE3B6C91C5235101FC71A /* MixerViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = E33E650DE78A07C961E11D7A /* MixerViews.swift */; };
 		47656FF92713AEB99CA09BDB /* ControllerSections.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59CA50438F4DB4E4AB0E54B7 /* ControllerSections.swift */; };
 		4B5A3B0303CD7B2C7E4F965F /* LinkKit.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = FDC6C22DF82DE8963B7F00D2 /* LinkKit.xcframework */; platformFilters = (ios, ); };
 		4F34FA092D94C5350448D441 /* House Of The Lord-chords-Bb.pdf in Resources */ = {isa = PBXBuildFile; fileRef = 4547B3556E743C036C9499A3 /* House Of The Lord-chords-Bb.pdf */; };
@@ -35,16 +36,18 @@
 		5BB8B5A83BC54C474D3950F7 /* HelixHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 848C1F223AC098EBA0FBA387 /* HelixHistory.swift */; };
 		61439E4ACA0CF81350248FF7 /* ChordDiagram.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41BB546B7D9658C33A57F9DB /* ChordDiagram.swift */; };
 		61C92D363343F333FB54D900 /* Guitars.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A60633CCE04B60462937752 /* Guitars.swift */; };
+		61E844C7C43EBD0BF4323CB2 /* Mixer.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFFD61B7B64EF90737F64836 /* Mixer.swift */; };
 		66EA734C5747DE31B7C96BD5 /* DeviceProfiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73AACB4E0A30E0240AB31857 /* DeviceProfiles.swift */; };
 		67862352AB7F214372D0D397 /* PlaybackSyncView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAACFE9F57E93F1F9E143B57 /* PlaybackSyncView.swift */; };
 		6D7460D50268DD7885C12997 /* Devices.swift in Sources */ = {isa = PBXBuildFile; fileRef = D13BEF9A73A8280313F645C7 /* Devices.swift */; };
 		70260258E1BF55CC5785D8B7 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60880C5D22BD5AC229020529 /* ContentView.swift */; };
 		74406A64724F209FB5CED59A /* CustomDevices.swift in Sources */ = {isa = PBXBuildFile; fileRef = A529E482C2E62486113D4529 /* CustomDevices.swift */; };
 		764CC3F88BD4AFA421CEAD58 /* SongSelectImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1DB04444EAE1AF678B06E54D /* SongSelectImport.swift */; };
+		78B699A23ECA5E4325FD105C /* Sparkle in Frameworks */ = {isa = PBXBuildFile; platformFilters = (macos, ); productRef = F841BDEAD333172A85B8241D /* Sparkle */; };
 		7D8A8F3B37A602DD049AF85F /* HelixViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA4DBFF941F031E7FCD6B8CD /* HelixViews.swift */; };
 		814DB6C4EFD897D3DC85DB4B /* What A Beautiful Name-chords-D.pdf in Resources */ = {isa = PBXBuildFile; fileRef = A4278AE6C351D6B6B365E095 /* What A Beautiful Name-chords-D.pdf */; };
 		834E05197C2DBE3C8BD7938D /* Viewer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85DF11484BEEE6BFEB620B20 /* Viewer.swift */; };
-		866E77B9965F826F054A449E /* AbletonLink in Frameworks */ = {isa = PBXBuildFile; platformFilters = (macos, ); productRef = 9D45BB865C15BA345FF1CC90 /* AbletonLink */; };
+		866E77B9965F826F054A449E /* MixerKit in Frameworks */ = {isa = PBXBuildFile; productRef = A2999E5BA259EF3CD6D0C524 /* MixerKit */; };
 		8AEEF86C0FFE373F1C707F09 /* AIAssistant.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7240A0591BF363D3AB174FED /* AIAssistant.swift */; };
 		8C83911A7714DB62CD44AEA4 /* LinkSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06C7608B97160325CB244EA2 /* LinkSession.swift */; };
 		8D603252BE575B1EA6BA8D10 /* Build My Life-chords-G.pdf in Resources */ = {isa = PBXBuildFile; fileRef = 79304C82310916CD77B2D8AA /* Build My Life-chords-G.pdf */; };
@@ -135,6 +138,7 @@
 		A6B63466886982F071B7BC91 /* Goodness Of God-chords-Ab.pdf */ = {isa = PBXFileReference; lastKnownFileType = image.pdf; path = "Goodness Of God-chords-Ab.pdf"; sourceTree = "<group>"; };
 		AA4DBFF941F031E7FCD6B8CD /* HelixViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HelixViews.swift; sourceTree = "<group>"; };
 		AC0A2D639B81A1C3613FF5C3 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		AFFD61B7B64EF90737F64836 /* Mixer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Mixer.swift; sourceTree = "<group>"; };
 		B310C466F38F77069111DFE3 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		B4EF5C844EA62ACC9B49F009 /* AISetBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AISetBuilder.swift; sourceTree = "<group>"; };
 		B8A2F22BDB2812B05F09E872 /* SetSharing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetSharing.swift; sourceTree = "<group>"; };
@@ -143,6 +147,7 @@
 		D13BEF9A73A8280313F645C7 /* Devices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Devices.swift; sourceTree = "<group>"; };
 		D2F173F76CF67C4D3EABEEB0 /* Holy Forever-chords-Bb.pdf */ = {isa = PBXFileReference; lastKnownFileType = image.pdf; path = "Holy Forever-chords-Bb.pdf"; sourceTree = "<group>"; };
 		DC4438900E261297DD1A442D /* BluetoothMIDI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BluetoothMIDI.swift; sourceTree = "<group>"; };
+		E33E650DE78A07C961E11D7A /* MixerViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MixerViews.swift; sourceTree = "<group>"; };
 		E92A427FF2374D1A85B4F4DF /* StageCharts-iOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "StageCharts-iOS.entitlements"; sourceTree = "<group>"; };
 		EAACFE9F57E93F1F9E143B57 /* PlaybackSyncView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackSyncView.swift; sourceTree = "<group>"; };
 		EAC8109AF3F38CCE238F1A25 /* MIDIRouteMap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MIDIRouteMap.swift; sourceTree = "<group>"; };
@@ -162,9 +167,10 @@
 			files = (
 				4FED3463389CD5C9545A839D /* ChordProKit in Frameworks */,
 				8E36E14CEA02648C844A2E2D /* StageMIDI in Frameworks */,
-				866E77B9965F826F054A449E /* AbletonLink in Frameworks */,
+				866E77B9965F826F054A449E /* MixerKit in Frameworks */,
+				0A3D9CEDF4DD95D29573EE5F /* AbletonLink in Frameworks */,
 				4B5A3B0303CD7B2C7E4F965F /* LinkKit.xcframework in Frameworks */,
-				0A3D9CEDF4DD95D29573EE5F /* Sparkle in Frameworks */,
+				78B699A23ECA5E4325FD105C /* Sparkle in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -258,6 +264,8 @@
 				ED68B31FB7E29E0616F9335A /* MIDIMapPage.swift */,
 				EAC8109AF3F38CCE238F1A25 /* MIDIRouteMap.swift */,
 				F61072584D1025027F4B4F1E /* MIDIRouter.swift */,
+				AFFD61B7B64EF90737F64836 /* Mixer.swift */,
+				E33E650DE78A07C961E11D7A /* MixerViews.swift */,
 				5DB01670C4333333D24C56D9 /* MorningstarMC8.swift */,
 				216BBBCFB9AFFFDB59CBF438 /* NetworkJoin.swift */,
 				4BE29341E15A4E650FA9B446 /* NotesAndNextUp.swift */,
@@ -333,6 +341,7 @@
 			packageProductDependencies = (
 				C176A684DB57B53C84E15EA8 /* ChordProKit */,
 				174C2B55B804072679122DFB /* StageMIDI */,
+				A2999E5BA259EF3CD6D0C524 /* MixerKit */,
 				9D45BB865C15BA345FF1CC90 /* AbletonLink */,
 				F841BDEAD333172A85B8241D /* Sparkle */,
 			);
@@ -438,6 +447,8 @@
 				A56FAEF1BE456D1C5BB3A70B /* MIDIMapPage.swift in Sources */,
 				5A8DB10D6790B0630E697853 /* MIDIRouteMap.swift in Sources */,
 				9568F080B46CC2BBB7C9EA0A /* MIDIRouter.swift in Sources */,
+				61E844C7C43EBD0BF4323CB2 /* Mixer.swift in Sources */,
+				46BBE3B6C91C5235101FC71A /* MixerViews.swift in Sources */,
 				CDA0D06F1F8495B7BC77C50F /* MorningstarMC8.swift in Sources */,
 				E319F1A3405E4E817C2A4D91 /* NetworkJoin.swift in Sources */,
 				C2FC4A842656B03ECC732E39 /* NotesAndNextUp.swift in Sources */,
@@ -723,6 +734,10 @@
 		9D45BB865C15BA345FF1CC90 /* AbletonLink */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = AbletonLink;
+		};
+		A2999E5BA259EF3CD6D0C524 /* MixerKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = MixerKit;
 		};
 		C176A684DB57B53C84E15EA8 /* ChordProKit */ = {
 			isa = XCSwiftPackageProductDependency;

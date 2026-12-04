@@ -30,7 +30,7 @@ struct SettingsView: View {
     // MARK: Categories
 
     enum Category: String, CaseIterable, Identifiable, Hashable {
-        case display, library, songs, band, rules, tempo, audio, helix, morningstar, backingTracks, connections, monitor, map, rig
+        case display, library, songs, band, rules, tempo, audio, helix, morningstar, backingTracks, mixer, connections, monitor, map, rig
         var id: String { rawValue }
         var title: String {
             switch self {
@@ -41,6 +41,7 @@ struct SettingsView: View {
             case .helix: return "Helix"
             case .morningstar: return "Morningstar"
             case .backingTracks: return "Backing tracks"
+            case .mixer: return "Mixer"
             case .rules: return "Connections"
             case .rig: return "Rig: export & import"
             case .connections: return "MIDI ports & routes"
@@ -59,6 +60,7 @@ struct SettingsView: View {
             case .helix: return "guitars"
             case .morningstar: return DeviceKind.morningstar.icon
             case .backingTracks: return DeviceKind.backingTracks.icon
+            case .mixer: return "slider.vertical.3"
             case .rules: return "point.3.connected.trianglepath.dotted"
             case .rig: return "square.and.arrow.up.on.square"
             case .connections: return "cable.connector"
@@ -77,6 +79,7 @@ struct SettingsView: View {
             case .helix: return .indigo
             case .morningstar: return DeviceKind.morningstar.color
             case .backingTracks: return DeviceKind.backingTracks.color
+            case .mixer: return .brown
             case .rules: return .yellow
             case .rig: return .gray
             case .connections: return .orange
@@ -96,6 +99,7 @@ struct SettingsView: View {
             case .helix: return DeviceKind.helix.keywords
             case .morningstar: return DeviceKind.morningstar.keywords
             case .backingTracks: return DeviceKind.backingTracks.keywords
+            case .mixer: return "x32 m32 x air xr18 mr18 behringer midas digital mixer console board desk mute fader level gain preamp bus monitor in-ear sends dca osc"
             case .rules: return "connections links midi control channel actions learn next previous page scroll knob set slots song triggers program change when a song opens send rules snapshot program change cc automation follow playback controller routes map"
             case .rig: return "rig export import backup template setup devices profile"
             case .connections: return "network session inputs usb bluetooth routes thru pass channel ableton audio midi setup"
@@ -108,7 +112,7 @@ struct SettingsView: View {
         var section: String {
             switch self {
             case .display, .library, .songs, .band, .rules, .tempo, .audio: return "General"
-            case .helix, .morningstar, .backingTracks: return "Devices"
+            case .helix, .morningstar, .backingTracks, .mixer: return "Devices"
             case .connections, .monitor, .map, .rig: return "Advanced"
             }
         }
@@ -318,6 +322,8 @@ struct SettingsView: View {
                 MorningstarSettingsSection()
                 SongRulesSection(device: .morningstar)
                 removeDeviceSection(.morningstar)
+            case .mixer:
+                MixerSettingsSections()
             case .backingTracks:
                 BackingTracksSection()
                 removeDeviceSection(.backingTracks)

@@ -59,7 +59,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>StageCharts uses the camera to scan paper chord charts so they can be converted into transposable charts.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>StageCharts uses the local network to receive MIDI from your computer and to share set lists and song changes with your band's iPads.</string>
+	<string>StageCharts uses the local network to receive MIDI from your computer, to control your digital mixer, and to share set lists and song changes with your band's iPads.</string>
 	<key>SUAutomaticallyUpdate</key>
 	<true/>
 	<key>SUEnableAutomaticChecks</key>

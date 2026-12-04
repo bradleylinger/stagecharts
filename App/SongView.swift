@@ -28,6 +28,7 @@ struct SongView: View {
     @State private var showAIConvert = false
     @State private var showTransition = false     // iOS: tap the chart to hide / show the top bar
     @State private var editingInfo = false
+    @State private var showMixer = ProcessInfo.processInfo.arguments.contains("-openMixer")    // testing
     // Pencil markings
     @State private var marking = false
     @State private var inkSeed = PKDrawing()
@@ -101,6 +102,28 @@ struct SongView: View {
             if let pdf = file.pdfURL { pdfBody(pdf) } else { textBody.environment(\.songTuning, file.song.meta["tuning"]) }
         }
         .sheet(isPresented: $showAIConvert) { AIConvertSheet(source: .song(file)) }
+        #if os(iOS)
+        .sheet(isPresented: Binding(get: { showMixer && isPhone }, set: { showMixer = $0 })) {
+            // iPhone: half height with the chart still usable above it; drag up for the full board.
+            MixerPanel()
+                .presentationDetents([.fraction(0.55), .large])
+                .presentationBackgroundInteraction(.enabled(upThrough: .fraction(0.55)))
+        }
+        .overlay(alignment: .bottom) {
+            // iPad: docked along the bottom so the chart stays in view above it.
+            if showMixer && !isPhone {
+                MixerPanel(onClose: { showMixer = false })
+                    .frame(height: 440)
+                    // A solid backing: vibrant secondary text vanished on a material under a shadow.
+                    .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16))
+                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.secondary.opacity(0.3)))
+                    .shadow(color: .black.opacity(0.2), radius: 12)
+                    .padding(.horizontal, 12).padding(.bottom, 8)
+                    .transition(.move(edge: .bottom))
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: showMixer)
+        #endif
         .sheet(isPresented: $showTransition) {
             if let (a, b) = transitionPair {
                 TransitionSheet(from: a, to: b, capo: capo, chosen: item?.transition) { choice in
@@ -584,6 +607,7 @@ struct SongView: View {
 
                 ClickToolbarButton(audio: midi.audio)
                 PadToolbarButton(audio: midi.audio)
+                MixerToolbarButton(showing: $showMixer)
 
                 #if os(iOS)
                 if file.pdfURL == nil {
@@ -680,6 +704,7 @@ struct SongView: View {
             }
             Button(midi.audio.padOn ? "Stop the pad" : "Start the pad",
                    systemImage: midi.audio.padOn ? "stop.fill" : "waveform.circle") { midi.audio.togglePad() }
+            Button("Mixer…", systemImage: "slider.vertical.3") { showMixer = true }
             Divider()
             #if os(iOS)
             if file.pdfURL == nil {

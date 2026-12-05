@@ -29,6 +29,7 @@ struct SongView: View {
     @State private var showTransition = false     // iOS: tap the chart to hide / show the top bar
     @State private var editingInfo = false
     @State private var showMixer = ProcessInfo.processInfo.arguments.contains("-openMixer")    // testing
+    @State private var showSwitcher = ProcessInfo.processInfo.arguments.contains("-openSwitcher")    // testing
     // Pencil markings
     @State private var marking = false
     @State private var inkSeed = PKDrawing()
@@ -123,6 +124,10 @@ struct SongView: View {
             }
         }
         .animation(.easeOut(duration: 0.2), value: showMixer)
+        .sheet(isPresented: $showSwitcher) {
+            SwitcherPanel()
+                .switcherSheetSizing()
+        }
         #endif
         .sheet(isPresented: $showTransition) {
             if let (a, b) = transitionPair {
@@ -608,6 +613,7 @@ struct SongView: View {
                 ClickToolbarButton(audio: midi.audio)
                 PadToolbarButton(audio: midi.audio)
                 MixerToolbarButton(showing: $showMixer)
+                SwitcherToolbarButton(showing: $showSwitcher)
 
                 #if os(iOS)
                 if file.pdfURL == nil {
@@ -705,6 +711,9 @@ struct SongView: View {
             Button(midi.audio.padOn ? "Stop the pad" : "Start the pad",
                    systemImage: midi.audio.padOn ? "stop.fill" : "waveform.circle") { midi.audio.togglePad() }
             Button("Mixer…", systemImage: "slider.vertical.3") { showMixer = true }
+            if !SwitcherStore.shared.switchers.isEmpty {
+                Button("Video switchers…", systemImage: "rectangle.on.rectangle") { showSwitcher = true }
+            }
             Divider()
             #if os(iOS)
             if file.pdfURL == nil {

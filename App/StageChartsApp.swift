@@ -72,6 +72,7 @@ struct StageChartsApp: App {
                     }
                 }
                 .task { if CommandLine.arguments.contains("-pcoSelfTest") { try? await Task.sleep(nanoseconds: 2_000_000_000); await pco.selfTest() } }
+                .task { if CommandLine.arguments.contains("-switcherSelfTest") { try? await Task.sleep(nanoseconds: 2_000_000_000); await SwitcherStore.shared.selfTest() } }
                 #endif
         }
         #if os(macOS)
@@ -89,6 +90,10 @@ struct StageChartsApp: App {
             MixerPanel(showsDone: false)
         }
         .defaultSize(width: 900, height: 520)
+        Window("Video switchers", id: "switcher") {
+            SwitcherPanel(showsDone: false)
+        }
+        .defaultSize(width: 760, height: 600)
         Settings {          // ⌘, on the Mac
             SettingsView(showsDoneButton: false)
                 .onAppear { exportForTesting() }      // dev hooks also run if only Settings reopens

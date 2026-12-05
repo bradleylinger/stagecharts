@@ -87,11 +87,13 @@ struct RigProfile: Codable, Equatable {
     var controlNames: [String: String] = [:]
     /// Devices made from any profile (the player's own, or a shared .stagedevice file).
     var customDevices: [CustomDevice] = []
+    /// MIDI messages (footswitches) that work a video switcher.
+    var switcherButtons: [SwitcherButton] = []
 
     init() {}
 
     // Tolerant decoding: files from other versions may lack keys.
-    enum CodingKeys: String, CodingKey { case version, devices, helix, morningstar, backingTracks, rules, controlNames, customDevices }
+    enum CodingKeys: String, CodingKey { case version, devices, helix, morningstar, backingTracks, rules, controlNames, customDevices, switcherButtons }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         version = try c.decodeIfPresent(Int.self, forKey: .version) ?? 1
@@ -102,6 +104,15 @@ struct RigProfile: Codable, Equatable {
         rules = (try? c.decodeIfPresent(LossyRules.self, forKey: .rules))?.rules ?? []
         controlNames = (try? c.decodeIfPresent([String: String].self, forKey: .controlNames)) ?? [:]
         customDevices = (try? c.decodeIfPresent([CustomDevice].self, forKey: .customDevices)) ?? []
+        switcherButtons = (try? c.decodeIfPresent([SwitcherButton].self, forKey: .switcherButtons)) ?? []
+    }
+
+    /// The switchers (by saved name) that rules and footswitches use.
+    var switcherNames: Set<String> {
+        Set(rules.compactMap { r -> String? in
+            if r.enabled, case .switcher(let name, _) = r.action { return name }
+            return nil
+        } + switcherButtons.filter { $0.trigger != nil }.map(\.switcher))
     }
 
     static let fileName = "rig.json"
@@ -168,7 +179,10 @@ final class RigStore: ObservableObject {
     static let shared = RigStore()
 
     @Published var profile = RigProfile() {
-        didSet { if profile != oldValue { mirror(); save() } }
+        didSet {
+            if profile != oldValue { mirror(); save() }
+            if profile.switcherNames != oldValue.switcherNames { SwitcherStore.shared.standby(names: profile.switcherNames) }
+        }
     }
     /// True after first launch found nothing set up: offer "What's in your rig?".
     @Published var needsSetup = false
@@ -350,8 +364,14 @@ final class RigStore: ObservableObject {
         pending = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 300_000_000)
             guard !Task.isCancelled, let self else { return }
-            for r in self.profile.rules where self.isLive(r) { self.run(r, song, midi: midi) }
+            for r in self.profile.rules where r.section == nil && self.isLive(r) { self.run(r, song, midi: midi) }
         }
+    }
+
+    /// The chart went to a section (pedal, keyboard, a Playback cue): runs the rules for sections with its name.
+    func sectionStarted(_ name: String, follower: Bool, midi: MIDIController) {
+        guard sendsHere, !follower else { return }
+        for r in profile.rules where isLive(r) && r.matches(section: name) { run(r, midi: midi) }
     }
 
     /// Runs one rule now (Send now, or after an edit) for `song`, or the song that last opened.
@@ -359,6 +379,8 @@ final class RigStore: ObservableObject {
         let s = song ?? lastSong
         if r.action == .switchLabels {
             if contains(.morningstar) { MC8Link.shared.label(switches: lastSwitchNames) }
+        } else if case .switcher(let name, let action) = r.action {
+            SwitcherStore.shared.perform(action, on: name, manual: false, label: r.name)
         } else {
             midi.send(rule: r, song: s)
         }

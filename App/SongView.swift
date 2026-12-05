@@ -531,7 +531,12 @@ struct SongView: View {
     }
 
     private func goToSection(_ index: Int) {
+        let changed = index != currentSection
         currentSection = index
+        // Rules for sections with this name ("When the Chorus starts: lyrics on").
+        if changed, index >= 0, index < file.song.sections.count, let name = file.song.sections[index].label {
+            RigStore.shared.sectionStarted(name, follower: following, midi: midi)
+        }
         withAnimation(.smooth(duration: 0.45)) {
             position.scrollTo(id: index < 0 ? -1 : index, anchor: .top)
         }

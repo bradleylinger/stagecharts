@@ -72,6 +72,7 @@ struct StageChartsApp: App {
                     }
                 }
                 .task { if CommandLine.arguments.contains("-pcoSelfTest") { try? await Task.sleep(nanoseconds: 2_000_000_000); await pco.selfTest() } }
+                .task { if CommandLine.arguments.contains("-switcherRuleTest") { try? await Task.sleep(nanoseconds: 2_000_000_000); await SwitcherStore.shared.ruleTest(midi: midi) } }
                 .task { if CommandLine.arguments.contains("-switcherSelfTest") { try? await Task.sleep(nanoseconds: 2_000_000_000); await SwitcherStore.shared.selfTest() } }
                 #endif
         }

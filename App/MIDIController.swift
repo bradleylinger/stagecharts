@@ -83,6 +83,8 @@ enum LearnTarget: Equatable {
     /// From Connections: adds a trigger for the action (its second one if it already has one).
     case addAction(StageAction)
     case song(id: String)
+    /// A footswitch for a video switcher (Settings → Video switchers).
+    case switcherButton(UUID)
 }
 
 /// Receives MIDI from every source (network session, USB, Bluetooth, virtual) and publishes actions.
@@ -400,6 +402,12 @@ final class MIDIController: ObservableObject {
             return
         }
         if let target = learning, learn(m, for: target) { return }
+        if let b = switcherButton(for: m) {
+            let label = b.name.isEmpty ? "Switcher button" : b.name
+            record(m.description, "\(b.switcher): \(b.action.summary)")
+            SwitcherStore.shared.perform(b.action, on: b.switcher, manual: true, label: label)
+            return
+        }
         let resolved = mapping.resolve(m, songTriggers: songTriggers(), setLength: activeSetLength())
         var action = resolved.map(MIDIAction.init)
         if case .scrollKnob(let v)? = resolved {
@@ -410,6 +418,17 @@ final class MIDIController: ObservableObject {
         if case .selectSong(let id)? = action { label = "Song: " + songTitle(id) }
         record(m.description, label)
         if let action { send(action) }
+    }
+
+    #if DEBUG
+    /// Testing: handles a message as if it arrived from a MIDI input.
+    func simulate(_ m: MIDIMessage) { handle(m) }
+    #endif
+
+    /// The video-switcher footswitch this message presses, if any (on the channel it was learned on; CC releases ignored).
+    private func switcherButton(for m: MIDIMessage) -> SwitcherButton? {
+        if case .controlChange(_, _, 0) = m { return nil }
+        return RigStore.shared.profile.switcherButtons.first { $0.trigger?.matches(m) == true }
     }
 
     /// Returns true if the message was consumed by learn mode.
@@ -444,6 +463,25 @@ final class MIDIController: ObservableObject {
             mapping.release(trigger)
             onLearnSongTrigger?(id, trigger)
             learnNotice = "\(songTitle(id)) ← \(trigger)"
+        case .switcherButton(let id):
+            guard let trigger = MIDITrigger(learningForSong: m),
+                  let i = RigStore.shared.profile.switcherButtons.firstIndex(where: { $0.id == id }) else { return false }
+            // The switcher takes this message: it no longer does what the MIDI map had it do.
+            var displaced: [String] = []
+            let follow = mapping.listenChannel != 0
+            if !follow || m.channel == mapping.listenChannel {
+                for a in StageAction.allCases {
+                    if mapping.bindings[a.rawValue]?.matches(m, ignoreChannel: follow) == true { mapping.bindings[a.rawValue] = nil; displaced.append(a.title) }
+                    if mapping.extraBindings[a.rawValue]?.matches(m, ignoreChannel: follow) == true { mapping.extraBindings[a.rawValue] = nil; displaced.append(a.title) }
+                }
+            }
+            for j in RigStore.shared.profile.switcherButtons.indices where j != i && RigStore.shared.profile.switcherButtons[j].trigger == trigger {
+                RigStore.shared.profile.switcherButtons[j].trigger = nil
+                displaced.append(RigStore.shared.profile.switcherButtons[j].name)
+            }
+            RigStore.shared.profile.switcherButtons[i].trigger = trigger
+            learnNotice = "\(RigStore.shared.profile.switcherButtons[i].name) ← \(trigger)"
+                + (displaced.isEmpty ? "" : " (removed from \(displaced.joined(separator: ", ")))")
         }
         record(m.description, "Learned")
         learning = nil

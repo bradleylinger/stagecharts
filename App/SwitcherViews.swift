@@ -40,7 +40,7 @@ struct SwitcherPanel: View {
                         .foregroundStyle(store.locked ? Color.orange : Color.primary)
                 }
                 .labelStyle(.iconOnly)
-                .help(store.locked ? "Unlock the controls" : "Lock the controls so nothing goes to air by accident")
+                .help(store.locked ? "Unlock the controls" : "Lock the panel and footswitches so nothing goes to air by accident (song rules still run)")
             }
             if showsDone {
                 Button("Done") { dismiss() }.fontWeight(.semibold)
@@ -314,10 +314,17 @@ struct SwitcherSettingsSections: View {
                 Text("Open the switcher panel from the chart's toolbar (Video switchers). Each switcher gets a tab, in this order. Name them for their job, e.g. “Cameras”, “Stream: YouTube”.")
             }
         }
+        if !store.switchers.isEmpty {
+            SwitcherButtonsSection()
+            Section {
+            } footer: {
+                Text("To have songs run a macro, change a camera or switch a key when they open, or at a section such as the Chorus, add a Video switcher rule under When a song opens.")
+            }
+        }
         SwitcherSetupSections()
         Section {
         } footer: {
-            Text("Works with Blackmagic ATEM switchers (ATEM Mini family, Television Studio, Production Studio, Constellation, SDI). Changes happen live, alongside ATEM Software Control and anyone else at the switcher. Use Lock on the panel when you only want to watch.")
+            Text("Works with Blackmagic ATEM switchers (ATEM Mini family, Television Studio, Production Studio, Constellation, SDI). Changes happen live, alongside ATEM Software Control and anyone else at the switcher. Use Lock on the panel when you only want to watch: it blocks the panel and footswitches, not song rules.")
         }
     }
 }

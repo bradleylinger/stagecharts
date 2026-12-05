@@ -57,7 +57,7 @@ struct SongRulesSection: View {
             Text(title ?? (isAll ? "Rules" : "When a song opens"))
         } footer: {
             Text(isAll
-                 ? "When a song in the loaded set opens, StageCharts sends these, in order, about 0.3 s later (so flicking past songs sends nothing). A rule sends nothing when the song has no value for it, e.g. no snapshot. Right-click (or touch and hold) a rule to send it now for the song that's open; the bin deletes it."
+                 ? "When a song in the loaded set opens, StageCharts sends these, in order, about 0.3 s later (so flicking past songs sends nothing). Rules set to a section run when the chart goes to that section instead. A rule sends nothing when the song has no value for it, e.g. no snapshot. Right-click (or touch and hold) a rule to send it now for the song that's open; the bin deletes it."
                  : "Also listed, with every other connection, under General → Connections.")
         }
         .sheet(item: $editing) { r in
@@ -67,6 +67,10 @@ struct SongRulesSection: View {
 
     private func detail(_ r: SongRule) -> String {
         var s = r.summary
+        if let sec = r.section { s = "At “\(sec)”: " + s }
+        if case .switcher(let name, _) = r.action, SwitcherStore.shared.switcher(named: name) == nil {
+            s += " · no switcher named “\(name)” on this device"
+        }
         if let o = r.output { s += " → \(o)" }
         if let k = r.device.flatMap(DeviceKind.init(rawValue:)), !rig.contains(k) { s += " · \(k.title) not added, so not sent" }
         if CustomDevice.id(from: r.device) != nil, rig.customDevice(r.device) == nil { s += " · device removed, so not sent" }
@@ -100,10 +104,23 @@ struct SongRulesSection: View {
                     }
                     Button("A fixed CC") { add(SongRuleTemplates.customCC()) }
                 }
+                if !SwitcherStore.shared.switchers.isEmpty {
+                    Section("Video switcher") {
+                        Button("Run a macro") { addSwitcher(.runMacro(1), "Run a switcher macro") }
+                        Button("Put a camera on preview") { addSwitcher(.preview(me: 1, input: 1), "Camera to preview") }
+                        Button("Turn a key on or off") { addSwitcher(.downstreamKey(key: 1, on: true), "Lyrics key on") }
+                        Button("At a section: run a macro") { addSwitcher(.runMacro(1), "Chorus macro", section: "Chorus") }
+                    }
+                }
             }
         } label: {
             Label("Add a rule…", systemImage: "plus.circle")
         }
+    }
+
+    private func addSwitcher(_ a: SwitcherAction, _ name: String, section: String? = nil) {
+        let store = SwitcherStore.shared
+        add(SongRule(name: name, action: .switcher(name: store.selected?.name ?? store.switchers.first?.name ?? "", action: a), section: section))
     }
 
     private func add(_ r: SongRule) {
@@ -122,9 +139,11 @@ struct SongRuleEditor: View {
     @EnvironmentObject var midi: MIDIController
     @ObservedObject private var rig = RigStore.shared
     @Environment(\.dismiss) private var dismiss
+    /// The editor connected the switchers (to show their inputs and macros).
+    @State private var openedSwitchers = false
 
     enum Kind: String, CaseIterable, Identifiable {
-        case ccFixed, ccSnapshot, ccPosition, ccPerSong, pcPosition, pcFixed, pcPreset, guitarEQ, labels
+        case ccFixed, ccSnapshot, ccPosition, ccPerSong, pcPosition, pcFixed, pcPreset, guitarEQ, labels, switcher
         var id: String { rawValue }
         var title: String {
             switch self {
@@ -137,6 +156,7 @@ struct SongRuleEditor: View {
             case .pcPreset: return "Program Change = the song's preset"
             case .guitarEQ: return "Guitar EQ (level, low, high)"
             case .labels: return "Morningstar switch names"
+            case .switcher: return "Video switcher (ATEM)"
             }
         }
     }
@@ -154,6 +174,7 @@ struct SongRuleEditor: View {
             case .programChange: return .pcPosition
             case .guitarEQ: return .guitarEQ
             case .switchLabels: return .labels
+            case .switcher: return .switcher
             }
         }, set: { k in
             switch k {
@@ -166,6 +187,9 @@ struct SongRuleEditor: View {
             case .pcPreset: rule.action = .programChange(.songValue(SongValueKey.preset))
             case .guitarEQ: rule.action = .guitarEQ(ccs: rig.profile.helix.guitarCCs)
             case .labels: rule.action = .switchLabels
+            case .switcher:
+                let store = SwitcherStore.shared
+                rule.action = .switcher(name: store.selected?.name ?? store.switchers.first?.name ?? "", action: .runMacro(1))
             }
         })
     }
@@ -207,10 +231,36 @@ struct SongRuleEditor: View {
         })
     }
 
+    private var switcherName: Binding<String> {
+        Binding(get: { if case .switcher(let n, _) = rule.action { return n }; return "" },
+                set: { n in if case .switcher(_, let a) = rule.action { rule.action = .switcher(name: n, action: a) } })
+    }
+    private var switcherAction: Binding<SwitcherAction> {
+        Binding(get: { if case .switcher(_, let a) = rule.action { return a }; return .runMacro(1) },
+                set: { a in if case .switcher(let n, _) = rule.action { rule.action = .switcher(name: n, action: a) } })
+    }
+
+    private var whenSection: some View {
+        Section {
+            Picker("When", selection: Binding(get: { rule.section != nil }, set: { rule.section = $0 ? (rule.section ?? "Chorus") : nil })) {
+                Text("A song opens").tag(false)
+                Text("The chart goes to a section").tag(true)
+            }
+            if rule.section != nil {
+                TextField("Section name (e.g. Chorus)", text: Binding(get: { rule.section ?? "" }, set: { rule.section = $0 }))
+            }
+        } footer: {
+            if rule.section != nil {
+                Text("Runs when a pedal, the keyboard or a Playback cue moves the chart to a section whose name starts with this, in any song: “Chorus” also matches “Chorus 2”, not “Pre-Chorus”. Scrolling by hand doesn't run it.")
+            }
+        }
+    }
+
     var body: some View {
         NavigationStack {
             Form {
                 aboutSection
+                whenSection
                 sendSection
                 Section {
                     Button("Send now for the open song", systemImage: "paperplane") { rig.run(rule, midi: midi) }
@@ -221,6 +271,11 @@ struct SongRuleEditor: View {
             }
             .formStyle(.grouped)
             .navigationTitle("Rule")
+            .onAppear { if case .switcher = rule.action { SwitcherStore.shared.panelOpened(); openedSwitchers = true } }
+            .onChange(of: kind.wrappedValue) { _, k in
+                if k == .switcher && !openedSwitchers { SwitcherStore.shared.panelOpened(); openedSwitchers = true }
+            }
+            .onDisappear { if openedSwitchers { SwitcherStore.shared.panelClosed(); openedSwitchers = false } }
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
         #if os(macOS)
@@ -246,7 +301,9 @@ struct SongRuleEditor: View {
                 ForEach(Kind.allCases) { Text($0.title).tag($0) }
             }
             numbers
-            if kind.wrappedValue != .labels {
+            if kind.wrappedValue == .switcher {
+                SwitcherActionFields(switcher: switcherName, action: switcherAction)
+            } else if kind.wrappedValue != .labels {
                 Stepper("Channel: \(rule.channel)", value: $rule.channel, in: 1...16)
                 outputPicker
             }

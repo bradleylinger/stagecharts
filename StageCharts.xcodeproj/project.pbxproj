@@ -68,6 +68,7 @@
 		AFAFE8471767F73ACB5F5E83 /* OnSongImporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55FBD50C2C4893DEB5077DD6 /* OnSongImporter.swift */; };
 		B15C6345E582646960E1826C /* SongView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A468E4AEE93F9977B5A332E /* SongView.swift */; };
 		B1AF04A2A02CC3C57A1CB5D5 /* MIDIController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 612802D3AC5B7FD50E44A145 /* MIDIController.swift */; };
+		B55AEB89755C1DB2E8E53063 /* SwitcherRuleViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = F96107EE1166EC135A79D5CE /* SwitcherRuleViews.swift */; };
 		B5F4F951EB4787FBB487E842 /* AIViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1669DC711DD54201DAD6ED78 /* AIViews.swift */; };
 		B7B4CBA6AE0BAB48C245B3FD /* PlanningCenterViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E3FF0249C1A90A7C93AF814 /* PlanningCenterViews.swift */; };
 		BAF097EE920595C7069EA78C /* StageAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5F16D7AF544BB752C1B00F1 /* StageAudio.swift */; };
@@ -171,6 +172,7 @@
 		F2D9D60F509EBEB863FC2AAE /* StreamAssistantView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamAssistantView.swift; sourceTree = "<group>"; };
 		F61072584D1025027F4B4F1E /* MIDIRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MIDIRouter.swift; sourceTree = "<group>"; };
 		F610E83180951504B6804CAF /* GoogleDriveSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoogleDriveSync.swift; sourceTree = "<group>"; };
+		F96107EE1166EC135A79D5CE /* SwitcherRuleViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwitcherRuleViews.swift; sourceTree = "<group>"; };
 		FC1571D3EF446C71B43A48CF /* BandSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BandSync.swift; sourceTree = "<group>"; };
 		FDC6C22DF82DE8963B7F00D2 /* LinkKit.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = LinkKit.xcframework; path = Vendor/LinkKit/LinkKit.xcframework; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -310,6 +312,7 @@
 				361823FFCAF73327E5C09571 /* StageChartsApp.swift */,
 				22440A2FB4B9588C20EE69DF /* StreamAssistant.swift */,
 				F2D9D60F509EBEB863FC2AAE /* StreamAssistantView.swift */,
+				F96107EE1166EC135A79D5CE /* SwitcherRuleViews.swift */,
 				75854DD51E5126C7AD806B3B /* Switchers.swift */,
 				06198FDD7AFACE55723B1A67 /* SwitcherViews.swift */,
 				85DF11484BEEE6BFEB620B20 /* Viewer.swift */,
@@ -499,6 +502,7 @@
 				0272F65122764D1B0C4C5682 /* StageChartsApp.swift in Sources */,
 				364DCA33D00979B61281CFEF /* StreamAssistant.swift in Sources */,
 				D0054986F69F3A19C9030763 /* StreamAssistantView.swift in Sources */,
+				B55AEB89755C1DB2E8E53063 /* SwitcherRuleViews.swift in Sources */,
 				EE8D50D6699336D38D9FE9F8 /* SwitcherViews.swift in Sources */,
 				17011D238047971AEE12DE62 /* Switchers.swift in Sources */,
 				834E05197C2DBE3C8BD7938D /* Viewer.swift in Sources */,

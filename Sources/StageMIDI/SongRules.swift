@@ -41,6 +41,7 @@ public struct SongRule: Codable, Identifiable, Equatable {
         case programChange(Value)                         // Program number 1–128 (sent as 0–127)
         case guitarEQ(ccs: [Int])                         // the song's guitar: level, low, high
         case switchLabels                                 // Morningstar: name the switches (handled by the app)
+        case switcher(name: String, action: SwitcherAction) // a video switcher, by the name it's saved under (handled by the app)
     }
 
     public var id: UUID
@@ -50,11 +51,22 @@ public struct SongRule: Codable, Identifiable, Equatable {
     public var action: Action
     public var channel: Int             // 1–16
     public var output: String?          // a MIDI destination's name; nil = network session + "StageCharts" output
+    /// nil: runs when a song opens. Otherwise runs when the chart goes to a section whose name starts with this
+    /// ("Chorus" also matches "Chorus 2"), in any song.
+    public var section: String?
 
     public init(id: UUID = UUID(), name: String, enabled: Bool = true, device: String? = nil,
-                action: Action, channel: Int = 1, output: String? = nil) {
+                action: Action, channel: Int = 1, output: String? = nil, section: String? = nil) {
         self.id = id; self.name = name; self.enabled = enabled; self.device = device
-        self.action = action; self.channel = channel; self.output = output
+        self.action = action; self.channel = channel; self.output = output; self.section = section
+    }
+
+    /// Runs for a section with this name (case and spacing ignored; "Chorus" matches "Chorus 2" but not "Pre-Chorus").
+    public func matches(section name: String) -> Bool {
+        guard let section else { return false }
+        let want = section.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !want.isEmpty else { return false }
+        return name.trimmingCharacters(in: .whitespaces).lowercased().hasPrefix(want)
     }
 
     /// The MIDI messages (status, data1, data2) this rule sends for `song`; empty when it has nothing to send.
@@ -90,7 +102,7 @@ public struct SongRule: Codable, Identifiable, Equatable {
         case .guitarEQ(let ccs):
             guard let g = song.guitar else { return [] }
             return zip(ccs, g).compactMap { cc($0, $1) }
-        case .switchLabels:
+        case .switchLabels, .switcher:
             return []
         }
     }
@@ -122,6 +134,7 @@ public struct SongRule: Codable, Identifiable, Equatable {
     /// Plain-language summary for the rules list.
     public var summary: String {
         let ch = "ch \(channel)"
+        if case .switcher(let name, let a) = action { return "\(name.isEmpty ? "Switcher" : name): \(a.summary)" }
         switch action {
         case .controlChange(let n, .fixed(let v)): return "CC \(n) = \(v), \(ch)"
         case .controlChange(let n, .snapshot): return "CC \(n) = song's snapshot, \(ch)"
@@ -134,7 +147,50 @@ public struct SongRule: Codable, Identifiable, Equatable {
         case .programChange(.songValue(let k)): return "Program = song's \(Self.valueName(k)), \(ch)"
         case .guitarEQ(let ccs): return "CC " + ccs.map(String.init).joined(separator: ", ") + " = guitar level, low, high, \(ch)"
         case .switchLabels: return "Switch names for the song"
+        case .switcher: return ""
         }
+    }
+}
+
+/// Something to do on an ATEM video switcher, from a rule or a footswitch. M/E, key and macro numbers are
+/// 1-based as the switcher shows them; inputs are the switcher's own numbers (1 = Camera 1, 0 = Black).
+public enum SwitcherAction: Codable, Equatable, Hashable {
+    case runMacro(Int)
+    case preview(me: Int, input: Int)
+    case program(me: Int, input: Int)
+    case cut(me: Int)
+    case auto(me: Int)
+    case fadeToBlack(me: Int)
+    /// on nil: toggle.
+    case upstreamKey(me: Int, key: Int, on: Bool?)
+    /// Mixes on or off at the key's own rate; on nil: toggle.
+    case downstreamKey(key: Int, on: Bool?)
+
+    public var summary: String {
+        func me(_ n: Int) -> String { n == 1 ? "" : " (M/E \(n))" }
+        func onOff(_ on: Bool?) -> String { on.map { $0 ? "on" : "off" } ?? "on / off" }
+        switch self {
+        case .runMacro(let n): return "run macro \(n)"
+        case .preview(let m, let i): return "input \(i) to preview" + me(m)
+        case .program(let m, let i): return "input \(i) to program" + me(m)
+        case .cut(let m): return "cut" + me(m)
+        case .auto(let m): return "auto transition" + me(m)
+        case .fadeToBlack(let m): return "fade to black / back" + me(m)
+        case .upstreamKey(let m, let k, let on): return "key \(k) \(onOff(on))" + me(m)
+        case .downstreamKey(let k, let on): return "DSK \(k) \(onOff(on))"
+        }
+    }
+}
+
+/// A MIDI message (e.g. a footswitch) that does something on a video switcher.
+public struct SwitcherButton: Codable, Identifiable, Equatable {
+    public var id: UUID
+    public var name: String
+    public var trigger: MIDITrigger?
+    public var switcher: String
+    public var action: SwitcherAction
+    public init(id: UUID = UUID(), name: String = "", trigger: MIDITrigger? = nil, switcher: String, action: SwitcherAction) {
+        self.id = id; self.name = name; self.trigger = trigger; self.switcher = switcher; self.action = action
     }
 }
 

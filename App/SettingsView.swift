@@ -516,7 +516,16 @@ struct SettingsView: View {
                 Toggle("Follow the leader's scrolling", isOn: $band.followsScrolling)
             }
             if band.role == .lead && !band.peers.isEmpty {
-                ForEach(band.peers, id: \.self) { Label($0 + band.versionNote(for: $0), systemImage: "ipad") }
+                ForEach(band.peers, id: \.self) { p in
+                    if band.silentFollowers.contains(p) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Label(p + ": not receiving", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                            Text(BandSync.silentFollowerAdvice).font(.caption).foregroundStyle(.secondary)
+                        }
+                    } else {
+                        Label(p + band.versionNote(for: p), systemImage: "ipad")
+                    }
+                }
             }
         } header: {
             Text("Band follow mode")

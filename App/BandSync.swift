@@ -11,6 +11,7 @@ enum BandMessage: Codable {
     case scroll(Double)                          // 0...1 of the chart
     case song(SetBundle.Song)                    // a library song (no set selected): send the chart itself
     case ping                                    // the leader is still there (every few seconds; 1.6.1 and later)
+    case pong                                    // follower → leader: got your ping (1.6.2 and later)
 }
 
 /// Band follow mode over the local network (Wi-Fi / peer-to-peer) using MultipeerConnectivity.
@@ -35,6 +36,10 @@ final class BandSync: NSObject, ObservableObject {
     @Published private(set) var leaderSilent = false
     private var lastHeard = Date()
     private var leaderSentPing = false
+    /// Leader: followers that are connected but haven't answered a ping for a while (not receiving).
+    @Published private(set) var silentFollowers: Set<String> = []
+    private var followerHeard: [String: Date] = [:]
+    private var followerAnswers: Set<String> = []
     private var heartbeat: Task<Void, Never>?
     private static let pingEvery: UInt64 = 3_000_000_000
     private static let silentAfter: TimeInterval = 12
@@ -54,13 +59,21 @@ final class BandSync: NSObject, ObservableObject {
         didSet { UserDefaults.standard.set(followsScrolling, forKey: "followScrolling") }
     }
 
-    // Follower callbacks (wired by ContentView)
+    // Follower: what to do with the leader's set, song and scrolling (wired once by the app, not by a window:
+    // a window can close, or there can be several, and the leader's changes must still land).
     var onSet: ((SetBundle) -> Void)?
-    var onSelect: ((Int?, String) -> Void)?
     var onScroll: ((Double) -> Void)?
     var onSong: ((SetBundle.Song) -> Void)?
-    /// Leader: current state to send to someone who just joined.
-    var snapshot: (() -> [BandMessage])?
+    /// Follower: the song the leader picked. Every window shows it (a window opened later picks it up too).
+    struct LeaderSelection: Equatable { let position: Int?; let songID: String }
+    @Published private(set) var leaderSelection: LeaderSelection?
+    /// Leader: the last set (or library song) and selection sent, given to anyone who joins. Kept here, not read
+    /// back from a window, so a device joining or rejoining gets what's actually on screen.
+    private var lastSetOrSong: BandMessage?
+    private var lastSelect: BandMessage?
+    /// Follower: the leader we've invited and are waiting on (only one at a time, so this device never ends up
+    /// joined to two leaders at once).
+    private var inviting: (peer: MCPeerID, at: Date)?
 
     private static let serviceType = "stagecharts"     // Bonjour: _stagecharts._tcp / _udp
     private let me: MCPeerID
@@ -85,7 +98,10 @@ final class BandSync: NSObject, ObservableObject {
     var statusText: String {
         switch role {
         case .off: return "Off"
-        case .lead: return peers.isEmpty ? "Leading – waiting for band" : "Leading \(peers.count) device\(peers.count == 1 ? "" : "s")"
+        case .lead:
+            if peers.isEmpty { return "Leading – waiting for band" }
+            let lead = "Leading \(peers.count) device\(peers.count == 1 ? "" : "s")"
+            return silentFollowers.isEmpty ? lead : lead + " · \(silentFollowers.count) not receiving"
         case .follow:
             guard let leader = leaderName else { return "Looking for a leader…" }
             if leaderSilent { return "\(leader): not hearing from it" }
@@ -99,6 +115,8 @@ final class BandSync: NSObject, ObservableObject {
         browser?.stopBrowsingForPeers(); browser = nil
         session?.disconnect(); session = nil
         peers = []; leaderName = nil; leaderSilent = false
+        silentFollowers = []; followerHeard = [:]; followerAnswers = []
+        leaderSelection = nil; inviting = nil
         heartbeat?.cancel(); heartbeat = nil
         guard role != .off else { return }
         heartbeat = Task { [weak self] in
@@ -126,6 +144,9 @@ final class BandSync: NSObject, ObservableObject {
         }
     }
 
+    /// What to do about a follower that stopped answering (Settings → Band on the leader).
+    static let silentFollowerAdvice = "Still connected, but hasn't answered for over 12 seconds, so it isn't getting your song changes. On that device, check its network (turn off any VPN), then switch Band to Off and back to Follow."
+
     /// What to do when the leader has gone quiet (Settings → Band).
     static let silentAdvice = "Connected to the leader, but nothing has arrived from it for over 12 seconds, so its song changes won't either. Check this device's network: a VPN on it often blocks this. Then switch to Off and back to Follow."
 
@@ -140,6 +161,11 @@ final class BandSync: NSObject, ObservableObject {
                Date().timeIntervalSince(Self.started) > n { return }
             #endif
             send(.ping, reliable: false)
+            let now = Date()
+            let silent = Set(peers.filter { p in
+                answersPings(p) && now.timeIntervalSince(followerHeard[p] ?? now) > Self.silentAfter
+            })
+            if silent != silentFollowers { silentFollowers = silent }
         case .follow:
             let silent = leaderName.map { leaderPings($0) && Date().timeIntervalSince(lastHeard) > Self.silentAfter } ?? false
             if silent != leaderSilent { leaderSilent = silent }
@@ -149,15 +175,28 @@ final class BandSync: NSObject, ObservableObject {
 
     /// Leaders from 1.6.1 on send pings; an older leader's silence means nothing.
     private func leaderPings(_ leader: String) -> Bool {
-        if leaderSentPing { return true }
-        guard let v = peerVersions[leader]?.split(separator: " ").first else { return false }
+        leaderSentPing || Self.version(peerVersions[leader], atLeast: (1, 6, 1))
+    }
+
+    /// Followers from 1.6.2 on answer pings; an older follower's silence means nothing.
+    private func answersPings(_ follower: String) -> Bool {
+        followerAnswers.contains(follower) || Self.version(peerVersions[follower], atLeast: (1, 6, 2))
+    }
+
+    private static func version(_ s: String?, atLeast min: (Int, Int, Int)) -> Bool {
+        guard let v = s?.split(separator: " ").first else { return false }
         let n = v.split(separator: ".").map { Int($0) ?? 0 } + [0, 0, 0]
-        return (n[0], n[1], n[2]) >= (1, 6, 1)
+        return (n[0], n[1], n[2]) >= min
     }
 
     // MARK: Leader → followers
 
     func send(_ message: BandMessage, reliable: Bool = true) {
+        switch message {
+        case .set, .song: lastSetOrSong = message
+        case .select: lastSelect = message
+        default: break
+        }
         guard role == .lead, let s = session, !s.connectedPeers.isEmpty,
               let data = try? JSONEncoder.setLists.encode(message) else { return }
         try? s.send(data, toPeers: s.connectedPeers, with: reliable ? .reliable : .unreliable)
@@ -183,28 +222,89 @@ final class BandSync: NSObject, ObservableObject {
 
     // MARK: Followers ← leader
 
-    private func receive(_ data: Data) {
+    private func receive(_ data: Data, from peer: MCPeerID) {
+        if role == .lead {
+            // A follower answering a ping.
+            guard case .pong? = try? JSONDecoder.setLists.decode(BandMessage.self, from: data) else { return }
+            followerHeard[peer.displayName] = Date()
+            followerAnswers.insert(peer.displayName)
+            if silentFollowers.contains(peer.displayName) { silentFollowers.remove(peer.displayName) }
+            return
+        }
         guard role == .follow else { return }
         lastHeard = Date()
         if leaderSilent { leaderSilent = false }
         guard let message = try? JSONDecoder.setLists.decode(BandMessage.self, from: data) else { return }
         switch message {
-        case .set(let bundle): onSet?(bundle)
-        case .select(let position, let songID): onSelect?(position, songID)
+        case .set(let bundle):
+            onSet?(bundle)
+            Self.log("set \(bundle.set.name) \(bundle.set.id) items \(bundle.set.items.count) songs \(bundle.songs.count)")
+        case .select(let position, let songID):
+            leaderSelection = LeaderSelection(position: position, songID: songID)
         case .scroll(let f): if followsScrolling { onScroll?(f) }
         case .song(let s): onSong?(s)
-        case .ping: leaderSentPing = true
+        case .ping:
+            leaderSentPing = true
+            answer(peer)
+        case .pong: break
         }
+    }
+
+    /// Follower: tells the leader its ping arrived.
+    private func answer(_ leader: MCPeerID) {
+        #if DEBUG
+        // Testing: -bandNoAnswerAfter N stops answering after N seconds (the leader should then flag this device).
+        let a = ProcessInfo.processInfo.arguments
+        if let i = a.firstIndex(of: "-bandNoAnswerAfter"), i + 1 < a.count, let n = Double(a[i + 1]),
+           Date().timeIntervalSince(Self.started) > n { return }
+        #endif
+        guard let s = session, let data = try? JSONEncoder.setLists.encode(BandMessage.pong) else { return }
+        try? s.send(data, toPeers: [leader], with: .unreliable)
     }
 
     private func peersChanged() {
         guard let s = session else { peers = []; return }
         peers = s.connectedPeers.map(\.displayName)
+        if role == .lead {
+            let now = Date()
+            for p in peers where followerHeard[p] == nil { followerHeard[p] = now }   // a new follower gets the full wait
+            for p in followerHeard.keys where !peers.contains(p) { followerHeard[p] = nil; followerAnswers.remove(p) }
+            silentFollowers.formIntersection(peers)
+        }
         if role == .follow {
             if leaderName != peers.first { lastHeard = Date(); leaderSentPing = false }   // a fresh connection gets the full wait
             leaderName = peers.first
+            if leaderName != nil { inviting = nil }
             if leaderName == nil { leaderSilent = false }
         }
+    }
+
+    /// Follower: the leader dropped, or joining it failed. Look again, so any leader that's around is found anew.
+    private func lookAgain() {
+        guard role == .follow, session?.connectedPeers.isEmpty ?? true else { return }
+        inviting = nil
+        browser?.stopBrowsingForPeers()
+        browser?.startBrowsingForPeers()
+    }
+
+    /// Leader: back in the library, so someone joining shouldn't get the old set (the open song follows as .song).
+    func leftSet() {
+        if case .set? = lastSetOrSong { lastSetOrSong = nil }
+    }
+
+    /// Leader: what someone who just joined needs: the set (or library song), then the song that's open.
+    private func joinMessages() -> [BandMessage] {
+        [lastSetOrSong, lastSelect].compactMap { $0 }
+    }
+
+    /// Testing: -bandLog appends band events to Documents/band-log.txt.
+    static func log(_ line: String) {
+        #if DEBUG
+        guard ProcessInfo.processInfo.arguments.contains("-bandLog") else { return }
+        let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("band-log.txt")
+        let old = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+        try? (old + line + "\n").write(to: url, atomically: true, encoding: .utf8)
+        #endif
     }
 }
 
@@ -214,16 +314,16 @@ extension BandSync: MCSessionDelegate {
     nonisolated func session(_ session: MCSession, peer peerID: MCPeerID, didChange state: MCSessionState) {
         Task { @MainActor in
             self.peersChanged()
-            if state == .connected, self.role == .lead, let msgs = self.snapshot?(),
-               let s = self.session {
-                for m in msgs {
+            if state == .notConnected { self.lookAgain() }
+            if state == .connected, self.role == .lead, let s = self.session {
+                for m in self.joinMessages() {
                     if let data = try? JSONEncoder.setLists.encode(m) { try? s.send(data, toPeers: [peerID], with: .reliable) }
                 }
             }
         }
     }
     nonisolated func session(_ session: MCSession, didReceive data: Data, fromPeer peerID: MCPeerID) {
-        Task { @MainActor in self.receive(data) }
+        Task { @MainActor in self.receive(data, from: peerID) }
     }
     nonisolated func session(_ session: MCSession, didReceive stream: InputStream, withName streamName: String, fromPeer peerID: MCPeerID) {}
     nonisolated func session(_ session: MCSession, didStartReceivingResourceWithName resourceName: String, fromPeer peerID: MCPeerID, with progress: Progress) {}
@@ -244,15 +344,37 @@ extension BandSync: MCNearbyServiceAdvertiserDelegate {
 extension BandSync: MCNearbyServiceBrowserDelegate {
     nonisolated func browser(_ browser: MCNearbyServiceBrowser, foundPeer peerID: MCPeerID, withDiscoveryInfo info: [String: String]?) {
         guard info?["role"] == "lead" else { return }
+        #if DEBUG
+        // Testing: -bandLeader NAME joins only that leader (other leaders may be on the network).
+        let args = ProcessInfo.processInfo.arguments
+        if let i = args.firstIndex(of: "-bandLeader"), i + 1 < args.count, peerID.displayName != args[i + 1] { return }
+        #endif
         let version = info?["version"]
         Task { @MainActor in
             guard self.role == .follow, let s = self.session, s.connectedPeers.isEmpty else { return }
+            // One leader at a time: inviting a second would join both into one session (two leaders, mixed-up songs).
+            if let i = self.inviting, Date().timeIntervalSince(i.at) < 16 { return }
+            self.inviting = (peerID, Date())
             if let version { self.peerVersions[peerID.displayName] = version }
             browser.invitePeer(peerID, to: s, withContext: Self.appVersion.data(using: .utf8), timeout: 15)
         }
     }
     nonisolated func browser(_ browser: MCNearbyServiceBrowser, lostPeer peerID: MCPeerID) {
         Task { @MainActor in self.peersChanged() }
+    }
+}
+
+extension BandSync.LeaderSelection {
+    /// What to select on this device: the set entry at the leader's position (or the first one with that song),
+    /// else the song in the library.
+    @MainActor func selectionID(in library: SongLibrary) -> String? {
+        let setID = UUID(uuidString: UserDefaults.standard.string(forKey: "activeSetID") ?? "")
+        let items = setID.flatMap { library.setList(id: $0)?.items } ?? []
+        if let p = position, items.indices.contains(p - 1), items[p - 1].songID == songID {
+            return "item:" + items[p - 1].id.uuidString
+        }
+        if let item = items.first(where: { $0.songID == songID }) { return "item:" + item.id.uuidString }
+        return library.song(id: songID) != nil ? songID : nil
     }
 }
 

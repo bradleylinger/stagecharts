@@ -204,7 +204,7 @@ struct ContentView: View {
                             Label(band.statusText, systemImage: band.role == .lead ? "dot.radiowaves.left.and.right" : "antenna.radiowaves.left.and.right")
                                 .labelStyle(.titleAndIcon)
                                 .font(.caption)
-                                .foregroundStyle(band.leaderSilent ? Color.orange : band.peers.isEmpty ? Color.secondary : Color.green)
+                                .foregroundStyle(band.leaderSilent || !band.silentFollowers.isEmpty ? Color.orange : band.peers.isEmpty ? Color.secondary : Color.green)
                         }
                         .help("Band follow mode")
                     }
@@ -239,11 +239,16 @@ struct ContentView: View {
         }
         .overlay(alignment: .bottom) { ToastView().animation(.easeInOut, value: importer.toast) }
         .onReceive(midi.$command.compactMap { $0 }) { handleMIDI($0) }   // also while a sheet is open
-        .onChange(of: activeSetRaw) { _, _ in selectFirst(); leadSendSet() }
+        .onChange(of: activeSetRaw) { _, _ in
+            // Keep a song that's in the new list (e.g. the band leader's pick that came with its set).
+            if !orderedSelections.contains(selection ?? "") { selectFirst() }
+            leadSendSet()
+        }
         .onChange(of: selection) { _, new in selectionChanged(new) }
         .onChange(of: library.setLists) { _, _ in leadSendSet() }
         .onChange(of: band.peers) { _, _ in }
-        .onAppear { wireBand() }
+        .onAppear { leadSendSet() }
+        .onReceive(band.$leaderSelection.compactMap { $0 }) { followLeader($0) }
         #if DEBUG
         .task {   // -bandStep: as leader, open set songs 1, 2, 3 in turn (follower testing)
             guard ProcessInfo.processInfo.arguments.contains("-bandStep") else { return }
@@ -600,50 +605,15 @@ struct ContentView: View {
         band.send(m)
     }
 
-    private func bandLog(_ line: String) {
-        #if DEBUG
-        guard ProcessInfo.processInfo.arguments.contains("-bandLog") else { return }
-        let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("band-log.txt")
-        let old = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
-        try? (old + line + "\n").write(to: url, atomically: true, encoding: .utf8)
-        #endif
-    }
-
     private func leadSendSet() {
-        if let set = activeSet { band.send(.set(library.makeSetBundle(set))) }
+        if let set = activeSet { band.send(.set(library.makeSetBundle(set))) } else { band.leftSet() }
     }
 
-    private func wireBand() {
-        band.snapshot = {
-            var msgs: [BandMessage] = []
-            if let set = activeSet { msgs.append(.set(library.makeSetBundle(set))) }
-            if activeSet == nil, let (file, _, _) = resolveSelection() { msgs.append(.song(library.sharedSong(file))) }
-            if let m = currentSelectMessage { msgs.append(m) }
-            return msgs
-        }
-        band.onSet = { bundle in
-            if (try? library.importSetBundle(bundle)) != nil, activeSetRaw != bundle.set.id.uuidString {
-                activeSetRaw = bundle.set.id.uuidString
-            }
-            bandLog("set \(bundle.set.name) \(bundle.set.id) items \(bundle.set.items.count) songs \(bundle.songs.count); active now \(activeSetRaw)")
-        }
-        band.onSelect = { position, songID in
-            if let position, let items = activeSet?.items, items.indices.contains(position - 1) {
-                selectRemotely("item:" + items[position - 1].id.uuidString)
-            } else if library.song(id: songID) != nil {
-                selectRemotely(songID)
-            }
-            bandLog("select \(position.map(String.init) ?? "nil") \(songID); activeSet \(activeSet?.name ?? "nil") \(activeSet?.items.count ?? -1); selection \(selection ?? "nil")")
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-                bandLog("  1 s later: selection \(selection ?? "nil"), resolves \(resolveSelection().map { $0.0.id } ?? "NO")")
-            }
-        }
-        band.onScroll = { f in midi.send(.scrollTo(f)) }
-        band.onSong = { s in
-            try? library.importShared(s)
-            library.reload()
-            if activeSetRaw != "" { activeSetRaw = "" }       // leader is in the library, not a set
-        }
+    /// Follower: show the song the leader picked.
+    private func followLeader(_ pick: BandSync.LeaderSelection) {
+        guard band.role == .follow else { return }
+        if let id = pick.selectionID(in: library) { selectRemotely(id) }
+        BandSync.log("select \(pick.position.map(String.init) ?? "nil") \(pick.songID); activeSet \(activeSet?.name ?? "nil"); selection \(selection ?? "nil"), resolves \(resolveSelection().map { $0.0.id } ?? "NO")")
     }
 
     private func step(_ delta: Int, remote: Bool = false) {

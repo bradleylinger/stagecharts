@@ -81,7 +81,9 @@ struct ViewerRootView: View {
                 UserDefaults.standard.set(true, forKey: "viewerFollowDefaulted")
                 band.role = .follow
             }
-            wireBand()
+        }
+        .onReceive(band.$leaderSelection.compactMap { $0 }) { pick in   // follow the leader's song
+            if band.role == .follow, let id = pick.selectionID(in: library) { selection = id }
         }
         .onChange(of: midi.command) { cmd in
             guard let cmd else { return }
@@ -119,25 +121,6 @@ struct ViewerRootView: View {
         if capo > 0 { parts.append("Capo \(capo)") }
         if let bpm = library.tempo(for: file) { parts.append("\(bpm) BPM") }
         return parts.joined(separator: " · ")
-    }
-
-    private func wireBand() {
-        band.onSet = { bundle in
-            if (try? library.importSetBundle(bundle)) != nil { activeSetRaw = bundle.set.id.uuidString }
-        }
-        band.onSelect = { position, songID in
-            if let position, let set = activeSet, set.items.indices.contains(position - 1) {
-                selection = "item:" + set.items[position - 1].id.uuidString
-            } else if library.song(id: songID) != nil {
-                selection = songID
-            }
-        }
-        band.onScroll = { f in midi.send(.scrollTo(f)) }
-        band.onSong = { s in
-            try? library.importShared(s)
-            library.reload()
-            if activeSetRaw != "" { activeSetRaw = "" }
-        }
     }
 }
 

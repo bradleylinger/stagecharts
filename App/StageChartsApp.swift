@@ -276,5 +276,18 @@ struct StageChartsApp: App {
         }
         midi.onLearnSongTrigger = { [library] id, trigger in library.setTrigger(trigger, for: id) }
         midi.onActionClaimedTrigger = { [library] trigger in library.releaseTrigger(trigger) }
+        // Band follower: the leader's set / library song and scrolling. Wired here, once for the app, so it
+        // doesn't depend on which window is open (the leader's song choice is picked up by every window).
+        band.onSet = { [library] bundle in
+            guard (try? library.importSetBundle(bundle)) != nil else { return }
+            let id = bundle.set.id.uuidString
+            if UserDefaults.standard.string(forKey: "activeSetID") != id { UserDefaults.standard.set(id, forKey: "activeSetID") }
+        }
+        band.onSong = { [library] s in
+            try? library.importShared(s)
+            library.reload()
+            if UserDefaults.standard.string(forKey: "activeSetID") ?? "" != "" { UserDefaults.standard.set("", forKey: "activeSetID") }   // leader is in the library
+        }
+        band.onScroll = { [midi] f in midi.send(.scrollTo(f)) }
     }
 }

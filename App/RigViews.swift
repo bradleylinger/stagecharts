@@ -499,7 +499,7 @@ struct RigSection: View {
                 let b = try JSONDecoder().decode(RigBundle.self, from: Data(contentsOf: url))
                 rig.profile = b.rig
                 if let m = b.mapping { midi.mapping = m }
-                if let r = b.routes { midi.routes = r }
+                if let r = b.routes { midi.routes = r; midi.rebindRoutes() }   // this computer's ports, by name
                 if let map = b.map { try? map.save(to: library.base) }
                 message = "Imported \(b.rig.devices.count) device\(b.rig.devices.count == 1 ? "" : "s") and \(b.rig.rules.count) rule\(b.rig.rules.count == 1 ? "" : "s")."
             } catch {

@@ -10,6 +10,7 @@ enum BandMessage: Codable {
     case select(position: Int?, songID: String)  // song changed (position in set, or a library song)
     case scroll(Double)                          // 0...1 of the chart
     case song(SetBundle.Song)                    // a library song (no set selected): send the chart itself
+    case ping                                    // the leader is still there (every few seconds; 1.6.1 and later)
 }
 
 /// Band follow mode over the local network (Wi-Fi / peer-to-peer) using MultipeerConnectivity.
@@ -29,6 +30,15 @@ final class BandSync: NSObject, ObservableObject {
     @Published private(set) var leaderName: String?
     /// App versions of the other devices, by device name (followers send theirs when joining; the leader advertises its own).
     @Published private(set) var peerVersions: [String: String] = [:]
+    /// Follower: connected, but nothing has come from the leader lately (its pings stopped), so song changes
+    /// probably aren't arriving either, e.g. a VPN on this device is in the way.
+    @Published private(set) var leaderSilent = false
+    private var lastHeard = Date()
+    private var leaderSentPing = false
+    private var heartbeat: Task<Void, Never>?
+    private static let pingEvery: UInt64 = 3_000_000_000
+    private static let silentAfter: TimeInterval = 12
+    private static let started = Date()
     /// "1.0.14 (72)" – this device's StageCharts version.
     static var appVersion: String {
         let i = Bundle.main.infoDictionary
@@ -76,7 +86,10 @@ final class BandSync: NSObject, ObservableObject {
         switch role {
         case .off: return "Off"
         case .lead: return peers.isEmpty ? "Leading – waiting for band" : "Leading \(peers.count) device\(peers.count == 1 ? "" : "s")"
-        case .follow: return leaderName.map { "Following \($0)" + versionNote(for: $0) } ?? "Looking for a leader…"
+        case .follow:
+            guard let leader = leaderName else { return "Looking for a leader…" }
+            if leaderSilent { return "\(leader): not hearing from it" }
+            return "Following \(leader)" + versionNote(for: leader)
         }
     }
 
@@ -85,8 +98,15 @@ final class BandSync: NSObject, ObservableObject {
         advertiser?.stopAdvertisingPeer(); advertiser = nil
         browser?.stopBrowsingForPeers(); browser = nil
         session?.disconnect(); session = nil
-        peers = []; leaderName = nil
+        peers = []; leaderName = nil; leaderSilent = false
+        heartbeat?.cancel(); heartbeat = nil
         guard role != .off else { return }
+        heartbeat = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: Self.pingEvery)
+                self?.beat()
+            }
+        }
 
         let s = MCSession(peer: me, securityIdentity: nil, encryptionPreference: .required)
         s.delegate = self
@@ -104,6 +124,35 @@ final class BandSync: NSObject, ObservableObject {
             browser = b
         case .off: break
         }
+    }
+
+    /// What to do when the leader has gone quiet (Settings → Band).
+    static let silentAdvice = "Connected to the leader, but nothing has arrived from it for over 12 seconds, so its song changes won't either. Check this device's network: a VPN on it often blocks this. Then switch to Off and back to Follow."
+
+    /// Leader: tells followers it's still there. Follower: notices when the leader has gone quiet.
+    private func beat() {
+        switch role {
+        case .lead:
+            #if DEBUG
+            // Testing: -bandQuietAfter N stops the pings after N seconds (a follower should then warn).
+            let a = ProcessInfo.processInfo.arguments
+            if let i = a.firstIndex(of: "-bandQuietAfter"), i + 1 < a.count, let n = Double(a[i + 1]),
+               Date().timeIntervalSince(Self.started) > n { return }
+            #endif
+            send(.ping, reliable: false)
+        case .follow:
+            let silent = leaderName.map { leaderPings($0) && Date().timeIntervalSince(lastHeard) > Self.silentAfter } ?? false
+            if silent != leaderSilent { leaderSilent = silent }
+        case .off: break
+        }
+    }
+
+    /// Leaders from 1.6.1 on send pings; an older leader's silence means nothing.
+    private func leaderPings(_ leader: String) -> Bool {
+        if leaderSentPing { return true }
+        guard let v = peerVersions[leader]?.split(separator: " ").first else { return false }
+        let n = v.split(separator: ".").map { Int($0) ?? 0 } + [0, 0, 0]
+        return (n[0], n[1], n[2]) >= (1, 6, 1)
     }
 
     // MARK: Leader → followers
@@ -135,19 +184,27 @@ final class BandSync: NSObject, ObservableObject {
     // MARK: Followers ← leader
 
     private func receive(_ data: Data) {
-        guard role == .follow, let message = try? JSONDecoder.setLists.decode(BandMessage.self, from: data) else { return }
+        guard role == .follow else { return }
+        lastHeard = Date()
+        if leaderSilent { leaderSilent = false }
+        guard let message = try? JSONDecoder.setLists.decode(BandMessage.self, from: data) else { return }
         switch message {
         case .set(let bundle): onSet?(bundle)
         case .select(let position, let songID): onSelect?(position, songID)
         case .scroll(let f): if followsScrolling { onScroll?(f) }
         case .song(let s): onSong?(s)
+        case .ping: leaderSentPing = true
         }
     }
 
     private func peersChanged() {
         guard let s = session else { peers = []; return }
         peers = s.connectedPeers.map(\.displayName)
-        if role == .follow { leaderName = peers.first }
+        if role == .follow {
+            if leaderName != peers.first { lastHeard = Date(); leaderSentPing = false }   // a fresh connection gets the full wait
+            leaderName = peers.first
+            if leaderName == nil { leaderSilent = false }
+        }
     }
 }
 

@@ -306,6 +306,25 @@ final class MIDIController: ObservableObject {
         }
         outputs = outs
         router.setDestinations(map)
+        rebindRoutes()
+    }
+
+    /// A route remembers its ports by ID, which differs between computers (an imported rig) and can change when
+    /// a device is plugged in elsewhere. When a route's port isn't here but exactly one port with its name is,
+    /// the route moves to that port.
+    func rebindRoutes() {
+        func plain(_ s: String) -> String { s.components(separatedBy: " · ").first ?? s }
+        func match(_ id: Int32, _ name: String, in list: [MIDIEndpointInfo]) -> Int32? {
+            guard !list.contains(where: { $0.id == id }) else { return nil }
+            let same = list.filter { plain($0.name) == name }
+            return same.count == 1 ? same[0].id : nil
+        }
+        var fixed = routes
+        for i in fixed.indices {
+            if fixed[i].sourceID != 0, let id = match(fixed[i].sourceID, fixed[i].sourceName, in: inputs) { fixed[i].sourceID = id }
+            if fixed[i].destID != MIDIRoute.appsOutput, let id = match(fixed[i].destID, fixed[i].destName, in: outputs) { fixed[i].destID = id }
+        }
+        if fixed != routes { routes = fixed }
     }
 
     nonisolated static func info(_ e: MIDIEndpointRef) -> MIDIEndpointInfo {

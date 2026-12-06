@@ -508,6 +508,10 @@ struct SettingsView: View {
             }
             .pickerStyle(.segmented)
             LabeledContent("Status", value: band.statusText)
+            if band.leaderSilent {
+                Label(BandSync.silentAdvice, systemImage: "exclamationmark.triangle.fill")
+                    .font(.callout).foregroundStyle(.orange)
+            }
             if band.role == .follow {
                 Toggle("Follow the leader's scrolling", isOn: $band.followsScrolling)
             }

@@ -204,7 +204,7 @@ struct ContentView: View {
                             Label(band.statusText, systemImage: band.role == .lead ? "dot.radiowaves.left.and.right" : "antenna.radiowaves.left.and.right")
                                 .labelStyle(.titleAndIcon)
                                 .font(.caption)
-                                .foregroundStyle(band.peers.isEmpty ? Color.secondary : Color.green)
+                                .foregroundStyle(band.leaderSilent ? Color.orange : band.peers.isEmpty ? Color.secondary : Color.green)
                         }
                         .help("Band follow mode")
                     }
@@ -244,6 +244,16 @@ struct ContentView: View {
         .onChange(of: library.setLists) { _, _ in leadSendSet() }
         .onChange(of: band.peers) { _, _ in }
         .onAppear { wireBand() }
+        #if DEBUG
+        .task {   // -bandStep: as leader, open set songs 1, 2, 3 in turn (follower testing)
+            guard ProcessInfo.processInfo.arguments.contains("-bandStep") else { return }
+            try? await Task.sleep(nanoseconds: 12_000_000_000)
+            for n in [1, 2, 3, 2] {
+                midi.send(.selectSetPosition(n))
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+            }
+        }
+        #endif
         .modifier(RigHooks(base: library.base))
         .background {
             Button("Import…") { importing = true }
@@ -590,6 +600,15 @@ struct ContentView: View {
         band.send(m)
     }
 
+    private func bandLog(_ line: String) {
+        #if DEBUG
+        guard ProcessInfo.processInfo.arguments.contains("-bandLog") else { return }
+        let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("band-log.txt")
+        let old = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+        try? (old + line + "\n").write(to: url, atomically: true, encoding: .utf8)
+        #endif
+    }
+
     private func leadSendSet() {
         if let set = activeSet { band.send(.set(library.makeSetBundle(set))) }
     }
@@ -606,12 +625,17 @@ struct ContentView: View {
             if (try? library.importSetBundle(bundle)) != nil, activeSetRaw != bundle.set.id.uuidString {
                 activeSetRaw = bundle.set.id.uuidString
             }
+            bandLog("set \(bundle.set.name) \(bundle.set.id) items \(bundle.set.items.count) songs \(bundle.songs.count); active now \(activeSetRaw)")
         }
         band.onSelect = { position, songID in
             if let position, let items = activeSet?.items, items.indices.contains(position - 1) {
                 selectRemotely("item:" + items[position - 1].id.uuidString)
             } else if library.song(id: songID) != nil {
                 selectRemotely(songID)
+            }
+            bandLog("select \(position.map(String.init) ?? "nil") \(songID); activeSet \(activeSet?.name ?? "nil") \(activeSet?.items.count ?? -1); selection \(selection ?? "nil")")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                bandLog("  1 s later: selection \(selection ?? "nil"), resolves \(resolveSelection().map { $0.0.id } ?? "NO")")
             }
         }
         band.onScroll = { f in midi.send(.scrollTo(f)) }

@@ -290,6 +290,7 @@ private struct SwitcherControls: View {
 @available(iOS 17, macOS 14, *)
 struct SwitcherSettingsSections: View {
     @ObservedObject private var store = SwitcherStore.shared
+    @State private var renaming: RenameTarget?
 
     var body: some View {
         if !store.switchers.isEmpty {
@@ -297,11 +298,17 @@ struct SwitcherSettingsSections: View {
                 ForEach(store.switchers) { s in
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            TextField("Name", text: Binding(get: { s.name }, set: { store.rename(s.id, to: $0) }))
+                            Text(s.name)
                             Text(store.state(s.id).map { "\(s.host) · \($0.productName)" } ?? s.host)
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
+                        Button { renaming = RenameTarget(id: s.id, name: s.name, kind: "switcher", isNew: false) } label: {
+                            Image(systemName: "pencil")
+                        }
+                        .buttonStyle(.borderless)
+                        .help("Rename")
+                        .accessibilityLabel("Rename \(s.name)")
                         Button(role: .destructive) { store.remove(s.id) } label: { Image(systemName: "trash") }
                             .buttonStyle(.borderless)
                             .accessibilityLabel("Remove \(s.name)")
@@ -309,7 +316,8 @@ struct SwitcherSettingsSections: View {
                 }
                 .onMove { store.move(from: $0, to: $1) }
             } header: {
-                Text("Switchers")
+                // The prompt hangs on one view (on the section it would be attached to every row).
+                Text("Switchers").renamePrompt($renaming) { store.rename($0, to: $1) }
             } footer: {
                 Text("Open the switcher panel from the chart's toolbar (Video switchers). Each switcher gets a tab, in this order. Name them for their job, e.g. “Cameras”, “Stream: YouTube”.")
             }
@@ -337,6 +345,7 @@ struct SwitcherSetupSections: View {
     @State private var found: [ATEMDiscovery.Found]?
     @State private var name = ""
     @State private var host = ""
+    @State private var naming: RenameTarget?
 
     var body: some View {
         Section {
@@ -353,6 +362,7 @@ struct SwitcherSetupSections: View {
                 }
             }
             .disabled(searching)
+            .renamePrompt($naming) { store.rename($0, to: $1) }
             if let found {
                 if found.isEmpty {
                     Text("None answered. Check this device is on the same network as the switchers, or add one by address below.")
@@ -368,13 +378,20 @@ struct SwitcherSetupSections: View {
                         if store.switchers.contains(where: { $0.host == f.host }) {
                             Text("Added").font(.caption).foregroundStyle(.secondary)
                         } else {
-                            Button("Add") { store.add(name: f.product, host: f.host) }
+                            Button("Add") {
+                                store.add(name: f.product, host: f.host)
+                                if let s = store.switchers.first(where: { $0.host == f.host }) {
+                                    naming = RenameTarget(id: s.id, name: s.name, kind: "switcher", isNew: true)
+                                }
+                            }
                         }
                     }
                 }
             }
         } header: {
             Text("Add a switcher")
+        } footer: {
+            Text("You're asked for a name when you add one. Rename it any time with the pencil.")
         }
         Section {
             TextField("Name (e.g. Cameras)", text: $name)

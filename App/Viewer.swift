@@ -240,7 +240,7 @@ struct ViewerSongView: View {
                         if ids.indices.contains(n - 1) {
                             withAnimation(.easeInOut(duration: 0.3)) { proxy.scrollTo(ids[n - 1], anchor: .top) }
                         }
-                    case .scrollTo(let f): go(maxOffset * f)
+                    case .scrollTo(let f): go(maxOffset * f, duration: abs(maxOffset * f - scrollOffset) > outer.size.height * 0.25 ? 0.4 : 0.15)
                     case .scrollBy(let n):
                         let from = knobTarget.flatMap { Date().timeIntervalSince($0.at) < 0.4 ? $0.y : nil } ?? scrollOffset
                         let y = min(max(0, from + CGFloat(n) * outer.size.height * 0.02), maxOffset)

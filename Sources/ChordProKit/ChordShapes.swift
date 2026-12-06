@@ -220,11 +220,65 @@ public enum Guitar {
     public static let tuning = GuitarTuning.standard.notes
 
     /// Playable fingerings: the standard shape first (when it's a common chord in standard tuning), then others up the neck.
+    /// In standard tuning the next ones are the CAGED shapes, in order up the neck from the first.
     public static func fingerings(for c: ChordSpelling, tuning: GuitarTuning = .standard, limit: Int = 8) -> [GuitarFingering] {
         var out: [GuitarFingering] = []
-        if tuning.isStandard, let tab = standard[key(c)] { out.append(fingering(tab)) }
-        for f in search(c, tuning: tuning.notes, limit: limit + 1) where !out.contains(where: { $0.frets == f.frets }) { out.append(f) }
+        func add(_ f: GuitarFingering) { if !out.contains(where: { $0.frets == f.frets }) { out.append(f) } }
+        if tuning.isStandard, let tab = standard[key(c)] { add(fingering(tab)) }
+        if tuning.isStandard {
+            let forms = caged(c)
+            // Up the neck from the first shape; any CAGED shapes below it come after.
+            let start = out.first.map { $0.frets.contains(0) ? 0 : $0.lowestFret } ?? -1      // an open shape sits at the nut
+            for f in forms where f.lowestFret > start { add(f) }
+            for f in forms where f.lowestFret <= start { add(f) }
+        }
+        for f in search(c, tuning: tuning.notes, limit: limit + 1) { add(f) }
         return Array(out.prefix(limit))
+    }
+
+    /// The five CAGED forms (open C, A, G, E and D shapes, moved up the neck), for chord types that have them.
+    static let cagedForms: [(chord: String, tabs: [String])] = [
+        ("C", ["x32010", "x02220", "320003", "022100", "xx0232"]),
+        ("Am", ["x31013", "x02210", "310033", "022000", "xx0231"]),
+        ("C7", ["x32310", "x02020", "320001", "020100", "xx0212"]),
+        ("Am7", ["x31313", "x02010", "310031", "020000", "xx0211"]),
+        ("Cmaj7", ["x32000", "x02120", "320002", "021100", "xx0222"]),
+        ("Csus4", ["x33011", "x02230", "330013", "022200", "xx0233"]),
+        ("Csus2", ["x30033", "x02200", "300033", "024400", "xx0230"]),
+    ]
+
+    /// Each form's open tab with its root pitch class, grouped by chord type (intervals).
+    static let cagedTemplates: [[Int]: [(root: Int, frets: [Int])]] = {
+        var d: [[Int]: [(root: Int, frets: [Int])]] = [:]
+        for (_, tabs) in cagedForms {
+            for tab in tabs {
+                let frets = tab.map { $0 == "x" ? -1 : Int(String($0))! }
+                guard let low = frets.firstIndex(where: { $0 >= 0 }) else { continue }
+                let root = (Guitar.tuning[low] + frets[low]) % 12          // the lowest note is the root
+                // The chord type comes from the notes the open shape plays.
+                let pcs = Set(frets.indices.filter { frets[$0] >= 0 }.map { (Guitar.tuning[$0] + frets[$0] - root + 12) % 12 })
+                d[pcs.sorted(), default: []].append((root, frets))
+            }
+        }
+        return d
+    }()
+
+    /// The CAGED shapes for this chord, lowest on the neck first. Only shapes that really spell the chord and
+    /// that a hand can play (checked like any other voicing) are kept.
+    static func caged(_ c: ChordSpelling) -> [GuitarFingering] {
+        guard c.bass == nil else { return [] }
+        let type = Set(c.intervals.map { $0 % 12 }).sorted()
+        guard let templates = cagedTemplates[type] else { return [] }
+        let required = Set(c.intervals.filter { !c.optional.contains($0) }.map { (c.root + $0) % 12 })
+        var out: [GuitarFingering] = []
+        for t in templates {
+            let n = (c.root - t.root + 12) % 12
+            let frets = t.frets.map { $0 < 0 ? -1 : $0 + n }
+            guard (frets.max() ?? 0) <= 17,
+                  let (f, _) = evaluate(frets, c: c, bass: c.root, required: required) else { continue }
+            out.append(f)
+        }
+        return out.sorted { ($0.lowestFret, $0.highestFret) < ($1.lowestFret, $1.highestFret) }
     }
 
     /// The shapes guitarists learn first (CAGED open chords and the E/A barre shapes).

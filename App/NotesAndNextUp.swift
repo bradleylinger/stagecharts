@@ -10,6 +10,12 @@ struct SongNote: Codable, Identifiable, Hashable {
     var section: Int?          // SongSection.id, or nil for the top of the chart
     var text: String
     var tint: Tint = .yellow
+    /// Where it was dragged to, in text sizes from the top-left of its section (or of the chart, for a note at the
+    /// top), so it stays put when the text size or columns change. nil = in line under the section name.
+    var x: Double? = nil
+    var y: Double? = nil
+
+    var isPlaced: Bool { x != nil && y != nil }
 }
 
 extension SongNote.Tint {
@@ -46,6 +52,88 @@ struct StickyNoteView: View {
     }
 }
 
+/// A sticky note that can be moved anywhere on the chart: touch and hold, then drag (on the Mac, just drag).
+/// `space` is the coordinate space the note's position is measured in (its section, or the chart).
+struct MovableNote: View {
+    let note: SongNote
+    let size: CGFloat
+    let space: String
+    var onTap: () -> Void
+    /// The note's new top-left, in points in `space`.
+    var onMove: (CGPoint) -> Void
+
+    @State private var origin: CGPoint = .zero
+    @State private var start: CGPoint?
+    @State private var drag: CGSize = .zero
+
+    var body: some View {
+        StickyNoteView(note: note, size: size, onTap: onTap)
+            .background(GeometryReader { g in
+                Color.clear.preference(key: NoteOriginKey.self, value: g.frame(in: .named(space)).origin)
+            })
+            .onPreferenceChange(NoteOriginKey.self) { if start == nil { origin = $0 } }
+            .scaleEffect(start == nil ? 1 : 1.06)
+            .shadow(color: .black.opacity(start == nil ? 0 : 0.3), radius: 8, y: 4)
+            .offset(drag)
+            .gesture(moveGesture)
+            .zIndex(start == nil ? 0 : 1)
+    }
+
+    private func moved(_ t: CGSize) {
+        if start == nil { start = origin }
+        drag = t
+    }
+
+    private func dropped(_ t: CGSize) {
+        if let s = start { onMove(CGPoint(x: s.x + t.width, y: s.y + t.height)) }
+        start = nil
+        drag = .zero
+    }
+
+    private var moveGesture: some Gesture {
+        #if os(iOS)
+        // Hold first, so a finger scrolling the chart over a note still scrolls.
+        LongPressGesture(minimumDuration: 0.3)
+            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named(space)))
+            .onChanged { v in if case .second(true, let d?) = v { moved(d.translation) } }
+            .onEnded { v in
+                if case .second(true, let d?) = v { dropped(d.translation) } else { start = nil; drag = .zero }
+            }
+        #else
+        DragGesture(minimumDistance: 4, coordinateSpace: .named(space))
+            .onChanged { moved($0.translation) }
+            .onEnded { dropped($0.translation) }
+        #endif
+    }
+}
+
+private struct NoteOriginKey: PreferenceKey {
+    static var defaultValue: CGPoint = .zero
+    static func reduce(value: inout CGPoint, nextValue: () -> CGPoint) { value = nextValue() }
+}
+
+extension View {
+    /// Draws the notes that were dragged somewhere, over this view, at their saved places (`space` names this view's
+    /// coordinate space). Without `onMove` they're shown but can't be moved.
+    func placedNotes(_ notes: [SongNote], size: CGFloat, space: String,
+                     onTap: @escaping (SongNote) -> Void, onMove: ((SongNote, CGPoint) -> Void)?) -> some View {
+        coordinateSpace(name: space)
+            .overlay(alignment: .topLeading) {
+                ForEach(notes.filter(\.isPlaced)) { n in
+                    Group {
+                        if let onMove {
+                            MovableNote(note: n, size: size, space: space, onTap: { onTap(n) }, onMove: { onMove(n, $0) })
+                        } else {
+                            StickyNoteView(note: n, size: size) { onTap(n) }
+                        }
+                    }
+                    .alignmentGuide(.leading) { _ in -CGFloat(n.x ?? 0) * size }
+                    .alignmentGuide(.top) { _ in -CGFloat(n.y ?? 0) * size }
+                }
+            }
+    }
+}
+
 /// Sheet for writing/editing a note.
 @available(iOS 16, macOS 13, *)
 struct NoteEditor: View {
@@ -73,10 +161,21 @@ struct NoteEditor: View {
                     }
                     .pickerStyle(.segmented)
                 }
-                if let onDelete {
-                    Section {
+                Section {
+                    if note.isPlaced {
+                        Button("Put back under the section name", systemImage: "arrow.down.to.line") {
+                            note.x = nil; note.y = nil
+                        }
+                    }
+                    if let onDelete {
                         Button("Delete note", role: .destructive) { onDelete(); dismiss() }
                     }
+                } footer: {
+                    #if os(iOS)
+                    Text("To move a note anywhere on the chart, touch and hold it, then drag.")
+                    #else
+                    Text("To move a note anywhere on the chart, drag it.")
+                    #endif
                 }
             }
             .formStyle(.grouped)

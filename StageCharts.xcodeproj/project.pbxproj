@@ -71,6 +71,7 @@
 		B55AEB89755C1DB2E8E53063 /* SwitcherRuleViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = F96107EE1166EC135A79D5CE /* SwitcherRuleViews.swift */; };
 		B5F4F951EB4787FBB487E842 /* AIViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1669DC711DD54201DAD6ED78 /* AIViews.swift */; };
 		B7B4CBA6AE0BAB48C245B3FD /* PlanningCenterViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E3FF0249C1A90A7C93AF814 /* PlanningCenterViews.swift */; };
+		B9C1AA0C9D3BC168F4B7E66E /* SetEditing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63C89E9B9AE9CABFE7015525 /* SetEditing.swift */; };
 		BAF097EE920595C7069EA78C /* StageAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5F16D7AF544BB752C1B00F1 /* StageAudio.swift */; };
 		C21629D041DEBEB1BC954BA9 /* HelixStadium.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDBEFFE214F3C422DF0B9ECB /* HelixStadium.swift */; };
 		C2BD641BB4A6A8BA4DBAD647 /* SetList.swift in Sources */ = {isa = PBXBuildFile; fileRef = 632281883DC5E105CAF56FC7 /* SetList.swift */; };
@@ -125,6 +126,7 @@
 		60880C5D22BD5AC229020529 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		612802D3AC5B7FD50E44A145 /* MIDIController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MIDIController.swift; sourceTree = "<group>"; };
 		632281883DC5E105CAF56FC7 /* SetList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetList.swift; sourceTree = "<group>"; };
+		63C89E9B9AE9CABFE7015525 /* SetEditing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetEditing.swift; sourceTree = "<group>"; };
 		64D26BC6C6E3018DC56ED470 /* PlaybackSyncEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackSyncEngine.swift; sourceTree = "<group>"; };
 		6B91C7F828BB31FF7805FA0A /* StageCharts-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "StageCharts-Bridging-Header.h"; sourceTree = "<group>"; };
 		6E5441656FC78FAF642365D2 /* ClickViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClickViews.swift; sourceTree = "<group>"; };
@@ -299,6 +301,7 @@
 				EAACFE9F57E93F1F9E143B57 /* PlaybackSyncView.swift */,
 				9E9BDFB037C4244B90B476FC /* Printing.swift */,
 				835FF201BACD215B8E46EB27 /* RigViews.swift */,
+				63C89E9B9AE9CABFE7015525 /* SetEditing.swift */,
 				632281883DC5E105CAF56FC7 /* SetList.swift */,
 				B8A2F22BDB2812B05F09E872 /* SetSharing.swift */,
 				AC0A2D639B81A1C3613FF5C3 /* SettingsView.swift */,
@@ -492,6 +495,7 @@
 				67862352AB7F214372D0D397 /* PlaybackSyncView.swift in Sources */,
 				CBCB2F39D24FA7DF8E365F10 /* Printing.swift in Sources */,
 				0FE9DB52B082178D3A6C8F92 /* RigViews.swift in Sources */,
+				B9C1AA0C9D3BC168F4B7E66E /* SetEditing.swift in Sources */,
 				C2BD641BB4A6A8BA4DBAD647 /* SetList.swift in Sources */,
 				E5AF3756A5F6FDD5F84686F0 /* SetSharing.swift in Sources */,
 				42133876C6B29C1C420DD3A4 /* SettingsView.swift in Sources */,

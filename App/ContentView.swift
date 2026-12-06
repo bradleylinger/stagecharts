@@ -38,6 +38,7 @@ struct ContentView: View {
     @State private var newSetName = ""
     @State private var showNewSet = false
     @State private var pendingSongForNewSet: String?
+    @State private var addingToSet: SetList?
     @State private var columnVisibility: NavigationSplitViewVisibility = ProcessInfo.processInfo.arguments.contains("-showSidebar") ? .all : .automatic
     /// Direction of the last next/previous move: the new song slides in from that side (0 = crossfade).
     @State private var songDirection = 0
@@ -135,6 +136,7 @@ struct ContentView: View {
                         }
                         if let set = activeSet {
                             Divider()
+                            Button("Add songs to “\(set.name)”…", systemImage: "text.badge.plus") { addingToSet = set }
                             ShareLink(item: SharedSetFile(name: set.name) { try library.exportSetBundle(set) },
                                       preview: SharePreview("\(set.name) – set list")) {
                                 Label("Send set list…", systemImage: "ipad.and.arrow.forward")
@@ -218,6 +220,7 @@ struct ContentView: View {
                 #endif
         }
         .sheet(isPresented: $showUpgradeQueue) { UpgradeQueueView() }
+        .sheet(item: $addingToSet) { AddSongsToSetSheet(setID: $0.id) }
         .sheet(item: $helixSet) { set in
             if #available(iOS 18, macOS 14, *) { HelixPresetView(setID: set.id) }
         }
@@ -358,12 +361,20 @@ struct ContentView: View {
                             }
                         }
                         .tag("item:" + item.id.uuidString)
+                        .contextMenu { setItemMenu(set, item, index: index) }
                     } else {
                         Text("Missing song: \(item.songID)").foregroundStyle(.red)
+                            .contextMenu { setItemMenu(set, item, index: index) }
                     }
                 }
                 .onMove { from, to in library.updateSet(set.id) { $0.items.move(fromOffsets: from, toOffset: to) } }
                 .onDelete { idx in library.updateSet(set.id) { $0.items.remove(atOffsets: idx) } }
+                Button { addingToSet = set } label: {
+                    Label("Add songs…", systemImage: "plus.circle")
+                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(Color.accentColor)
+                .selectionDisabled()
             } header: {
                 Text(set.date.formatted(date: .complete, time: .omitted))
             } footer: {
@@ -371,9 +382,44 @@ struct ContentView: View {
                     if midi.mapping.setSlotsEnabled {
                         Text(slotFooter)
                     }
-                    Text("Add songs from the Library (long-press a song → Add to set). Drag to reorder.")
+                    #if os(iOS)
+                    Text("Drag to reorder. Swipe left on a song, or long-press it, to remove it from the set.")
+                    #else
+                    Text("Drag to reorder. Right-click a song, or select it and press Delete, to remove it from the set.")
+                    #endif
                 }
             }
+        }
+        #if os(macOS)
+        .onDeleteCommand {
+            guard let sel = selection, sel.hasPrefix("item:"), let id = UUID(uuidString: String(sel.dropFirst(5))) else { return }
+            removeFromSet(set, id)
+        }
+        #endif
+    }
+
+    @ViewBuilder
+    private func setItemMenu(_ set: SetList, _ item: SetItem, index: Int) -> some View {
+        Button("Move up", systemImage: "arrow.up") {
+            library.updateSet(set.id) { $0.items.move(fromOffsets: [index], toOffset: index - 1) }
+        }
+        .disabled(index == 0)
+        Button("Move down", systemImage: "arrow.down") {
+            library.updateSet(set.id) { $0.items.move(fromOffsets: [index], toOffset: index + 2) }
+        }
+        .disabled(index >= set.items.count - 1)
+        Button("Add songs…", systemImage: "plus") { addingToSet = set }
+        Divider()
+        Button("Remove from set", systemImage: "minus.circle", role: .destructive) { removeFromSet(set, item.id) }
+    }
+
+    /// Takes a song out of the set (the song stays in the library). Moves the selection to a neighbour.
+    private func removeFromSet(_ set: SetList, _ itemID: UUID) {
+        guard let i = set.items.firstIndex(where: { $0.id == itemID }) else { return }
+        let wasSelected = selection == "item:" + itemID.uuidString
+        library.updateSet(set.id) { $0.items.remove(at: i) }
+        if wasSelected, let s = library.setList(id: set.id), !s.items.isEmpty {
+            selection = "item:" + s.items[min(i, s.items.count - 1)].id.uuidString
         }
     }
 

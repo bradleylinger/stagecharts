@@ -9,6 +9,7 @@ enum BandMessage: Codable {
     case set(SetBundle)                          // the set list and its charts (sent on join and on changes)
     case select(position: Int?, songID: String)  // song changed (position in set, or a library song)
     case scroll(Double)                          // 0...1 of the chart
+    case turn(down: Bool)                        // page turn: followers turn a page of their own screen (1.6.3)
     case song(SetBundle.Song)                    // a library song (no set selected): send the chart itself
     case ping                                    // the leader is still there (every few seconds; 1.6.1 and later)
     case pong                                    // follower → leader: got your ping (1.6.2 and later)
@@ -63,6 +64,7 @@ final class BandSync: NSObject, ObservableObject {
     // a window can close, or there can be several, and the leader's changes must still land).
     var onSet: ((SetBundle) -> Void)?
     var onScroll: ((Double) -> Void)?
+    var onTurn: ((_ down: Bool) -> Void)?
     var onSong: ((SetBundle.Song) -> Void)?
     /// Follower: the song the leader picked. Every window shows it (a window opened later picks it up too).
     struct LeaderSelection: Equatable { let position: Int?; let songID: String }
@@ -82,6 +84,8 @@ final class BandSync: NSObject, ObservableObject {
     private var browser: MCNearbyServiceBrowser?
     private var lastScrollSent = Date.distantPast
     private var pendingScroll: Double?
+    private var settleScroll: DispatchWorkItem?
+    private var turnUntil = Date.distantPast
 
     override init() {
         #if os(iOS)
@@ -194,7 +198,7 @@ final class BandSync: NSObject, ObservableObject {
     func send(_ message: BandMessage, reliable: Bool = true) {
         switch message {
         case .set, .song: lastSetOrSong = message
-        case .select: lastSelect = message
+        case .select: lastSelect = message; pendingScroll = nil; settleScroll?.cancel()   // the old song's position mustn't land on the new one
         default: break
         }
         guard role == .lead, let s = session, !s.connectedPeers.isEmpty,
@@ -205,6 +209,8 @@ final class BandSync: NSObject, ObservableObject {
     /// Scroll updates are frequent: send at most ~12/second, always delivering the last position.
     func sendScroll(_ fraction: Double) {
         guard role == .lead, session?.connectedPeers.isEmpty == false else { return }
+        // While a page turn animates here, followers are turning their own page: don't drag them along.
+        guard Date() >= turnUntil else { pendingScroll = nil; return }
         pendingScroll = fraction
         let wait = 0.08 - Date().timeIntervalSince(lastScrollSent)
         if wait <= 0 { flushScroll() }
@@ -218,6 +224,23 @@ final class BandSync: NSObject, ObservableObject {
         pendingScroll = nil
         lastScrollSent = Date()
         send(.scroll(f), reliable: false)
+        // Quick updates can be dropped; once scrolling settles, send where it ended up reliably.
+        settleScroll?.cancel()
+        let settle = DispatchWorkItem { [weak self] in
+            guard let self, self.role == .lead, Date() >= self.turnUntil else { return }
+            self.send(.scroll(f), reliable: true)
+        }
+        settleScroll = settle
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: settle)
+    }
+
+    /// Leader: a page turn here. Followers turn a whole page of their own screen, animated.
+    func sendTurn(down: Bool) {
+        guard role == .lead, session?.connectedPeers.isEmpty == false else { return }
+        turnUntil = Date().addingTimeInterval(PageTurn.current.duration + 0.3)
+        pendingScroll = nil
+        settleScroll?.cancel()
+        send(.turn(down: down), reliable: true)
     }
 
     // MARK: Followers ← leader
@@ -242,6 +265,7 @@ final class BandSync: NSObject, ObservableObject {
         case .select(let position, let songID):
             leaderSelection = LeaderSelection(position: position, songID: songID)
         case .scroll(let f): if followsScrolling { onScroll?(f) }
+        case .turn(let down): if followsScrolling { onTurn?(down) }
         case .song(let s): onSong?(s)
         case .ping:
             leaderSentPing = true

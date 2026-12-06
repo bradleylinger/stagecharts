@@ -107,6 +107,8 @@ struct AISetBuilderView: View {
         var songID: String?
         var key: String?            // nil = the song's own key
         var note: String?
+        /// The user picked which song this is (needed when several library songs share its title).
+        var confirmed = false
     }
 
     @State private var text = ""
@@ -128,7 +130,8 @@ struct AISetBuilderView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     if rows != nil {
-                        Button("Create") { create() }.disabled(rows?.contains { $0.songID != nil } != true)
+                        Button("Create") { create() }
+                            .disabled(rows?.contains { $0.songID != nil } != true || rows?.contains { needsChoice($0) } == true)
                     } else if working {
                         ProgressView()
                     } else {
@@ -248,8 +251,15 @@ struct AISetBuilderView: View {
                 Text("Songs")
             } footer: {
                 let missing = rows?.filter { $0.songID == nil }.count ?? 0
-                Text(missing == 0 ? "Keys left on “Song's key” use the key you normally play it in."
-                     : "\(missing) song\(missing == 1 ? " isn't" : "s aren't") in your library and won't be added. Get it from SongSelect, then add it to the set.")
+                let choose = rows?.filter { needsChoice($0) }.count ?? 0
+                VStack(alignment: .leading, spacing: 4) {
+                    if choose > 0 {
+                        Text("\(choose) song\(choose == 1 ? " has" : "s have") the same name as another song in your library. Choose which one you mean before creating the set.")
+                            .foregroundStyle(.orange)
+                    }
+                    Text(missing == 0 ? "Keys left on “Song's key” use the key you normally play it in."
+                         : "\(missing) song\(missing == 1 ? " isn't" : "s aren't") in your library and won't be added. Get it from SongSelect, then add it to the set.")
+                }
             }
             Section {
                 Button("Start over") { rows = nil }
@@ -262,16 +272,21 @@ struct AISetBuilderView: View {
         let r = row.wrappedValue
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
-                Image(systemName: r.songID == nil ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                    .foregroundStyle(r.songID == nil ? .orange : .green)
-                Picker(selection: row.songID) {
+                Image(systemName: r.songID == nil || needsChoice(r) ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                    .foregroundStyle(r.songID == nil || needsChoice(r) ? .orange : .green)
+                Picker(selection: Binding(get: { row.wrappedValue.songID },
+                                          set: { row.wrappedValue.songID = $0; row.wrappedValue.confirmed = true })) {
                     Text("Not in library – skip").tag(String?.none)
                     ForEach(library.songs.sorted { $0.song.title < $1.song.title }) { f in
-                        Text(f.song.title + (f.song.artists.first.map { " – \($0)" } ?? "")).tag(Optional(f.id))
+                        Text(f.song.title + (f.song.artists.first.map { " – \($0)" } ?? "")
+                             + (sameTitle(f.id).count > 1 ? " (\(detail(f)))" : "")).tag(Optional(f.id))
                     }
                 } label: {
                     Text(r.songID.flatMap { library.song(id: $0)?.song.title } ?? r.requested).fontWeight(.semibold)
                 }
+            }
+            if needsChoice(r) {
+                choice(row)
             }
             if r.songID != nil {
                 Picker("Key", selection: row.key) {
@@ -295,6 +310,46 @@ struct AISetBuilderView: View {
             }
         }
         .padding(.vertical, 2)
+    }
+
+    // MARK: Songs that share a title
+
+    private static func norm(_ s: String) -> String { s.lowercased().filter { $0.isLetter || $0.isNumber } }
+
+    /// Library songs with the same title as this one (including it).
+    private func sameTitle(_ songID: String) -> [SongFile] {
+        guard let f = library.song(id: songID) else { return [] }
+        let t = Self.norm(f.song.title)
+        return library.songs.filter { Self.norm($0.song.title) == t }
+    }
+
+    private func needsChoice(_ r: Row) -> Bool {
+        guard let id = r.songID, !r.confirmed else { return false }
+        return sameTitle(id).count > 1
+    }
+
+    /// What tells same-named songs apart: artist, key and where it came from.
+    private func detail(_ f: SongFile) -> String {
+        [f.song.artists.first, f.song.key.map { "Key \($0)" }, f.sourceDescription].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    @ViewBuilder private func choice(_ row: Binding<Row>) -> some View {
+        let r = row.wrappedValue
+        let twins = r.songID.map(sameTitle) ?? []
+        VStack(alignment: .leading, spacing: 6) {
+            Text("\(twins.count) songs in your library are called “\(twins.first?.song.title ?? r.requested)”. Which one?")
+                .font(.callout).foregroundStyle(.orange)
+            ForEach(twins) { f in
+                Button {
+                    row.wrappedValue.songID = f.id
+                    row.wrappedValue.confirmed = true
+                } label: {
+                    Label(detail(f), systemImage: f.id == r.songID ? "largecircle.fill.circle" : "circle")
+                        .font(.callout)
+                }
+                .buttonStyle(.borderless)
+            }
+        }
     }
 
     private func originalKey(_ r: Row) -> String? {

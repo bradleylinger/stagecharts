@@ -24,6 +24,6 @@ enum PageTurn: String, CaseIterable, Identifiable {
         }
     }
 
-    /// A whole page moves quickly, like turning it; scrolling glides.
-    var duration: Double { self == .page ? 0.18 : 0.45 }
+    /// A whole page moves briskly, like turning it, but animated so you don't lose your place; scrolling glides.
+    var duration: Double { self == .page ? 0.32 : 0.45 }
 }

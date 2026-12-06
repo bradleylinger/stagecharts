@@ -82,7 +82,8 @@ struct PDFKitView {
     let command: MIDIController.Command?
 
     final class Coordinator { var lastSeq = -1 }
-    func makeCoordinator() -> Coordinator { Coordinator() }
+    /// Starts past the command already showing, so a PDF opens on its first page instead of replaying the last turn.
+    func makeCoordinator() -> Coordinator { let c = Coordinator(); c.lastSeq = command?.seq ?? -1; return c }
 
     private func configure(_ v: PDFView) {
         v.autoScales = true

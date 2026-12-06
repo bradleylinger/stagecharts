@@ -67,6 +67,9 @@ struct StageChartsApp: App {
                 .onAppear { drive.scheduleSync(after: 0); Task { await pco.syncAll() } }
                 #if DEBUG
                 .task {
+                    if CommandLine.arguments.contains("-assistantRoomTest") {
+                        try? await Task.sleep(nanoseconds: 3_000_000_000); await StreamAssistant.shared.roomSelfTest()
+                    }
                     if CommandLine.arguments.contains("-assistantSelfTest") {
                         try? await Task.sleep(nanoseconds: 3_000_000_000); await StreamAssistant.shared.selfTest()
                     }
@@ -289,5 +292,8 @@ struct StageChartsApp: App {
             if UserDefaults.standard.string(forKey: "activeSetID") ?? "" != "" { UserDefaults.standard.set("", forKey: "activeSetID") }   // leader is in the library
         }
         band.onScroll = { [midi] f in midi.send(.scrollTo(f)) }
+        // A page turn goes to followers as a page turn, so each turns a whole page of its own screen.
+        band.onTurn = { [midi] down in midi.send(down ? .pageDown : .pageUp) }
+        midi.onPageTurn = { [band] down in band.sendTurn(down: down) }
     }
 }

@@ -41,7 +41,13 @@ extension EnvironmentValues {
         get { self[SongTuningKey.self] }
         set { self[SongTuningKey.self] = newValue }
     }
+    /// The capo the chart is showing shapes for (0 = none), set by the song view.
+    var songCapo: Int {
+        get { self[SongCapoKey.self] }
+        set { self[SongCapoKey.self] = newValue }
+    }
 }
+private struct SongCapoKey: EnvironmentKey { static let defaultValue = 0 }
 
 /// Settings → Chart: the guitar tuning chord boxes use unless a song says otherwise.
 enum TuningSetting {
@@ -66,12 +72,32 @@ struct ChordHelpView: View {
     @State private var fingerings: [GuitarFingering] = []
     @AppStorage(TuningSetting.key) private var tuningSetting = GuitarTuning.standard.name
     @Environment(\.songTuning) private var songTuning
+    @Environment(\.songCapo) private var capo
     private var tuning: (GuitarTuning, fromSong: Bool) { TuningSetting.resolve(song: songTuning, setting: tuningSetting) }
 
     private var spelling: ChordSpelling? { ChordSpelling.parse(chord) }
     private var instrument: ChordInstrument { ChordInstrument(rawValue: instrumentRaw) ?? .guitar }
 
     var body: some View {
+        // On iPhone it's a half-height sheet: when the chord is taller than that, scroll from the top instead of
+        // centring it and cutting off the chord name. In a popover (iPad, Mac) it fits and keeps its natural size.
+        Group {
+            if #available(iOS 16, macOS 13, *) {
+                ViewThatFits(in: .vertical) {
+                    content
+                    ScrollView { content }
+                }
+            } else {
+                ScrollView { content }
+            }
+        }
+        .task(id: "\(chord)|\(tuning.0.spelled)") {
+            shape = 0
+            if let s = spelling { fingerings = Guitar.fingerings(for: s, tuning: tuning.0) }
+        }
+    }
+
+    private var content: some View {
         VStack(spacing: 14) {
             HStack(alignment: .firstTextBaseline) {
                 ChordLabel.text(chord, size: 30, color: .primary)
@@ -91,14 +117,30 @@ struct ChordHelpView: View {
                 case .guitar: guitar
                 case .piano: PianoDiagram(notes: Piano.notes(for: s), spelling: s).frame(height: 130)
                 }
+                if capo > 0 { capoNote }
             }
         }
-        .padding(20)
+        .padding(.horizontal, 20)
+        .padding(.top, 24)          // clear of the sheet's grab handle
+        .padding(.bottom, 20)
         .frame(minWidth: 300, idealWidth: 340, maxWidth: 420)
-        .task(id: "\(chord)|\(tuning.0.spelled)") {
-            shape = 0
-            if let s = spelling { fingerings = Guitar.fingerings(for: s, tuning: tuning.0) }
+    }
+
+    /// With a capo on, the chart shows shapes: say so, and what the chord sounds as.
+    private var capoNote: some View {
+        let sounds = Transposer.transposeChord(chord, by: capo, preferFlats: chord.dropFirst().first == "b")
+        let what = instrument == .guitar
+            ? "Capo \(capo): this is the shape you play, with frets counted from the capo. It isn't adjusted for the capo."
+            : "Capo \(capo): these are the notes of the shape on the chart, not adjusted for the capo."
+        return Label {
+            Text(what + (sounds.map { " It sounds as \($0)." } ?? ""))
+        } icon: {
+            Image(systemName: "info.circle")
         }
+        .font(.callout)
+        .foregroundStyle(.orange)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     @ViewBuilder private var tuningRow: some View {

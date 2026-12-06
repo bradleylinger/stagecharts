@@ -61,7 +61,7 @@
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>StageCharts uses the local network to receive MIDI from your computer, to control your digital mixer, and to share set lists and song changes with your band's iPads.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>StageCharts listens to your mixer's USB channels (not a microphone) so the livestream assistant can balance the stream mix. Nothing is recorded or sent anywhere.</string>
+	<string>StageCharts listens to your mixer's USB channels so the mix assistant can balance the mix, and, if you turn on the room limit, to a microphone to measure how loud the room is. Nothing is recorded or sent anywhere.</string>
 	<key>SUAutomaticallyUpdate</key>
 	<true/>
 	<key>SUEnableAutomaticChecks</key>

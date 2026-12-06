@@ -1,7 +1,7 @@
 import SwiftUI
 import MixerKit
 
-/// The livestream assistant: on/pause, how hard it works, and what each USB channel is.
+/// The mix assistant (livestream or house): on/pause, how hard it works, what each USB channel is, and the room limit.
 @available(iOS 17, macOS 14, *)
 struct StreamAssistantView: View {
     @ObservedObject private var assistant = StreamAssistant.shared
@@ -10,17 +10,19 @@ struct StreamAssistantView: View {
     #if os(macOS)
     @State private var devices: [AssistantAudio.Device] = []
     #endif
+    @State private var meterReading = ""
 
     var body: some View {
         NavigationStack {
             Form {
                 controlSection
-                if assistant.running { channelSection }
-                settingsSection
+                roomSection
+                if assistant.running && assistant.balancing { channelSection }
+                if assistant.balance { settingsSection }
                 setupSection
             }
             .formStyle(.grouped)
-            .navigationTitle("Livestream assistant")
+            .navigationTitle("Mix assistant")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
         #if os(macOS)
@@ -34,15 +36,25 @@ struct StreamAssistantView: View {
     private var controlSection: some View {
         Section {
             LabeledContent("Mixing", value: store.active?.name ?? "No console chosen")
-            #if os(macOS)
-            Picker("Listening to", selection: $assistant.deviceName) {
-                Text("System input").tag(String?.none)
-                ForEach(devices) { d in Text("\(d.name) (\(d.channels) ch)").tag(Optional(d.name)) }
+            Toggle("Balance channels", isOn: $assistant.balance)
+                .disabled(assistant.running || assistant.micExcludesBalance)
+            if assistant.micExcludesBalance {
+                Text("Off while the room limit uses this \(deviceWord)'s microphone: it can't listen to the console's USB at the same time. Use a room mic on the console to do both.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
-            .disabled(assistant.running)
+            #if os(macOS)
+            if assistant.balance {
+                Picker("Listening to", selection: $assistant.deviceName) {
+                    Text("System input").tag(String?.none)
+                    ForEach(devices) { d in Text("\(d.name) (\(d.channels) ch)").tag(Optional(d.name)) }
+                }
+                .disabled(assistant.running)
+            }
             #endif
-            if assistant.running {
+            if assistant.running && assistant.balancing {
                 LabeledContent("Listening to", value: "\(assistant.sourceName), \(assistant.channelCount) channels")
+            }
+            if assistant.running {
                 Toggle("Moving faders", isOn: Binding(get: { !assistant.paused }, set: { assistant.paused = !$0; if $0 { assistant.problem = nil } }))
                 HStack {
                     Button("Put faders back", systemImage: "arrow.uturn.backward") { assistant.restoreFaders() }
@@ -59,7 +71,98 @@ struct StreamAssistantView: View {
             }
             if let p = assistant.problem { Text(p).font(.callout).foregroundStyle(.orange) }
         } footer: {
-            Text("Moves only channel faders on this console, slowly and within the range below. It never changes mutes or preamp gains, and leaves a fader alone for \(Int(assistant.settings.holdAfterTouch)) seconds after anyone moves it. While it runs, this device doesn't play click or pads.")
+            Text("Balancing moves channel faders on this console, slowly and within the range below. The room limit moves only the main fader. It never changes mutes or preamp gains, and leaves a fader alone for \(Int(assistant.settings.holdAfterTouch)) seconds after anyone moves it. While it runs, this device doesn't play click or pads.")
+        }
+    }
+
+    // MARK: Room level (house)
+
+    private var roomSection: some View {
+        Section {
+            Toggle("Keep the room under a limit", isOn: $assistant.room.enabled)
+                .disabled(assistant.running)
+            if assistant.room.enabled {
+                slider("Limit", $assistant.room.limit, 80...105, step: 1, unit: "dBA")
+                slider("Most it turns the main down", $assistant.room.maxCut, 1...15, step: 0.5, unit: "dB")
+                Picker("Room level from", selection: $assistant.roomSource) {
+                    Text("This \(deviceWord)'s microphone").tag(StreamAssistant.RoomSource.deviceMic)
+                    Text("A room mic on the console").tag(StreamAssistant.RoomSource.consoleChannel)
+                }
+                .disabled(assistant.running)
+                if assistant.roomSource == .consoleChannel {
+                    Stepper("USB channel \(assistant.roomChannel)", value: $assistant.roomChannel, in: 1...64)
+                        .disabled(assistant.running)
+                }
+                #if os(macOS)
+                if assistant.roomSource == .deviceMic {
+                    Picker("Microphone", selection: $assistant.roomMicName) {
+                        Text("System input").tag(String?.none)
+                        ForEach(devices) { d in Text(d.name).tag(Optional(d.name)) }
+                    }
+                    .disabled(assistant.running)
+                }
+                #endif
+                if let r = assistant.roomLive { roomStatus(r) }
+                calibrateRow
+            }
+        } header: {
+            Text("Room level (house)")
+        } footer: {
+            if assistant.room.enabled {
+                Text("When the room averages over the limit for a few seconds, the main fader comes down, half a dB a second, up to the most you allow. When it's been \(Int(assistant.room.margin)) dB under for a while, it goes back up slowly, never above where you set it. Put the microphone at the mix position, away from people talking nearby.")
+            } else {
+                Text("For the house console: listens to the room and pulls the main fader down when it gets louder than you want.")
+            }
+        }
+    }
+
+    private func roomStatus(_ r: StreamAssistant.RoomLive) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(String(format: "%.0f dBA", r.average)).font(.title2.monospacedDigit().weight(.semibold))
+                    .foregroundStyle(r.average > assistant.room.limit ? Color.red : Color.primary)
+                Text(String(format: "now %.0f", r.fast)).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                Spacer()
+                if !assistant.isCalibrated { Text("Not calibrated").font(.caption).foregroundStyle(.orange) }
+            }
+            // The bar's right sixth is over the limit.
+            LevelBar(lufs: (r.average - assistant.room.limit) - 10, playing: r.average <= assistant.room.limit)
+                .frame(height: 8)
+            Text(roomText(r)).font(.caption).foregroundStyle(r.heldFor > 0 ? Color.orange : Color.secondary)
+        }
+        .padding(.vertical, 2)
+    }
+
+    private func roomText(_ r: StreamAssistant.RoomLive) -> String {
+        if let n = r.note { return n }
+        if r.heldFor > 0 { return "You moved the main fader: left alone for \(r.heldFor)s." }
+        let cut = r.cut < 0.05 ? "Main where you set it." : String(format: "Main %.1f dB below where you set it.", r.cut)
+        switch r.state {
+        case .under: return "Under the limit. " + cut
+        case .limiting: return "Over the limit: bringing the main down. " + cut
+        case .atMostCut: return "Over the limit, and the main is down as far as you allow. " + cut
+        case .recovering: return "Under the limit: the main goes back up once it stays quieter. " + cut
+        }
+    }
+
+    private var calibrateRow: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("My sound level meter reads")
+                TextField("dBA", text: $meterReading)
+                    .frame(width: 60)
+                    #if os(iOS)
+                    .keyboardType(.decimalPad)
+                    #endif
+                Text("dBA")
+                Spacer()
+                Button("Calibrate") {
+                    if let v = Double(meterReading.replacingOccurrences(of: ",", with: ".")) { assistant.calibrate(reading: v); meterReading = "" }
+                }
+                .disabled(!assistant.running || Double(meterReading.replacingOccurrences(of: ",", with: ".")) == nil)
+            }
+            Text("Microphones in phones, iPads and Macs aren't calibrated. While the assistant runs, hold a sound level meter (set to A, Slow) next to the microphone, play something steady, and type what it reads. Do it once for each microphone.")
+                .font(.caption).foregroundStyle(.secondary)
         }
     }
 
@@ -71,7 +174,7 @@ struct StreamAssistantView: View {
         } header: {
             Text("Channels")
         } footer: {
-            Text("Roles were guessed from the channel names; correct any that are wrong. “Leave alone” for click, talkback and anything the stream shouldn't follow.")
+            Text("Roles were guessed from the channel names (unnamed channels mix as instruments); correct any that are wrong. “Leave alone” for click, talkback and anything the stream shouldn't follow. The bar turns green when a channel counts as playing; otherwise the row says why.")
         }
     }
 
@@ -99,6 +202,7 @@ struct StreamAssistantView: View {
 
     private func status(_ l: StreamAssistant.Live) -> String {
         if l.heldFor > 0 { return "yours · \(l.heldFor)s" }
+        if let r = l.reason { return r }
         guard let f = l.fader else { return "—" }
         let moved = abs(l.moved) < 0.05 ? "" : String(format: " (%+.1f)", l.moved)
         return MixerScale.dbText(Float(f)) + moved

@@ -190,22 +190,16 @@ struct SettingsView: View {
                         }
                     }
                 }
-                #if os(iOS)
-                // iPad: at the end of the list (a bottom inset can sit hidden under the sheet's edge).
+                // At the end of the list, so it scrolls with it (a bottom inset overlapped the last rows on the Mac
+                // and could sit hidden under the sheet's edge on iPad).
                 Text("StageCharts \(BandSync.appVersion)")
                     .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                     .frame(maxWidth: .infinity)
+                    .padding(.top, 8)
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
-                #endif
+                    .selectionDisabled()
             }
-            #if os(macOS)
-            .safeAreaInset(edge: .bottom) {
-                Text("StageCharts \(BandSync.appVersion)")
-                    .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
-                    .frame(maxWidth: .infinity).padding(.vertical, 8)
-            }
-            #endif
             .searchable(text: $search, placement: .sidebar, prompt: "Search settings")
             .navigationTitle("Settings")
             #if os(macOS)

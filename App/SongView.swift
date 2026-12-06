@@ -100,7 +100,7 @@ struct SongView: View {
 
     var body: some View {
         Group {
-            if let pdf = file.pdfURL { pdfBody(pdf) } else { textBody.environment(\.songTuning, file.song.meta["tuning"]) }
+            if let pdf = file.pdfURL { pdfBody(pdf) } else { textBody.environment(\.songTuning, file.song.meta["tuning"]).environment(\.songCapo, capo) }
         }
         .sheet(isPresented: $showAIConvert) { AIConvertSheet(source: .song(file)) }
         #if os(iOS)
@@ -216,11 +216,13 @@ struct SongView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: size * 1.4) {
                     header(song).id(-1)
-                    let topNotes = settings.notes.filter { $0.section == nil }
+                    let topNotes = settings.notes.filter { $0.section == nil && !$0.isPlaced }
                     if !topNotes.isEmpty {
                         VStack(alignment: .leading, spacing: size * 0.5) {
                             ForEach(topNotes) { n in
-                                StickyNoteView(note: n, size: size) { editingNote = EditingNote(note: n, isNew: false) }
+                                MovableNote(note: n, size: size, space: Self.topNoteSpace,
+                                            onTap: { editingNote = EditingNote(note: n, isNew: false) },
+                                            onMove: { moveNote(n, to: $0) })
                             }
                         }
                     }
@@ -235,6 +237,9 @@ struct SongView: View {
                     }
                     footer(song)
                 }
+                .placedNotes(settings.notes.filter { $0.section == nil }, size: size, space: Self.topNoteSpace,
+                             onTap: { editingNote = EditingNote(note: $0, isNew: false) },
+                             onMove: { moveNote($0, to: $1) })
                 .scrollTargetLayout()
                 .padding(.horizontal, horizontalPadding)
                 .padding(.bottom, size * 1.2)
@@ -321,8 +326,9 @@ struct SongView: View {
                        onDelete: e.isNew ? nil : { deleteNote(e.note) })
         }
         // onReceive, not onChange: on macOS the view behind a sheet (e.g. Settings) stops updating,
-        // so page turns from a pedal would be dropped while Settings is open.
-        .onReceive(midi.$command.compactMap { $0 }) { cmd in
+        // so page turns from a pedal would be dropped while Settings is open. dropFirst: the publisher repeats the
+        // last command when a song opens, and a song must open at the top, not replay the last page turn.
+        .onReceive(midi.$command.dropFirst().compactMap { $0 }) { cmd in
             perform(cmd.action, sectionCount: song.sections.count)
         }
         .toolbar { toolbar(sectionCount: song.sections.count) }
@@ -343,6 +349,7 @@ struct SongView: View {
                             notes: settings.notes.filter { $0.section == section.id },
                             onAddNote: { editingNote = EditingNote(note: SongNote(section: section.id, text: ""), isNew: true) },
                             onEditNote: { editingNote = EditingNote(note: $0, isNew: false) },
+                            onMoveNote: { moveNote($0, to: $1) },
                             inkAnchors: true)
                     .id(section.id)
             }
@@ -401,6 +408,15 @@ struct SongView: View {
         library.update(file.id) { s in
             if let i = s.notes.firstIndex(where: { $0.id == note.id }) { s.notes[i] = note } else { s.notes.append(note) }
         }
+    }
+
+    static let topNoteSpace = "notes-top"
+
+    /// A note dragged to a new spot (points from the top-left of its section, or of the chart).
+    private func moveNote(_ note: SongNote, to p: CGPoint) {
+        var n = note
+        n.x = max(-4, Double(p.x / size)); n.y = Double(p.y / size)
+        saveNote(n)
     }
 
     private func deleteNote(_ note: SongNote) {
@@ -508,7 +524,10 @@ struct SongView: View {
             let turn = PageTurn.current
             let d = turn.distance(height: metrics.container - metrics.insetTop, size: size)
             scroll(toY: metrics.offset + (action == .pageDown ? d : -d), duration: turn.duration)
-        case .scrollTo(let f): scroll(toY: metrics.maxOffset * f, duration: 0.15)
+        case .scrollTo(let f):
+            // Small steps (following a drag) track closely; a big jump glides so it isn't jarring.
+            let y = metrics.maxOffset * f
+            scroll(toY: y, duration: abs(y - metrics.offset) > metrics.container * 0.25 ? 0.4 : 0.15)
         case .scrollBy(let n):
             let from = knobTarget.flatMap { Date().timeIntervalSince($0.at) < 0.4 ? $0.y : nil } ?? metrics.offset
             let y = min(max(0, from + CGFloat(n) * (metrics.container - metrics.insetTop) * 0.02), metrics.maxOffset)
@@ -781,14 +800,20 @@ struct SectionView: View {
     let section: SongSection
     let size: CGFloat
     let style: ChartStyle
-    var indent: CGFloat? = nil          // lyric indent under headings (default 2.4 × text size)
+    var indent: CGFloat? = nil          // lyric indent under headings (default lyricIndent × text size)
     var notes: [SongNote] = []
     var onAddNote: (() -> Void)? = nil
     var onEditNote: ((SongNote) -> Void)? = nil
+    /// Moving a note (new top-left in points from the section's top-left). nil: notes can't be moved here.
+    var onMoveNote: ((SongNote, CGPoint) -> Void)? = nil
     /// Report where headings, lines and words are, so Pencil markings can stick to them.
     var inkAnchors = false
 
+    /// Lyrics sit this many text sizes in from the section name (was 2.4; a smaller step reads as one block).
+    static let lyricIndent: CGFloat = 1.3
+
     private func anchor(_ suffix: String) -> String? { inkAnchors ? "\(section.id)" + suffix : nil }
+    private var noteSpace: String { "notes-\(section.id)" }
 
     var body: some View {
         VStack(alignment: .leading, spacing: size * 0.25) {
@@ -802,21 +827,25 @@ struct SectionView: View {
                         if let onAddNote { Button("Add sticky note", systemImage: "note.text.badge.plus", action: onAddNote) }
                     }
             }
-            ForEach(notes) { note in
-                StickyNoteView(note: note, size: size) { onEditNote?(note) }
-                    .padding(.leading, section.label == nil ? 0 : (indent ?? size * 2.4))
-                    .padding(.bottom, size * 0.3)
+            ForEach(notes.filter { !$0.isPlaced }) { note in
+                Group {
+                    if let onMoveNote {
+                        MovableNote(note: note, size: size, space: noteSpace, onTap: { onEditNote?(note) },
+                                    onMove: { onMoveNote(note, $0) })
+                    } else {
+                        StickyNoteView(note: note, size: size) { onEditNote?(note) }
+                    }
+                }
+                .padding(.leading, section.label == nil ? 0 : (indent ?? size * SectionView.lyricIndent))
+                .padding(.bottom, size * 0.3)
             }
             VStack(alignment: .leading, spacing: size * 0.25) {
                 ForEach(Array(section.lines.enumerated()), id: \.offset) { i, line in
                     switch line {
                     case .lyrics(let segs) where Self.isBarLine(segs):
-                        // "| [Eb] . . [Gm] | [Fsus] |" → one inline row
-                        segs.reduce(Text("")) { acc, s in
-                            acc + (s.chord.map { ChordLabel.text($0 + " ", size: size, color: style.chord) } ?? Text(""))
-                                + Text(s.lyric).font(ChartFonts.lyric(size)).foregroundColor(style.text)
-                        }
-                        .inkAnchor(anchor(".\(i)"))
+                        // "| [Eb] . . [Gm] | [Fsus] |" → one inline row; each chord can be tapped for its diagram
+                        BarLineView(segments: segs, size: size, style: style)
+                            .inkAnchor(anchor(".\(i)"))
                     case .lyrics(let segs):
                         ChordLyricLine(segments: segs, size: size, style: style, inkAnchor: anchor(".\(i)"))
                     case .comment(let c):
@@ -830,15 +859,17 @@ struct SectionView: View {
                     }
                 }
             }
-            .padding(.leading, section.label == nil ? 0 : (indent ?? size * 2.4))   // lyrics indented under the heading
+            .padding(.leading, section.label == nil ? 0 : (indent ?? size * SectionView.lyricIndent))   // lyrics indented under the heading
         }
         // Whole-section anchor at the lyric column (markings saved before words were anchors).
         .background(alignment: .topLeading) {
             if inkAnchors {
                 Color.clear.frame(width: 1, height: 1).inkAnchor(anchor(""))
-                    .padding(.leading, section.label == nil ? 0 : (indent ?? size * 2.4))
+                    .padding(.leading, section.label == nil ? 0 : (indent ?? size * SectionView.lyricIndent))
             }
         }
+        // Notes dragged somewhere: drawn over the section at their saved spot.
+        .placedNotes(notes, size: size, space: noteSpace, onTap: { onEditNote?($0) }, onMove: onMoveNote)
     }
 
     /// True when the lyric parts are only bar/beat symbols (intro/turnaround chord charts).
@@ -847,6 +878,39 @@ struct SectionView: View {
         return segs.contains { $0.chord != nil }
             && lyric.contains("|")
             && lyric.allSatisfy { " |./%:x0123456789()".contains($0) }
+    }
+}
+
+/// An intro / turnaround line of chords and bar symbols on one row ("| G . . | D |"), wrapping when narrow.
+/// Each chord is its own tappable piece so it shows its diagram like chords above lyrics do.
+struct BarLineView: View {
+    let segments: [Segment]
+    let size: CGFloat
+    let style: ChartStyle
+
+    var body: some View {
+        if #available(iOS 16, macOS 13, *) {
+            FlowLayout(lineSpacing: size * 0.2) {
+                ForEach(Array(segments.enumerated()), id: \.offset) { _, seg in piece(seg) }
+            }
+        } else {
+            segments.reduce(Text("")) { acc, s in
+                acc + (s.chord.map { ChordLabel.text($0 + " ", size: size, color: style.chord) } ?? Text(""))
+                    + Text(s.lyric).font(ChartFonts.lyric(size)).foregroundColor(style.text)
+            }
+        }
+    }
+
+    private func piece(_ seg: Segment) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 0) {
+            if let chord = seg.chord {
+                ChordTapTarget(chord: chord) { ChordLabel.text(chord + " ", size: size, color: style.chord) }
+            } else {
+                Text("\u{200B}").font(ChartFonts.chord(size))       // same line height as pieces with a chord
+            }
+            Text(seg.lyric).font(ChartFonts.lyric(size)).foregroundStyle(style.text)
+        }
+        .fixedSize()
     }
 }
 

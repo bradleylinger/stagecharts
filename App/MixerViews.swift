@@ -90,10 +90,10 @@ struct MixerPanel: View {
                 Button { editingStrips = true } label: { Label("Choose strips", systemImage: "rectangle.split.3x1") }
                     .help("Choose which channels, buses and DCAs appear here")
                 Button { showingAssistant = true } label: {
-                    Label("Livestream assistant", systemImage: "wand.and.stars")
+                    Label("Mix assistant", systemImage: "wand.and.stars")
                         .foregroundStyle(assistant.running ? (assistant.paused ? Color.orange : Color.green) : Color.primary)
                 }
-                .help("Livestream assistant: balances the stream mix from the console's USB channels")
+                .help("Mix assistant: balances the mix from the console's USB channels, and can keep the room under a level")
             }
             if showsDone {
                 Button("Done") { if let onClose { onClose() } else { dismiss() } }.fontWeight(.semibold)
@@ -363,6 +363,7 @@ struct MixerStripPicker: View {
 @available(iOS 17, macOS 14, *)
 struct MixerSettingsSections: View {
     @ObservedObject private var store = MixerStore.shared
+    @State private var renaming: RenameTarget?
 
     var body: some View {
         if !store.mixers.isEmpty {
@@ -370,10 +371,16 @@ struct MixerSettingsSections: View {
                 ForEach(store.mixers) { m in
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            TextField("Name", text: Binding(get: { m.name }, set: { store.rename(m.id, to: $0) }))
+                            Text(m.name)
                             Text("\(m.host) · \(m.family.title)").font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
+                        Button { renaming = RenameTarget(id: m.id, name: m.name, kind: "mixer", isNew: false) } label: {
+                            Image(systemName: "pencil")
+                        }
+                        .buttonStyle(.borderless)
+                        .help("Rename")
+                        .accessibilityLabel("Rename \(m.name)")
                         if m.id == store.activeID {
                             Text("In use").font(.caption).foregroundStyle(.secondary)
                         } else {
@@ -385,7 +392,8 @@ struct MixerSettingsSections: View {
                     }
                 }
             } header: {
-                Text("Mixers")
+                // The prompt hangs on one view (on the section it would be attached to every row).
+                Text("Mixers").renamePrompt($renaming) { store.rename($0, to: $1) }
             } footer: {
                 Text("Open the mixer panel from the chart's toolbar (Mixer). With more than one console, switch between them at the top of the panel.")
             }
@@ -407,6 +415,7 @@ struct MixerSetupSections: View {
     @State private var name = ""
     @State private var host = ""
     @State private var family = MixerFamily.x32
+    @State private var naming: RenameTarget?
 
     var body: some View {
         Section {
@@ -423,6 +432,7 @@ struct MixerSetupSections: View {
                 }
             }
             .disabled(searching)
+            .renamePrompt($naming) { store.rename($0, to: $1) }
             if let found {
                 if found.isEmpty {
                     Text("None answered. Check this device is on the same network as the console, or add it by address below.")
@@ -438,13 +448,18 @@ struct MixerSetupSections: View {
                         if store.mixers.contains(where: { $0.host == f.host && $0.family == f.family }) {
                             Text("Added").font(.caption).foregroundStyle(.secondary)
                         } else {
-                            Button("Add") { store.add(name: f.name.isEmpty ? f.model : f.name, host: f.host, family: f.family) }
+                            Button("Add") {
+                                let m = store.add(name: f.name.isEmpty ? f.model : f.name, host: f.host, family: f.family)
+                                naming = RenameTarget(id: m.id, name: m.name, kind: "mixer", isNew: true)
+                            }
                         }
                     }
                 }
             }
         } header: {
             Text("Add a mixer")
+        } footer: {
+            Text("You're asked for a name when you add one. Rename it any time with the pencil.")
         }
         Section {
             TextField("Name (e.g. House X32)", text: $name)

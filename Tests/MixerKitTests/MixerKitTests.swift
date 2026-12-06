@@ -282,3 +282,50 @@ final class AutoMixTests: XCTestCase {
         XCTAssertNil(within.moves[1], "inside the dead band")
     }
 }
+
+final class RoomLevelTests: XCTestCase {
+    /// A-weighting matches the standard table (IEC 61672) within a fraction of a dB across the band.
+    func testAWeightingResponse() {
+        for rate in [44100.0, 48000.0] {
+            let a = Biquad.aWeighting(sampleRate: rate)
+            func db(_ f: Double) -> Double { 20 * log10(Biquad.magnitude(a, at: f, sampleRate: rate)) }
+            XCTAssertEqual(db(1000), 0, accuracy: 0.01)
+            XCTAssertEqual(db(31.5), -39.4, accuracy: 0.5)
+            XCTAssertEqual(db(100), -19.1, accuracy: 0.3)
+            XCTAssertEqual(db(250), -8.6, accuracy: 0.3)
+            XCTAssertEqual(db(4000), 1.0, accuracy: 0.3)
+            XCTAssertEqual(db(8000), -1.1, accuracy: 0.8)
+        }
+    }
+
+    func testMeterReadsSineLevel() {
+        let rate = 48000.0
+        var m = RoomLevelMeter(sampleRate: rate)
+        let amp = pow(10, -20.0 / 20)              // -20 dBFS sine at 1 kHz
+        let samples = (0..<Int(rate * 4)).map { Float(amp * sin(2 * .pi * 1000 * Double($0) / rate)) }
+        m.process(samples)
+        XCTAssertEqual(m.fast, -20, accuracy: 0.2)
+        XCTAssertEqual(m.average, -20, accuracy: 0.2)
+        // Low rumble reads far quieter on A.
+        var low = RoomLevelMeter(sampleRate: rate)
+        low.process((0..<Int(rate * 2)).map { Float(amp * sin(2 * .pi * 50 * Double($0) / rate)) })
+        XCTAssertLessThan(low.fast, -45)
+    }
+
+    func testLimiterPullsDownAndRecovers() {
+        var s = RoomLimitSettings(); s.limit = 92; s.maxCut = 6
+        var l = RoomLimiter(settings: s)
+        var fader = 0.0
+        // Too loud: down at 0.5 dB/s, never past the max cut.
+        for _ in 0..<200 { if let m = l.step(level: 97, fader: fader, home: 0, dt: 0.1).move { fader = m } }
+        XCTAssertEqual(fader, -6, accuracy: 0.01)
+        XCTAssertEqual(l.step(level: 97, fader: fader, home: 0, dt: 0.1).state, .atMostCut)
+        // Just under the limit: hold where it is.
+        for _ in 0..<200 { XCTAssertNil(l.step(level: 91, fader: fader, home: 0, dt: 0.1).move) }
+        // Well under for a while: back up, slowly, but never above where you set it.
+        for _ in 0..<79 { XCTAssertNil(l.step(level: 80, fader: fader, home: 0, dt: 0.1).move) }
+        for _ in 0..<400 { if let m = l.step(level: 80, fader: fader, home: 0, dt: 0.1).move { fader = m } }
+        XCTAssertEqual(fader, 0, accuracy: 0.01)
+        XCTAssertEqual(l.step(level: 80, fader: fader, home: 0, dt: 0.1).state, .under)
+    }
+}

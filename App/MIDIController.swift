@@ -590,8 +590,12 @@ final class MIDIController: ObservableObject {
     }
 
     /// Also used by on-screen/keyboard controls so everything goes through one path.
+    /// Called for every page turn shown here (the band leader passes it on to followers).
+    var onPageTurn: ((_ down: Bool) -> Void)?
+
     func send(_ action: MIDIAction) {
         if handleAudio(action) { return }
+        notePageTurn(action)
         seq += 1
         command = Command(seq: seq, action: action)
     }
@@ -599,8 +603,13 @@ final class MIDIController: ObservableObject {
     /// An action performed by the user on this device (swipe, tap).
     func sendLocal(_ action: MIDIAction) {
         if handleAudio(action) { return }
+        notePageTurn(action)
         seq += 1
         command = Command(seq: seq, action: action, local: true)
+    }
+
+    private func notePageTurn(_ action: MIDIAction) {
+        if action == .pageDown { onPageTurn?(true) } else if action == .pageUp { onPageTurn?(false) }
     }
 
     /// Click actions go straight to the audio engine (they work on any screen, not just a chart).

@@ -326,7 +326,7 @@ struct SongRuleEditor: View {
             Stepper("Program: \(value)", value: valueBinding, in: 1...128)
         }
         if case .guitarEQ(let ccs) = rule.action {
-            Text("CC " + ccs.map(String.init).joined(separator: ", ") + " (from Settings → Helix)")
+            Text("CC " + ccs.map(String.init).joined(separator: ", ") + " (from Rig → Helix)")
                 .foregroundStyle(.secondary)
         }
     }
@@ -344,7 +344,7 @@ struct SongRuleEditor: View {
 
 // MARK: - Device pages
 
-/// Settings → Helix: the MIDI numbers StageCharts uses for Helix (sending, and Stadium presets' MIDI CCs),
+/// Rig → Helix: the MIDI numbers StageCharts uses for Helix (sending, and Stadium presets' MIDI CCs),
 /// drawn from the Helix profile, plus the song-open toggles.
 @available(iOS 18, macOS 14, *)
 struct HelixNumbersSection: View {
@@ -376,7 +376,7 @@ struct SongRuleToggle: View {
     }
 }
 
-/// Settings → Morningstar: which controller and which presets StageCharts names.
+/// Rig → Morningstar: which controller and which presets StageCharts names.
 @available(iOS 18, macOS 14, *)
 struct MorningstarSettingsSection: View {
     @ObservedObject private var rig = RigStore.shared
@@ -545,7 +545,7 @@ struct RigSetupView: View {
                 } header: {
                     Text("What's in your rig?")
                 } footer: {
-                    Text("StageCharts works on its own: charts, set lists and page turns need nothing here. Pick what else you play with and its settings appear under Settings → Devices. You can change this any time.")
+                    Text("StageCharts works on its own: charts, set lists and page turns need nothing here. Pick what else you play with and its settings appear under Rig → Devices. You can change this any time.")
                 }
             }
             .formStyle(.grouped)

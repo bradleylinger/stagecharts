@@ -11,6 +11,8 @@ struct StreamAssistantView: View {
     @State private var devices: [AssistantAudio.Device] = []
     #endif
     @State private var meterReading = ""
+    /// False in the Production workspace (it isn't a sheet there).
+    var showsDone = true
 
     var body: some View {
         NavigationStack {
@@ -23,7 +25,7 @@ struct StreamAssistantView: View {
             }
             .formStyle(.grouped)
             .navigationTitle("Mix assistant")
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar { if showsDone { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } } }
         }
         #if os(macOS)
         .frame(minWidth: 560, minHeight: 620)

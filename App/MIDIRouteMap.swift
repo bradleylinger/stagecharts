@@ -71,13 +71,13 @@ struct MIDIRoutingMonitor: View {
     @AppStorage("helixSendSnapshots") private var helixSnapshots = true
     @AppStorage("helixGuitarBlock") private var helixGuitarBlock = true
 
-    /// What Settings → Helix sends: StageCharts → Helix Native (through Ableton), lit as each message goes out.
+    /// What Rig → Helix sends: StageCharts → Helix Native (through Ableton), lit as each message goes out.
     private var helixSection: some View {
         let dest = MIDINetworkSession.default().isEnabled ? "StageCharts out + network" : "StageCharts out"
         let rows: [(key: String, from: String, detail: String, to: String, on: Bool)] = [
             ("snapshot", "Song picked", "per song in the set", "Snapshot · CC 69", helixSnapshots),
             ("guitar", "Guitar chosen", "per set or per song", "Guitar block · CC 14–16", helixGuitarBlock),
-        ] + (midi.helixSent["other"] != nil ? [("other", "Test button", "Settings → Helix", "Knob", true)] : [])
+        ] + (midi.helixSent["other"] != nil ? [("other", "Test button", "Rig → Helix", "Knob", true)] : [])
         return Section {
             ForEach(rows, id: \.key) { r in
                 let sent = midi.helixSent[r.key]
@@ -100,7 +100,7 @@ struct MIDIRoutingMonitor: View {
                 Button("Clear") { midi.clearHelixSent() }.font(.caption)
             }
         } footer: {
-            Text("Set in Settings → Helix. StageCharts sends these itself (they don't come from an input). In Ableton they reach Helix Native through a MIDI track from StageCharts; see Settings → Helix → Ableton setup guide.")
+            Text("Set in Rig → Helix. StageCharts sends these itself (they don't come from an input). In Ableton they reach Helix Native through a MIDI track from StageCharts; see Rig → Helix → Ableton setup guide.")
         }
     }
 

@@ -3,7 +3,7 @@ import UniformTypeIdentifiers
 import ChordProKit
 import StageMIDI
 
-// MARK: - Settings → Helix
+// MARK: - Rig → Helix
 
 @available(iOS 18, macOS 14, *)
 struct HelixSettingsSection: View {
@@ -332,7 +332,7 @@ struct HelixPresetView: View {
                     }
                 } else if !isStadium && catalog == nil {
                     Section {
-                        Label("Choose your Helix presets folder in Settings → Helix first, so StageCharts knows which amps and effects you have.",
+                        Label("Choose your Helix presets folder in Rig → Helix first, so StageCharts knows which amps and effects you have.",
                               systemImage: "exclamationmark.triangle")
                     }
                 }
@@ -507,12 +507,12 @@ struct HelixPresetView: View {
         }
     }
 
-    /// Settings → Helix → Guitars: whether to add the guitar block, and the guitars for Claude.
+    /// Rig → Helix → Guitars: whether to add the guitar block, and the guitars for Claude.
     static var guitarSetup: (Bool, [String]) {
         (UserDefaults.standard.object(forKey: "helixGuitarBlock") as? Bool ?? true, GuitarStore.shared.guitars.map(\.promptLine))
     }
 
-    /// Settings → Helix → Live controls.
+    /// Rig → Helix → Live controls.
     static var liveControls: (Bool, Int, Int) {
         let u = UserDefaults.standard
         return (HelixControls.volumeKnob != nil, u.object(forKey: "helixKnobs") as? Int ?? 3,
@@ -630,7 +630,7 @@ struct HelixPresetView: View {
             guard let stadiumCatalog else { throw HelixError.bad(stadiumError ?? "Helix Stadium's models aren't loaded yet.") }
             return try StadiumBuilder.build(d, catalog: stadiumCatalog, songCount: songs.count, options: .current)
         }
-        guard let catalog else { throw HelixError.bad("Choose your Helix presets folder in Settings → Helix first.") }
+        guard let catalog else { throw HelixError.bad("Choose your Helix presets folder in Rig → Helix first.") }
         let (pedal, knobs, switches) = Self.liveControls
         return try HelixBuilder.build(d, catalog: catalog, songCount: songs.count, volumePedal: pedal,
                                       knobs: knobs, switches: switches, guitarBlock: Self.guitarSetup.0)
@@ -638,7 +638,7 @@ struct HelixPresetView: View {
 
     private func loadHistory() {
         guard history == nil, let f = file ?? set?.helixPreset else { return }
-        // A set's preset for the other Helix (Settings → Helix → Make presets for): design a new one instead.
+        // A set's preset for the other Helix (Rig → Helix → Make presets for): design a new one instead.
         if file == nil, f.hasSuffix(".hsp") != (target == HelixTarget.stadium.rawValue) { return }
         guard let h = HelixHistory.load(file: f, in: library.helixFolder), let cur = h.current else { return }
         history = h
@@ -869,7 +869,7 @@ struct AbletonSetupGuide: View {
                     step(1, "Click MIDI in Ableton's top-right corner (⌘M) to enter MIDI Map mode.")
                     step(2, "Click the Helix Native setting below on the device's mapping list (in the plug-in's expanded parameter view), then press the matching Send button here. Ableton learns it.")
                     step(3, "Click MIDI again to leave MIDI Map mode. Repeat whenever you rebuild the Ableton set.")
-                    mapRow("Snapshot Index", "CC 69", "Recalls each song's snapshot when it opens" + (sendSnapshots ? "" : " (turned off in Settings → Helix)")) {
+                    mapRow("Snapshot Index", "CC 69", "Recalls each song's snapshot when it opens" + (sendSnapshots ? "" : " (turned off in Rig → Helix)")) {
                         midi.sendHelixCC(69, 0)
                     }
                     ForEach(HelixBuilder.guitarKnobs, id: \.knob) { k in
@@ -879,7 +879,7 @@ struct AbletonSetupGuide: View {
                 } header: {
                     Text("2. Map StageCharts' messages (channel \(channel))")
                 } footer: {
-                    Text("The channel is the Helix Native MIDI channel in Settings → Helix. Each Send button sends that message once (snapshot 1, or the middle value for a guitar knob).")
+                    Text("The channel is the Helix Native MIDI channel in Rig → Helix. Each Send button sends that message once (snapshot 1, or the middle value for a guitar knob).")
                 }
 
                 Section {
@@ -895,12 +895,12 @@ struct AbletonSetupGuide: View {
                 } header: {
                     Text("3. Map your own controller (once)")
                 } footer: {
-                    Text("In MIDI Map mode, click each Helix Native Knob or Switch, then move the pedal, knob or switch on your controller. AI presets assign these the same way every time, so the map never changes; each preset lists what they do under Live controls. Counts come from Settings → Helix → Live controls.")
+                    Text("In MIDI Map mode, click each Helix Native Knob or Switch, then move the pedal, knob or switch on your controller. AI presets assign these the same way every time, so the map never changes; each preset lists what they do under Live controls. Counts come from Rig → Helix → Live controls.")
                 }
 
                 Section {
                     step(1, "Open a song in a set that has a Helix preset: Helix Native should change snapshot.")
-                    step(2, "Settings → MIDI → monitor shows each message StageCharts sent, e.g. \"→ sent CC 69 = 0 ch \(channel)\".")
+                    step(2, "Rig → MIDI monitor shows each message StageCharts sent, e.g. \"→ sent CC 69 = 0 ch \(channel)\".")
                     step(3, "Nothing happens? Check Remote is on for the StageCharts input, the MIDI track's Monitor is In, and the channel here matches the one you mapped.")
                 } header: {
                     Text("4. Check it")
@@ -935,7 +935,7 @@ struct AbletonSetupGuide: View {
 }
 
 
-/// Settings → Helix → Morningstar MC8: label the StageCharts bank's switch presets for each song.
+/// Rig → Helix → Morningstar MC8: label the StageCharts bank's switch presets for each song.
 struct MC8Section: View {
     @EnvironmentObject var midi: MIDIController
     @ObservedObject private var mc8 = MC8Link.shared
@@ -961,7 +961,7 @@ struct MC8Section: View {
         } header: {
             Text("Switch names")
         } footer: {
-            Text("When a song opens, StageCharts names the presets you chose for the Helix switches (Settings → Morningstar) after the effects the song's Helix preset put on them, with OFF / ON showing the switch's position (e.g. “Scream OFF”, “Scream ON”). Names are only sent while the controller is on the “\(bank)” bank, and aren't saved, so other banks are never changed. Close the Morningstar Editor while playing – it can undo the names.")
+            Text("When a song opens, StageCharts names the presets you chose for the Helix switches (Rig → Morningstar) after the effects the song's Helix preset put on them, with OFF / ON showing the switch's position (e.g. “Scream OFF”, “Scream ON”). Names are only sent while the controller is on the “\(bank)” bank, and aren't saved, so other banks are never changed. Close the Morningstar Editor while playing – it can undo the names.")
         }
     }
 }

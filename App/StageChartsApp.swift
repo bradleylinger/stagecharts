@@ -26,6 +26,14 @@ struct StageChartsApp: App {
 
     init() {
         let lib = SongLibrary(), auth = GoogleAuth(), pAuth = PlanningCenterAuth()
+        let m = MIDIController(), b = BandSync()
+        _midi = StateObject(wrappedValue: m)
+        _band = StateObject(wrappedValue: b)
+        if #available(iOS 18, macOS 14, *) {
+            _sessionBox = StateObject(wrappedValue: SessionBox(PerformSession(library: lib, midi: m, band: b)))
+        } else {
+            _sessionBox = StateObject(wrappedValue: SessionBox(nil))
+        }
         _pcoAuth = StateObject(wrappedValue: pAuth)
         _pco = StateObject(wrappedValue: PlanningCenterSync(auth: pAuth, library: lib))
         _library = StateObject(wrappedValue: lib)
@@ -33,8 +41,11 @@ struct StageChartsApp: App {
         _drive = StateObject(wrappedValue: GoogleDriveSync(auth: auth, library: lib))
         _importer = StateObject(wrappedValue: AutoImporter(library: lib))
     }
-    @StateObject private var midi = MIDIController()
-    @StateObject private var band = BandSync()
+    @StateObject private var midi: MIDIController
+    @StateObject private var band: BandSync
+    /// What's on stage (iPadOS 18+ / macOS 14+), kept for the whole app rather than one screen.
+    @StateObject private var sessionBox: SessionBox
+    @StateObject private var workspace = WorkspaceModel()
     #if os(macOS)
     private let updater = AppUpdater()
     #endif
@@ -126,8 +137,11 @@ struct StageChartsApp: App {
         #endif
     }
     @ViewBuilder private var normalRoot: some View {
-        if #available(iOS 18, macOS 14, *), !UserDefaults.standard.bool(forKey: "bandViewerMode") {
-            ContentView()
+        if #available(iOS 18, macOS 14, *), !UserDefaults.standard.bool(forKey: "bandViewerMode"),
+           let session = sessionBox.session as? PerformSession {
+            RootView()
+                .environmentObject(session)
+                .environmentObject(workspace)
         } else {
             ViewerRootView()
         }
@@ -296,4 +310,11 @@ struct StageChartsApp: App {
         band.onTurn = { [midi] down in midi.send(down ? .pageDown : .pageUp) }
         midi.onPageTurn = { [band] down in band.sendTurn(down: down) }
     }
+}
+
+/// Holds the PerformSession without naming its type in a stored property (it needs iPadOS 18; the app runs on 15).
+@MainActor
+final class SessionBox: ObservableObject {
+    let session: AnyObject?
+    init(_ session: AnyObject?) { self.session = session }
 }

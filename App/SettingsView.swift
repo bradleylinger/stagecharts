@@ -20,11 +20,15 @@ struct SettingsView: View {
     @AppStorage("chartColumns") private var columnsRaw = ChartColumns.auto.rawValue
     @AppStorage(PageTurn.storageKey) private var pageTurnRaw = PageTurn.scroll.rawValue
     var showsDoneButton = true
+    /// Which pages: the app's preferences (Settings), or the Rig workspace's devices, song rules and MIDI.
+    var scope: Scope = .preferences
+    enum Scope { case preferences, rig }
     @State private var pickingFolder = false
     @State private var folderError: String?
 
     @State private var showCCLIReport = false
     @AppStorage("chordTapHelp") private var chordTapHelp = true
+    @AppStorage(DeviceRole.key) private var deviceRole = DeviceRole.lead.rawValue
     @AppStorage(TuningSetting.key) private var guitarTuning = GuitarTuning.standard.name
 
     // MARK: Categories
@@ -119,9 +123,18 @@ struct SettingsView: View {
         }
         var section: String {
             switch self {
-            case .display, .library, .songs, .planningCenter, .band, .rules, .tempo, .audio: return "General"
+            case .display, .library, .songs, .planningCenter, .band, .tempo, .audio: return "General"
             case .helix, .morningstar, .backingTracks, .mixer, .switchers: return "Devices"
-            case .connections, .monitor, .map, .rig: return "Advanced"
+            case .rules: return "Song rules"
+            case .connections, .monitor, .map, .rig: return "MIDI"
+            }
+        }
+        /// Where the page lives: Settings, the Rig workspace, or (mixer, switchers) Production → Setup.
+        var scope: Scope? {
+            switch self {
+            case .display, .library, .songs, .planningCenter, .band, .tempo, .audio: return .preferences
+            case .helix, .morningstar, .backingTracks, .rules, .connections, .monitor, .map, .rig: return .rig
+            case .mixer, .switchers: return nil
             }
         }
         /// The device this page belongs to (shown only once that device is added).
@@ -160,17 +173,23 @@ struct SettingsView: View {
     @State private var search = ""
     private var visibleCategories: [Category] {
         let q = search.trimmingCharacters(in: .whitespaces).lowercased()
-        let shown = Category.allCases.filter { $0.device.map(devices.contains) ?? true }
+        let shown = Category.allCases.filter { $0.scope == scope && ($0.device.map(devices.contains) ?? true) }
         guard !q.isEmpty else { return shown }
         return shown.filter { ($0.title + " " + $0.keywords).lowercased().contains(q) }
     }
 
+    /// Where to land after a device is removed.
+    private var homeCategory: Category { scope == .rig ? .rules : .display }
+
+    /// The list of pages shows from the start (a portrait iPad would otherwise hide it).
+    @State private var columns: NavigationSplitViewVisibility = .all
+
     var body: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $columns) {
             List(selection: $page) {
-                ForEach(["General", "Devices", "Advanced"], id: \.self) { group in
+                ForEach(scope == .rig ? ["Devices", "Song rules", "MIDI"] : ["General"], id: \.self) { group in
                     let items = visibleCategories.filter { $0.section == group }
-                    if !items.isEmpty || (group == "Devices" && search.isEmpty) {
+                    if !items.isEmpty || (group == "Devices" && search.isEmpty && scope == .rig) {
                         Section(group) {
                             ForEach(items) { c in
                                 NavigationLink(value: c.rawValue) { CategoryLabel(category: c) }
@@ -192,6 +211,7 @@ struct SettingsView: View {
                 }
                 // At the end of the list, so it scrolls with it (a bottom inset overlapped the last rows on the Mac
                 // and could sit hidden under the sheet's edge on iPad).
+                if scope == .preferences {
                 Text("StageCharts \(BandSync.appVersion)")
                     .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                     .frame(maxWidth: .infinity)
@@ -199,9 +219,10 @@ struct SettingsView: View {
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
                     .selectionDisabled()
+                }
             }
-            .searchable(text: $search, placement: .sidebar, prompt: "Search settings")
-            .navigationTitle("Settings")
+            .searchable(text: $search, placement: .sidebar, prompt: scope == .rig ? "Search the rig" : "Search settings")
+            .navigationTitle(scope == .rig ? "Rig" : "Settings")
             #if os(macOS)
             .navigationSplitViewColumnWidth(min: 200, ideal: 220)
             #endif
@@ -215,7 +236,7 @@ struct SettingsView: View {
         } detail: {
             NavigationStack {
                 if let id = customDeviceID {
-                    Form { CustomDeviceView(id: id) { category = .display } }
+                    Form { CustomDeviceView(id: id) { category = homeCategory } }
                         .formStyle(.grouped)
                         .navigationTitle(rigStore.profile.customDevices.first { $0.id == id }?.name ?? "Device")
                 } else if let category {
@@ -229,11 +250,12 @@ struct SettingsView: View {
             guard category == nil else { return }
             if let i = ProcessInfo.processInfo.arguments.firstIndex(of: "-settingsCategory"),       // testing
                i + 1 < ProcessInfo.processInfo.arguments.count,
-               let c = Category(rawValue: ProcessInfo.processInfo.arguments[i + 1]) { category = c; return }
+               let c = Category(rawValue: ProcessInfo.processInfo.arguments[i + 1]), c.scope == scope { category = c; return }
+            let first: Category = scope == .rig ? (visibleCategories.first ?? .rules) : .display
             #if os(iOS)
-            if UIDevice.current.userInterfaceIdiom != .phone { category = .display }
+            if UIDevice.current.userInterfaceIdiom != .phone { category = first }
             #else
-            category = .display
+            category = first
             #endif
         }
         .onChange(of: search) { _, _ in
@@ -421,7 +443,7 @@ struct SettingsView: View {
         Section {
             Button("Remove \(k.title)", role: .destructive) {
                 devices.remove(k)
-                category = .display
+                category = homeCategory
             }
         } footer: {
             Text("Hides this page and stops StageCharts sending to the \(k.title). Its settings are kept: add it again to bring them back.")
@@ -495,7 +517,14 @@ struct SettingsView: View {
         }
     }
 
-    private var bandSection: some View {
+    @ViewBuilder private var bandSection: some View {
+        Section {
+            Picker("This device is for", selection: $deviceRole) {
+                ForEach(DeviceRole.allCases) { Text($0.title).tag($0.rawValue) }
+            }
+        } footer: {
+            Text((DeviceRole(rawValue: deviceRole) ?? .lead).blurb + " Changes which workspaces show.")
+        }
         Section {
             Picker("This device", selection: $band.role) {
                 ForEach(BandSync.Role.allCases) { Text($0.title).tag($0) }

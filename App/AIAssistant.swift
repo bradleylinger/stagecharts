@@ -16,7 +16,7 @@ enum AIError: LocalizedError {
     case noKey, api(String), refused, empty, unsupported(String)
     var errorDescription: String? {
         switch self {
-        case .noKey: return "Add your Anthropic API key in Settings → AI first."
+        case .noKey: return "Add your Anthropic API key in Settings → SongSelect & AI first."
         case .api(let m): return m
         case .refused: return "Claude declined this request."
         case .empty: return "Claude didn't return a chart. Try again."
@@ -110,7 +110,7 @@ enum Claude {
         if let http = response as? HTTPURLResponse, http.statusCode != 200 {
             let msg = (json["error"] as? [String: Any])?["message"] as? String ?? "HTTP \(http.statusCode)"
             switch http.statusCode {
-            case 401: throw AIError.api("The API key wasn't accepted. Check it in Settings → AI.")
+            case 401: throw AIError.api("The API key wasn't accepted. Check it in Settings → SongSelect & AI.")
             case 429: throw AIError.api("Too many requests right now – wait a minute and try again.")
             default: throw AIError.api("Claude: \(msg)")
             }

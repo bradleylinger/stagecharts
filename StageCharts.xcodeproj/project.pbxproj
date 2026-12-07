@@ -27,9 +27,11 @@
 		3E5E1B8230DD2B52B1CDF795 /* PDFSongs.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1A5BA7E448D4DA7AF76F21D /* PDFSongs.swift */; };
 		42133876C6B29C1C420DD3A4 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0A2D639B81A1C3613FF5C3 /* SettingsView.swift */; };
 		43F35AA5022AA0A6EF0ACD7C /* BandSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC1571D3EF446C71B43A48CF /* BandSync.swift */; };
+		45C872C6455D03F76D75DCDD /* Workspaces.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C02A469A397CB1D5DCEEF3B /* Workspaces.swift */; };
 		463DDD461CC8CF7012C73666 /* ChartStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21A29976A890994F13ECF760 /* ChartStyle.swift */; };
 		46BBE3B6C91C5235101FC71A /* MixerViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = E33E650DE78A07C961E11D7A /* MixerViews.swift */; };
 		47656FF92713AEB99CA09BDB /* ControllerSections.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59CA50438F4DB4E4AB0E54B7 /* ControllerSections.swift */; };
+		47D4B565640D21BEA5AAE6E8 /* PerformSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4D6D3E63834D86A300954BD /* PerformSession.swift */; };
 		4934A8F65DE2E7A994538AFD /* Sparkle in Frameworks */ = {isa = PBXBuildFile; platformFilters = (macos, ); productRef = F841BDEAD333172A85B8241D /* Sparkle */; };
 		4B5A3B0303CD7B2C7E4F965F /* LinkKit.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = FDC6C22DF82DE8963B7F00D2 /* LinkKit.xcframework */; platformFilters = (ios, ); };
 		4F34FA092D94C5350448D441 /* House Of The Lord-chords-Bb.pdf in Resources */ = {isa = PBXBuildFile; fileRef = 4547B3556E743C036C9499A3 /* House Of The Lord-chords-Bb.pdf */; };
@@ -57,6 +59,7 @@
 		8D603252BE575B1EA6BA8D10 /* Build My Life-chords-G.pdf in Resources */ = {isa = PBXBuildFile; fileRef = 79304C82310916CD77B2D8AA /* Build My Life-chords-G.pdf */; };
 		8E36E14CEA02648C844A2E2D /* StageMIDI in Frameworks */ = {isa = PBXBuildFile; productRef = 174C2B55B804072679122DFB /* StageMIDI */; };
 		91E4FEA2B78FC52C09672767 /* Helix.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA99902CD7D40BE180FA742 /* Helix.swift */; };
+		93EC36B9867E09F9BD9DD667 /* PlanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D69EE07A8FF3FB4E3BA0ECA /* PlanView.swift */; };
 		9568F080B46CC2BBB7C9EA0A /* MIDIRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = F61072584D1025027F4B4F1E /* MIDIRouter.swift */; };
 		980C736625D4D45AC311731A /* HelixControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95B4C1866A796441E7256D37 /* HelixControls.swift */; };
 		98C9B59C2C8F432C3B80A56B /* SongLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 091B996D7D21DDF52EDF2838 /* SongLibrary.swift */; };
@@ -98,6 +101,7 @@
 		06C7608B97160325CB244EA2 /* LinkSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkSession.swift; sourceTree = "<group>"; };
 		091B996D7D21DDF52EDF2838 /* SongLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongLibrary.swift; sourceTree = "<group>"; };
 		0A1DCCB6F35B8956361516AF /* PageTurn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PageTurn.swift; sourceTree = "<group>"; };
+		0D69EE07A8FF3FB4E3BA0ECA /* PlanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanView.swift; sourceTree = "<group>"; };
 		0E3FF0249C1A90A7C93AF814 /* PlanningCenterViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanningCenterViews.swift; sourceTree = "<group>"; };
 		1669DC711DD54201DAD6ED78 /* AIViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIViews.swift; sourceTree = "<group>"; };
 		188AD18ACA037E4C924A1943 /* This Is How I Thank The Lord-chords-G.pdf */ = {isa = PBXFileReference; lastKnownFileType = image.pdf; path = "This Is How I Thank The Lord-chords-G.pdf"; sourceTree = "<group>"; };
@@ -141,6 +145,7 @@
 		859BE08F0055F03AFF7F6159 /* PadPacks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PadPacks.swift; sourceTree = "<group>"; };
 		85DF11484BEEE6BFEB620B20 /* Viewer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Viewer.swift; sourceTree = "<group>"; };
 		8A468E4AEE93F9977B5A332E /* SongView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongView.swift; sourceTree = "<group>"; };
+		8C02A469A397CB1D5DCEEF3B /* Workspaces.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Workspaces.swift; sourceTree = "<group>"; };
 		95B4C1866A796441E7256D37 /* HelixControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HelixControls.swift; sourceTree = "<group>"; };
 		9DD48E38F5779A4CEB59D3CB /* I'm So Blessed-chords-D.pdf */ = {isa = PBXFileReference; lastKnownFileType = image.pdf; path = "I'm So Blessed-chords-D.pdf"; sourceTree = "<group>"; };
 		9E9BDFB037C4244B90B476FC /* Printing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Printing.swift; sourceTree = "<group>"; };
@@ -165,6 +170,7 @@
 		D4754DED750B103E506C7916 /* StageCharts-macOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "StageCharts-macOS.entitlements"; sourceTree = "<group>"; };
 		DC4438900E261297DD1A442D /* BluetoothMIDI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BluetoothMIDI.swift; sourceTree = "<group>"; };
 		E33E650DE78A07C961E11D7A /* MixerViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MixerViews.swift; sourceTree = "<group>"; };
+		E4D6D3E63834D86A300954BD /* PerformSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PerformSession.swift; sourceTree = "<group>"; };
 		E92A427FF2374D1A85B4F4DF /* StageCharts-iOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "StageCharts-iOS.entitlements"; sourceTree = "<group>"; };
 		EAACFE9F57E93F1F9E143B57 /* PlaybackSyncView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackSyncView.swift; sourceTree = "<group>"; };
 		EAC8109AF3F38CCE238F1A25 /* MIDIRouteMap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MIDIRouteMap.swift; sourceTree = "<group>"; };
@@ -295,8 +301,10 @@
 				A6A5D5501A7E5A7362C53E44 /* PadSynth.swift */,
 				0A1DCCB6F35B8956361516AF /* PageTurn.swift */,
 				F1A5BA7E448D4DA7AF76F21D /* PDFSongs.swift */,
+				E4D6D3E63834D86A300954BD /* PerformSession.swift */,
 				9FA41802BA95D6B5FB367833 /* PlanningCenter.swift */,
 				0E3FF0249C1A90A7C93AF814 /* PlanningCenterViews.swift */,
+				0D69EE07A8FF3FB4E3BA0ECA /* PlanView.swift */,
 				64D26BC6C6E3018DC56ED470 /* PlaybackSyncEngine.swift */,
 				EAACFE9F57E93F1F9E143B57 /* PlaybackSyncView.swift */,
 				9E9BDFB037C4244B90B476FC /* Printing.swift */,
@@ -319,6 +327,7 @@
 				75854DD51E5126C7AD806B3B /* Switchers.swift */,
 				06198FDD7AFACE55723B1A67 /* SwitcherViews.swift */,
 				85DF11484BEEE6BFEB620B20 /* Viewer.swift */,
+				8C02A469A397CB1D5DCEEF3B /* Workspaces.swift */,
 				0087A5A3E4DAF78877D8496C /* Resources */,
 			);
 			path = App;
@@ -489,6 +498,8 @@
 				321B6A12F6BAD3CE52A6C706 /* PadPacks.swift in Sources */,
 				D10965D3D872F536B121D518 /* PadSynth.swift in Sources */,
 				99459916D318ACB44D7E4D47 /* PageTurn.swift in Sources */,
+				47D4B565640D21BEA5AAE6E8 /* PerformSession.swift in Sources */,
+				93EC36B9867E09F9BD9DD667 /* PlanView.swift in Sources */,
 				6D300F5B43EDBAF337BD12DC /* PlanningCenter.swift in Sources */,
 				B7B4CBA6AE0BAB48C245B3FD /* PlanningCenterViews.swift in Sources */,
 				21E310C2C080D23C286791D1 /* PlaybackSyncEngine.swift in Sources */,
@@ -510,6 +521,7 @@
 				EE8D50D6699336D38D9FE9F8 /* SwitcherViews.swift in Sources */,
 				17011D238047971AEE12DE62 /* Switchers.swift in Sources */,
 				834E05197C2DBE3C8BD7938D /* Viewer.swift in Sources */,
+				45C872C6455D03F76D75DCDD /* Workspaces.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

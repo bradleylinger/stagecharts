@@ -218,3 +218,56 @@ struct SetDetailsSheet: View {
         return cal.nextDate(after: today, matching: DateComponents(weekday: 1), matchingPolicy: .nextTime) ?? today
     }
 }
+
+// MARK: - Song rows (Plan and Perform)
+
+/// A song's title, then its key (with the set's key and capo, or a follower's own capo), tempo in a set, and artist.
+@available(iOS 17, macOS 14, *)
+struct SongRowLabel: View {
+    let file: SongFile
+    var item: SetItem? = nil
+    @EnvironmentObject private var library: SongLibrary
+    @EnvironmentObject private var band: BandSync
+    @AppStorage(FollowerCapo.storageKey) private var followerCaposRaw = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(file.song.title).font(.headline)
+            HStack(spacing: 8) {
+                if let key = keyText { Text(key).foregroundStyle(key.contains("Capo") ? Color.red : Color.orange) }
+                if let a = file.song.artists.first { Text(a).lineLimit(1) }
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+    }
+
+    private var keyText: String? {
+        guard let k = file.song.key else { return nil }
+        let s = library.settings(for: file.id)
+        let semis = item?.semitones ?? s.semitones
+        let capo = band.role == .follow ? FollowerCapo.capo(for: file.id, in: followerCaposRaw) : (item?.capo ?? s.capo)
+        var parts = [k.transposed(by: semis).description]
+        if capo > 0 { parts.append("Capo \(capo)") }
+        if item != nil, let bpm = library.tempo(for: file) { parts.append("\(bpm) BPM") }
+        return parts.joined(separator: " · ")
+    }
+}
+
+/// The set's date and a pencil to rename it or change the date (a set list's section header).
+@available(iOS 17, macOS 14, *)
+struct SetDateHeader: View {
+    let set: SetList
+    let edit: () -> Void
+    var body: some View {
+        HStack {
+            Text(set.dateText ?? "No date")
+            Spacer()
+            Button(action: edit) {
+                Label("Rename or change date", systemImage: "pencil").labelStyle(.iconOnly)
+            }
+            .buttonStyle(.borderless)
+            .help("Rename this set or change its date")
+        }
+    }
+}

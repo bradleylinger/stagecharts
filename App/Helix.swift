@@ -19,7 +19,7 @@ enum HelixError: LocalizedError {
         switch self {
         case .noPresets: return "No Helix presets (.hlx or .hls) were found in that folder."
         case .noNativePreset: return "None of those presets came from Helix Native. Export at least one preset from Helix Native into the folder."
-        case .noCatalog: return "Choose your Helix presets folder in Settings → Helix first."
+        case .noCatalog: return "Choose your Helix presets folder in Rig → Helix first."
         case .bad(let m): return m
         }
     }
@@ -867,11 +867,11 @@ enum HelixBuilder {
     /// The highest knob Claude may use (Knobs 14–16 are the guitar's when the guitar block is on).
     static func lastAIKnob(_ knobs: Int, guitarBlock: Bool) -> Int { guitarBlock ? min(knobs, 13) : knobs }
 
-    /// Settings → Helix → Levels: bring amp channel volumes and cab levels up to where hand-built presets sit.
+    /// Rig → Helix → Levels: bring amp channel volumes and cab levels up to where hand-built presets sit.
     static var evenLevels: Bool { UserDefaults.standard.object(forKey: "helixEvenLevels") as? Bool ?? true }
     /// The preset's output level in dB (the main output block's gain), to match hand-built presets.
     static var outputLevel: Double { UserDefaults.standard.double(forKey: "helixOutputLevel") }
-    /// Both DSPs (Settings → Helix → Layout); where DSP 2 starts is HelixControls.layout.
+    /// Both DSPs (Rig → Helix → Layout); where DSP 2 starts is HelixControls.layout.
     static var twoDSP: Bool { HelixControls.layout != .oneDSP }
     /// The loudest snapshot's amp channel volume after evening out (hand-built presets sit around 0.9).
     static let levelTarget = 0.85
@@ -954,7 +954,7 @@ enum HelixBuilder {
 
         // With both DSPs: the pedals before the first amp on DSP 1, the amp and everything after it on DSP 2 (an amp
         // inside a split path takes the whole split along). Each DSP has 8 positions.
-        // Where DSP 2 starts: the block Claude chose (Settings → Helix → Layout), else the first amp.
+        // Where DSP 2 starts: the block Claude chose (Rig → Helix → Layout), else the first amp.
         let second: (Kept) -> Bool
         if HelixControls.layout == .claude, let s = design.secondStart { second = { $0.index >= s } }
         else { second = { isAmp($0.model.id) } }
@@ -1156,7 +1156,7 @@ enum HelixBuilder {
                 controlNames.append("Knob \(c.number): \(label(bi)) \(c.param) (\(HelixCatalog.short(lo))–\(HelixCatalog.short(hi)))")
             }
         }
-        // Knobs with a job of their own (Settings → Helix → Live controls), if Claude didn't already assign them.
+        // Knobs with a job of their own (Rig → Helix → Live controls), if Claude didn't already assign them.
         for (n, role) in roles.sorted(by: { $0.key < $1.key }) where role != .volume && slots[n - 1] == nil {
             let pick = kept.indices.lazy.compactMap { bi -> (Int, String)? in
                 guard role.fits(native: kept[bi].model.id, category: kept[bi].model.category) else { return nil }

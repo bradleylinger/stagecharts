@@ -14,6 +14,9 @@ struct SongView: View {
     let file: SongFile
     var setID: UUID? = nil          // when opened from a set list, key/capo come from the set item
     var itemID: UUID? = nil
+    /// Plan workspace: a look at the chart only. Doesn't change the live tempo, scroll the band, turn pages from
+    /// MIDI or move to another song.
+    var preview = false
 
     @State private var currentSection = -1
     @State private var position = ScrollPosition(edge: .top)
@@ -138,6 +141,7 @@ struct SongView: View {
         }
         // MIDI clock (send mode) follows the song on screen.
         .task(id: "\(file.id)|\(library.tempo(for: file) ?? 0)|\(file.song.time ?? "")|\(currentKey?.description ?? "")|\(library.settings(for: file.id).audio?.signature ?? "")") {
+            guard !preview else { return }
             midi.songTempoChanged(library.tempo(for: file), songID: file.id, time: file.song.time, key: currentKey,
                                   choices: library.settings(for: file.id).audio)
         }
@@ -174,14 +178,14 @@ struct SongView: View {
                        onConvertWithAI: file.pdfURL.map { u in ["pdf", "jpg", "jpeg", "png", "heic", "gif", "webp", "tif", "tiff"]
                            .contains(u.pathExtension.lowercased()) } == true ? { showAIConvert = true } : nil)
             Divider()
-            PDFKitView(url: url, command: midi.command)
+            PDFKitView(url: url, command: preview ? nil : midi.command)
         }
         .offset(x: swipeOffset)
         .simultaneousGesture(songSwipe)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if let next = nextUp {
                 NextUpBar(position: next.position, total: next.total, next: next.song, size: size, style: style,
-                          onTap: { midi.sendLocal(.nextSong) },
+                          onTap: { if !preview { midi.sendLocal(.nextSong) } },
                           onTransition: transitionPair == nil ? nil : { showTransition = true },
                           transition: chosenTransitionChords, transitionNote: chosenTransitionNote)
             }
@@ -282,7 +286,7 @@ struct SongView: View {
                               container: g.containerSize.height, insetTop: g.contentInsets.top)
             } action: { _, new in
                 metrics = new
-                if new.maxOffset > 0 { band.sendScroll(Double(min(1, max(0, new.offset / new.maxOffset)))) }
+                if new.maxOffset > 0 && !preview { band.sendScroll(Double(min(1, max(0, new.offset / new.maxOffset)))) }
             }
         }
         .background(style.background.ignoresSafeArea())
@@ -291,7 +295,7 @@ struct SongView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if let next = nextUp, !marking {
                 NextUpBar(position: next.position, total: next.total, next: next.song, size: size, style: style,
-                          onTap: { midi.sendLocal(.nextSong) },
+                          onTap: { if !preview { midi.sendLocal(.nextSong) } },
                           onTransition: transitionPair == nil ? nil : { showTransition = true },
                           transition: chosenTransitionChords, transitionNote: chosenTransitionNote)
             }
@@ -329,6 +333,7 @@ struct SongView: View {
         // so page turns from a pedal would be dropped while Settings is open. dropFirst: the publisher repeats the
         // last command when a song opens, and a song must open at the top, not replay the last page turn.
         .onReceive(midi.$command.dropFirst().compactMap { $0 }) { cmd in
+            guard !preview else { return }
             perform(cmd.action, sectionCount: song.sections.count)
         }
         .toolbar { toolbar(sectionCount: song.sections.count) }
@@ -392,7 +397,10 @@ struct SongView: View {
                 let horizontal = v.startLocation.x > 30 && abs(dx) > abs(dy) * 1.5
                 let switching = horizontal && (abs(dx) > 70 || abs(predicted) > 160)
                 if !switching { withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { swipeOffset = 0 } }
-                guard switching else { return }
+                guard switching, !preview else {
+                    if preview { withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { swipeOffset = 0 } }
+                    return
+                }
                 midi.sendLocal(dx < 0 ? .nextSong : .previousSong)
             }
     }
@@ -617,7 +625,7 @@ struct SongView: View {
                 // shortcuts live in the chart's background here; in the toolbar they took up empty slots.)
                 if file.song.source.isTransposable { keyMenu }
                 capoMenu
-                ClickToolbarButton(audio: midi.audio)
+                if !preview { ClickToolbarButton(audio: midi.audio) }
                 phoneMoreMenu
             } else {
                 // Page-turner pedals send arrow keys: kept as hidden shortcuts, no toolbar buttons.
@@ -634,10 +642,12 @@ struct SongView: View {
                 }
                 .help("Song tempo (BPM), time signature, and this song's click and pad settings")
 
-                ClickToolbarButton(audio: midi.audio)
-                PadToolbarButton(audio: midi.audio)
-                MixerToolbarButton(showing: $showMixer)
-                SwitcherToolbarButton(showing: $showSwitcher)
+                if !preview {
+                    ClickToolbarButton(audio: midi.audio)
+                    PadToolbarButton(audio: midi.audio)
+                    MixerToolbarButton(showing: $showMixer)
+                    SwitcherToolbarButton(showing: $showSwitcher)
+                }
 
                 #if os(iOS)
                 if file.pdfURL == nil {
@@ -732,10 +742,12 @@ struct SongView: View {
             Button { editingInfo = true } label: {
                 Label("Tempo, click & pad… (\(tempoLabel))", systemImage: "slider.horizontal.3")
             }
-            Button(midi.audio.padOn ? "Stop the pad" : "Start the pad",
-                   systemImage: midi.audio.padOn ? "stop.fill" : "waveform.circle") { midi.audio.togglePad() }
-            Button("Mixer…", systemImage: "slider.vertical.3") { showMixer = true }
-            if !SwitcherStore.shared.switchers.isEmpty {
+            if !preview {
+                Button(midi.audio.padOn ? "Stop the pad" : "Start the pad",
+                       systemImage: midi.audio.padOn ? "stop.fill" : "waveform.circle") { midi.audio.togglePad() }
+                Button("Mixer…", systemImage: "slider.vertical.3") { showMixer = true }
+            }
+            if !preview && !SwitcherStore.shared.switchers.isEmpty {
                 Button("Video switchers…", systemImage: "rectangle.on.rectangle") { showSwitcher = true }
             }
             Divider()

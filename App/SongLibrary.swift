@@ -492,8 +492,9 @@ final class SongLibrary: ObservableObject {
     func setList(id: UUID?) -> SetList? { setLists.first { $0.id == id } }
 
     @discardableResult
-    func createSet(name: String, date: Date = Date(), songIDs: [String] = []) -> SetList {
-        let set = SetList(name: name, date: date, items: songIDs.map { SetItem(songID: $0) })
+    func createSet(name: String, date: Date? = Date(), songIDs: [String] = []) -> SetList {
+        var set = SetList(name: name, date: date ?? Date(), items: songIDs.map { SetItem(songID: $0) })
+        if date == nil { set.undated = true }
         setLists.append(set)
         setLists.sort { $0.date > $1.date }
         saveSetLists()
@@ -503,6 +504,15 @@ final class SongLibrary: ObservableObject {
     func updateSet(_ id: UUID, _ change: (inout SetList) -> Void) {
         guard let i = setLists.firstIndex(where: { $0.id == id }) else { return }
         change(&setLists[i])
+        saveSetLists()
+    }
+
+    /// Renames a set and sets or clears its service date (keeps the list in date order).
+    func setDetails(_ id: UUID, name: String, date: Date?) {
+        guard let i = setLists.firstIndex(where: { $0.id == id }) else { return }
+        setLists[i].name = name
+        if let date { setLists[i].date = date; setLists[i].undated = nil } else { setLists[i].undated = true }
+        setLists.sort { $0.date > $1.date }
         saveSetLists()
     }
 

@@ -35,9 +35,10 @@ struct ContentView: View {
     @State private var playbackSyncSet: SetList?
     @State private var pickingPhoto = false
     @State private var photoItem: PhotosPickerItem?
-    @State private var newSetName = ""
-    @State private var showNewSet = false
-    @State private var pendingSongForNewSet: String?
+    @State private var setDetails: SetDetailsTarget?
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    #endif
     @State private var addingToSet: SetList?
     @State private var columnVisibility: NavigationSplitViewVisibility = ProcessInfo.processInfo.arguments.contains("-showSidebar") ? .all : .automatic
     /// Direction of the last next/previous move: the new song slides in from that side (0 = crossfade).
@@ -104,6 +105,13 @@ struct ContentView: View {
             .navigationSplitViewColumnWidth(min: 260, ideal: 320)
             .navigationTitle(activeSet?.name ?? "Library")
             .toolbar {
+                #if os(iOS)
+                if listFirst {   // the song screen's Settings button isn't on screen while the list is
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button { showSettings = true } label: { Label("Settings", systemImage: "gearshape") }
+                    }
+                }
+                #endif
                 ToolbarItem {
                     Menu {
                         Button("Import songs…", systemImage: "square.and.arrow.down") { importing = true }
@@ -124,7 +132,7 @@ struct ContentView: View {
                         Button("Upgrade from SongSelect (\(importer.upgradeCandidates.count))…", systemImage: "arrow.up.circle") {
                             showUpgradeQueue = true
                         }
-                        Button("New set list…", systemImage: "music.note.list") { pendingSongForNewSet = nil; startNewSet() }
+                        Button("New set list…", systemImage: "music.note.list") { setDetails = SetDetailsTarget() }
                         Button("New set list from text…", systemImage: "sparkles") { buildingSetFromText = true }
                         if pcoAuth.isSignedIn && pcoImport {
                             Button("Import from Planning Center…", systemImage: "calendar.badge.plus") { pickingPlan = true }
@@ -137,6 +145,7 @@ struct ContentView: View {
                         if let set = activeSet {
                             Divider()
                             Button("Add songs to “\(set.name)”…", systemImage: "text.badge.plus") { addingToSet = set }
+                            Button("Rename or change date…", systemImage: "pencil") { setDetails = SetDetailsTarget(setID: set.id) }
                             ShareLink(item: SharedSetFile(name: set.name) { try library.exportSetBundle(set) },
                                       preview: SharePreview("\(set.name) – set list")) {
                                 Label("Send set list…", systemImage: "ipad.and.arrow.forward")
@@ -244,7 +253,8 @@ struct ContentView: View {
         .onReceive(midi.$command.compactMap { $0 }) { handleMIDI($0) }   // also while a sheet is open
         .onChange(of: activeSetRaw) { _, _ in
             // Keep a song that's in the new list (e.g. the band leader's pick that came with its set).
-            if !orderedSelections.contains(selection ?? "") { selectFirst() }
+            // On iPhone stay on the list rather than jumping into its first song.
+            if !orderedSelections.contains(selection ?? "") { if listFirst { selection = nil } else { selectFirst() } }
             leadSendSet()
         }
         .onChange(of: selection) { _, new in selectionChanged(new) }
@@ -276,12 +286,15 @@ struct ContentView: View {
                                                       set: { if !$0 { library.lastError = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(library.lastError ?? "") }
-        .alert("New set list", isPresented: $showNewSet) {
-            TextField("Name", text: $newSetName)
-            Button("Create") { createSet() }
-            Button("Cancel", role: .cancel) {}
+        .sheet(item: $setDetails) { t in
+            SetDetailsSheet(target: t) { id in activeSetRaw = id.uuidString }
         }
-        .onAppear { if selection == nil { selectFirst() } }
+        .onAppear {
+            if selection == nil && !listFirst { selectFirst() }
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("-setDetails") { setDetails = SetDetailsTarget(setID: activeSet?.id) }
+            #endif
+        }
         .onOpenURL { url in openReceived(url) }
     }
 
@@ -376,7 +389,15 @@ struct ContentView: View {
                 .foregroundStyle(Color.accentColor)
                 .selectionDisabled()
             } header: {
-                Text(set.date.formatted(date: .complete, time: .omitted))
+                HStack {
+                    Text(set.dateText ?? "No date")
+                    Spacer()
+                    Button { setDetails = SetDetailsTarget(setID: set.id) } label: {
+                        Label("Rename or change date", systemImage: "pencil").labelStyle(.iconOnly)
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Rename this set or change its date")
+                }
             } footer: {
                 VStack(alignment: .leading, spacing: 4) {
                     if midi.mapping.setSlotsEnabled {
@@ -533,19 +554,17 @@ struct ContentView: View {
                 library.updateSet(set.id) { $0.items.append(SetItem(songID: songID)) }
             }
         }
-        Button("New set list with this song…") { pendingSongForNewSet = songID; startNewSet() }
+        Button("New set list with this song…") { setDetails = SetDetailsTarget(firstSong: songID) }
     }
 
-    private func startNewSet() {
-        newSetName = "Sunday – " + Date().formatted(.dateTime.month(.abbreviated).day())
-        showNewSet = true
-    }
-
-    private func createSet() {
-        let set = library.createSet(name: newSetName.isEmpty ? "New set" : newSetName,
-                                    songIDs: pendingSongForNewSet.map { [$0] } ?? [])
-        pendingSongForNewSet = nil
-        activeSetRaw = set.id.uuidString
+    /// iPhone (and narrow iPad windows): the list is its own screen, so switching lists shows the list
+    /// instead of opening its first song.
+    private var listFirst: Bool {
+        #if os(iOS)
+        sizeClass == .compact
+        #else
+        false
+        #endif
     }
 
     /// Songs of a set, rendered in that set's keys/capos (for printing).

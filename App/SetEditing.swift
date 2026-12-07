@@ -115,3 +115,106 @@ private struct RenamePrompt: ViewModifier {
             .onChange(of: target?.id) { _ in text = target?.name ?? "" }
     }
 }
+
+// MARK: - Naming and dating a set list
+
+/// Which set the details sheet is for: a new one (optionally starting with a song), or an existing one.
+struct SetDetailsTarget: Identifiable {
+    let id = UUID()
+    var setID: UUID?
+    var firstSong: String? = nil
+}
+
+/// Name and optional service date for a new set list, or for renaming / re-dating one.
+@available(iOS 17, macOS 14, *)
+struct SetDetailsSheet: View {
+    let target: SetDetailsTarget
+    /// Called with the new set's id after creating it.
+    var created: (UUID) -> Void = { _ in }
+    @EnvironmentObject private var library: SongLibrary
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var hasDate = true
+    @State private var date = Date()
+    @FocusState private var nameFocused: Bool
+
+    private var existing: SetList? { target.setID.flatMap { library.setList(id: $0) } }
+    private var trimmed: String { name.trimmingCharacters(in: .whitespaces) }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Name", text: $name, prompt: Text("e.g. Sunday morning"))
+                        .focused($nameFocused)
+                        .onSubmit(save)
+                }
+                Section {
+                    Toggle("Service date", isOn: $hasDate.animation())
+                    if hasDate {
+                        DatePicker("Date", selection: $date, displayedComponents: .date)
+                            #if os(iOS)
+                            .datePickerStyle(.graphical)
+                            #endif
+                    }
+                } footer: {
+                    Text(hasDate ? "Sets are listed newest date first. The date also goes on the CCLI report."
+                                 : "Without a date the set isn't counted in the CCLI report.")
+                }
+                if let set = existing, set.planningCenter != nil {
+                    Section {
+                        Text("This set comes from Planning Center: syncing sets the date back to the plan's date.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .formStyle(.grouped)
+            .navigationTitle(existing == nil ? "New set list" : "Set list details")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(existing == nil ? "Create" : "Save", action: save).disabled(trimmed.isEmpty)
+                }
+            }
+        }
+        #if os(macOS)
+        .frame(minWidth: 380, minHeight: 300)
+        #else
+        .presentationDetents([.large])
+        #endif
+        .onAppear {
+            if let set = existing {
+                name = set.name
+                hasDate = set.serviceDate != nil
+                date = set.date
+            } else {
+                date = Self.nextSunday()
+                name = "Sunday – " + date.formatted(.dateTime.month(.abbreviated).day())
+                nameFocused = true
+            }
+        }
+    }
+
+    private func save() {
+        guard !trimmed.isEmpty else { return }
+        let day = Calendar.current.startOfDay(for: date)
+        if let set = existing {
+            library.setDetails(set.id, name: trimmed, date: hasDate ? day : nil)
+        } else {
+            let set = library.createSet(name: trimmed, date: hasDate ? day : nil, songIDs: target.firstSong.map { [$0] } ?? [])
+            created(set.id)
+        }
+        dismiss()
+    }
+
+    /// Today if it's Sunday, else the coming Sunday.
+    static func nextSunday(from now: Date = Date()) -> Date {
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: now)
+        if cal.component(.weekday, from: today) == 1 { return today }
+        return cal.nextDate(after: today, matching: DateComponents(weekday: 1), matchingPolicy: .nextTime) ?? today
+    }
+}

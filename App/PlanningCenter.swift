@@ -475,7 +475,7 @@ final class PlanningCenterSync: ObservableObject {
             s.items = result
             s.planningCenter?.songOrder = songs.map(\.id)
             s.planningCenter?.lastSynced = Date()
-            if let d = plan?.sortDate { s.date = d }
+            if let d = plan?.sortDate { s.date = d; s.undated = nil }
         }
     }
 

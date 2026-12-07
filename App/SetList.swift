@@ -40,8 +40,11 @@ struct SetItem: Codable, Identifiable, Hashable {
 struct SetList: Codable, Identifiable, Hashable {
     var id = UUID()
     var name: String
+    /// The service date; also orders the sets. When `undated` is set it's only the day the set was made.
     var date: Date
     var items: [SetItem]
+    /// True when the set has no service date (older devices ignore this and show `date`).
+    var undated: Bool? = nil
     /// The Helix Native preset made for this set (file name in the library's Helix folder).
     var helixPreset: String? = nil
     /// That preset's snapshot names (index = snapshot), shown beside each song.
@@ -50,6 +53,11 @@ struct SetList: Codable, Identifiable, Hashable {
     var guitar: UUID? = nil
     /// The Planning Center plan this set mirrors (nil = a set made in StageCharts).
     var planningCenter: PlanningCenterPlanLink? = nil
+
+    /// The date to show, or nil for a set without one.
+    var serviceDate: Date? { undated == true ? nil : date }
+    /// "Sunday, December 7, 2026", or nil.
+    var dateText: String? { serviceDate?.formatted(date: .complete, time: .omitted) }
 }
 
 /// Which Planning Center plan a set came from, and the song order last seen there.
@@ -92,7 +100,8 @@ extension SongLibrary {
     /// the MultiTracks connector. Keys are the sounding keys (no capo).
     func playbackText(_ set: SetList) -> String {
         let df = DateFormatter(); df.dateFormat = "yyyy-MM-dd"
-        var lines = ["Create a MultiTracks/Playback setlist named \"\(set.name)\" dated \(df.string(from: set.date)) with these songs in order. "
+        let dated = set.serviceDate.map { " dated \(df.string(from: $0))" } ?? ""
+        var lines = ["Create a MultiTracks/Playback setlist named \"\(set.name)\"\(dated) with these songs in order. "
                      + "Match each song in my MultiTracks library (then the catalog) by title and artist, and set the key, tempo and time signature:", ""]
         for (i, item) in set.items.enumerated() {
             guard let f = song(id: item.songID) else { continue }

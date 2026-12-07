@@ -45,7 +45,7 @@ struct ViewerRootView: View {
                         ForEach(library.setLists) { Text($0.name).tag($0.id.uuidString) }
                     }
                 }
-                Section(header: Text(activeSet?.date.formatted(date: .complete, time: .omitted) ?? "All songs")) {
+                Section(header: Text(activeSet.map { $0.dateText ?? "No date" } ?? "All songs")) {
                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                         NavigationLink(tag: row.id, selection: $selection) {
                             ViewerSongView(file: row.file, setID: activeSet?.id, itemID: row.item?.id)

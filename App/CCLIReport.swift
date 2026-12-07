@@ -14,7 +14,7 @@ struct CCLIUsage: Identifiable {
 
 extension SongLibrary {
     func ccliUsage(from: Date, to: Date) -> (services: Int, songs: [CCLIUsage]) {
-        let sets = setLists.filter { $0.date >= from && $0.date <= to && $0.date <= Date() }
+        let sets = setLists.filter { $0.undated != true && $0.date >= from && $0.date <= to && $0.date <= Date() }
         var bySong: [String: CCLIUsage] = [:]
         for set in sets {
             for item in set.items {

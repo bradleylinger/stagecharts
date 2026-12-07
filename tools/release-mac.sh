@@ -8,6 +8,10 @@ set -euo pipefail
 VERSION="${1:?usage: release-mac.sh <version> [notes]}"
 NOTES="${2:-StageCharts $VERSION}"
 cd "$(dirname "$0")/.."
+# Stem splitting (mlx-swift) needs Swift 6.3, i.e. Xcode 26.6 or newer.
+if [ -z "${DEVELOPER_DIR:-}" ] && [ -d /Applications/Xcode-26.6.app ]; then
+  export DEVELOPER_DIR=/Applications/Xcode-26.6.app/Contents/Developer
+fi
 REPO=bradleylinger/stagecharts
 BUILD=$(git rev-list --count HEAD)
 OUT=.build/release/$VERSION
@@ -19,7 +23,7 @@ echo "▸ Archive $VERSION ($BUILD)"
 xcodegen generate >/dev/null
 xcodebuild archive -project StageCharts.xcodeproj -scheme StageCharts -configuration Release \
   -destination 'generic/platform=macOS' -archivePath "$OUT/StageCharts.xcarchive" \
-  -derivedDataPath .build/xcode \
+  -derivedDataPath .build/xcode -skipPackagePluginValidation MTL_IGNORE_WARNINGS=YES \
   MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" \
   CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Developer ID Application" DEVELOPMENT_TEAM=7XA8LJU26H \
   ENABLE_HARDENED_RUNTIME=YES OTHER_CODE_SIGN_FLAGS=--timestamp -quiet

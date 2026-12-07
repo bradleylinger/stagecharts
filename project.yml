@@ -2,7 +2,7 @@ name: StageCharts
 options:
   bundleIdPrefix: local.stagecharts
   deploymentTarget:
-    iOS: "15.0"
+    iOS: "17.0"
     macOS: "14.0"
 packages:
   ChordProKit:
@@ -10,6 +10,9 @@ packages:
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle
     from: "2.6.4"
+  DemucsMLX:
+    url: https://github.com/ssmall256/demucs-mlx-swift
+    exactVersion: "0.1.0"
 targets:
   StageCharts:
     type: application
@@ -73,6 +76,10 @@ targets:
         destinationFilters: [iOS]
       - package: Sparkle
         destinationFilters: [macOS]
+      - package: DemucsMLX
+        product: DemucsMLX
+      - package: DemucsMLX
+        product: DemucsAudio
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.bradlinger.stagecharts

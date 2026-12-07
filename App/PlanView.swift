@@ -44,6 +44,8 @@ struct PlanView: View {
     @State private var scanningChart = false
     @State private var pickingPhoto = false
     @State private var photoItem: PhotosPickerItem?
+    @State private var practiceFile: SongFile?
+    @State private var practiceDemo = ProcessInfo.processInfo.arguments.contains("-practice")   // testing
 
     enum FormatFilter: String, CaseIterable { case all = "All", chordPro = "ChordPro", converted = "Converted", documents = "PDF only" }
 
@@ -87,6 +89,16 @@ struct PlanView: View {
         #if os(macOS)
         .sheet(item: $playbackSyncSet) { PlaybackSyncSheet(set: $0) }
         #endif
+        .sheet(item: $practiceFile) { file in
+            #if os(iOS)
+            PracticeView(file: file).presentationSizing(.page)
+            #else
+            PracticeView(file: file)
+            #endif
+        }
+        .onAppear {
+            if practiceDemo, let first = library.songs.first { practiceDemo = false; practiceFile = first }
+        }
         .fileImporter(isPresented: $pickingAIChart, allowedContentTypes: [.pdf, .image]) { result in
             if case .success(let url) = result { aiChartURL = url }
         }
@@ -444,6 +456,10 @@ struct PlanView: View {
                         model.current = .perform
                     } label: { Label("Open on stage", systemImage: "play.fill") }
                     .help("Open this song in Perform (loads its set)")
+                }
+                ToolbarItem(placement: Self.setBarPlacement) {
+                    Button { practiceFile = file } label: { Label("Practice", systemImage: "waveform") }
+                        .help("Practice tracks: add a recording, split it by instrument, and play along")
                 }
             }
         } else {

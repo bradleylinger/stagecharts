@@ -19,6 +19,7 @@
 		204EAC54EB683347576A3802 /* ClickViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E5441656FC78FAF642365D2 /* ClickViews.swift */; };
 		21E310C2C080D23C286791D1 /* PlaybackSyncEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64D26BC6C6E3018DC56ED470 /* PlaybackSyncEngine.swift */; };
 		2EF3C70C5C943BC762437527 /* GoogleDriveSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = F610E83180951504B6804CAF /* GoogleDriveSync.swift */; };
+		2FC76C169F0D2C44BC7463D7 /* DemucsMLX in Frameworks */ = {isa = PBXBuildFile; productRef = 2CE64188123BD8B8DC86EB1F /* DemucsMLX */; };
 		303A87FAB87E127745E61A8A /* Goodness Of God-chords-Ab.pdf in Resources */ = {isa = PBXBuildFile; fileRef = A6B63466886982F071B7BC91 /* Goodness Of God-chords-Ab.pdf */; };
 		321B6A12F6BAD3CE52A6C706 /* PadPacks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 859BE08F0055F03AFF7F6159 /* PadPacks.swift */; };
 		35B887185C3446B0A7A15D00 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 18F217431FCFBDA2D948BF85 /* Assets.xcassets */; };
@@ -36,6 +37,7 @@
 		4B5A3B0303CD7B2C7E4F965F /* LinkKit.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = FDC6C22DF82DE8963B7F00D2 /* LinkKit.xcframework */; platformFilters = (ios, ); };
 		4F34FA092D94C5350448D441 /* House Of The Lord-chords-Bb.pdf in Resources */ = {isa = PBXBuildFile; fileRef = 4547B3556E743C036C9499A3 /* House Of The Lord-chords-Bb.pdf */; };
 		4FED3463389CD5C9545A839D /* ChordProKit in Frameworks */ = {isa = PBXBuildFile; productRef = C176A684DB57B53C84E15EA8 /* ChordProKit */; };
+		54730EF83ED02ECF58F57801 /* PracticeTracks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 107D6A768175B32F3A5E6FCF /* PracticeTracks.swift */; };
 		54D3C50C60282C55AC042EDF /* I'm So Blessed-chords-D.pdf in Resources */ = {isa = PBXBuildFile; fileRef = 9DD48E38F5779A4CEB59D3CB /* I'm So Blessed-chords-D.pdf */; };
 		5A8DB10D6790B0630E697853 /* MIDIRouteMap.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAC8109AF3F38CCE238F1A25 /* MIDIRouteMap.swift */; };
 		5BB8B5A83BC54C474D3950F7 /* HelixHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 848C1F223AC098EBA0FBA387 /* HelixHistory.swift */; };
@@ -47,6 +49,7 @@
 		6D300F5B43EDBAF337BD12DC /* PlanningCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FA41802BA95D6B5FB367833 /* PlanningCenter.swift */; };
 		6D7460D50268DD7885C12997 /* Devices.swift in Sources */ = {isa = PBXBuildFile; fileRef = D13BEF9A73A8280313F645C7 /* Devices.swift */; };
 		70260258E1BF55CC5785D8B7 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60880C5D22BD5AC229020529 /* ContentView.swift */; };
+		734E78DE6D21B3FE968A8FB8 /* DemucsAudio in Frameworks */ = {isa = PBXBuildFile; productRef = 6F9FB490230F4054FC52D0DF /* DemucsAudio */; };
 		74406A64724F209FB5CED59A /* CustomDevices.swift in Sources */ = {isa = PBXBuildFile; fileRef = A529E482C2E62486113D4529 /* CustomDevices.swift */; };
 		764CC3F88BD4AFA421CEAD58 /* SongSelectImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1DB04444EAE1AF678B06E54D /* SongSelectImport.swift */; };
 		78B699A23ECA5E4325FD105C /* SwitcherKit in Frameworks */ = {isa = PBXBuildFile; productRef = 40036EE9BC71FC8CB6043C68 /* SwitcherKit */; };
@@ -103,6 +106,7 @@
 		0A1DCCB6F35B8956361516AF /* PageTurn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PageTurn.swift; sourceTree = "<group>"; };
 		0D69EE07A8FF3FB4E3BA0ECA /* PlanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanView.swift; sourceTree = "<group>"; };
 		0E3FF0249C1A90A7C93AF814 /* PlanningCenterViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanningCenterViews.swift; sourceTree = "<group>"; };
+		107D6A768175B32F3A5E6FCF /* PracticeTracks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PracticeTracks.swift; sourceTree = "<group>"; };
 		1669DC711DD54201DAD6ED78 /* AIViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIViews.swift; sourceTree = "<group>"; };
 		188AD18ACA037E4C924A1943 /* This Is How I Thank The Lord-chords-G.pdf */ = {isa = PBXFileReference; lastKnownFileType = image.pdf; path = "This Is How I Thank The Lord-chords-G.pdf"; sourceTree = "<group>"; };
 		18F217431FCFBDA2D948BF85 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -198,6 +202,8 @@
 				CA513D322D7A25931C8BAEF5 /* AbletonLink in Frameworks */,
 				4B5A3B0303CD7B2C7E4F965F /* LinkKit.xcframework in Frameworks */,
 				4934A8F65DE2E7A994538AFD /* Sparkle in Frameworks */,
+				2FC76C169F0D2C44BC7463D7 /* DemucsMLX in Frameworks */,
+				734E78DE6D21B3FE968A8FB8 /* DemucsAudio in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -307,6 +313,7 @@
 				0D69EE07A8FF3FB4E3BA0ECA /* PlanView.swift */,
 				64D26BC6C6E3018DC56ED470 /* PlaybackSyncEngine.swift */,
 				EAACFE9F57E93F1F9E143B57 /* PlaybackSyncView.swift */,
+				107D6A768175B32F3A5E6FCF /* PracticeTracks.swift */,
 				9E9BDFB037C4244B90B476FC /* Printing.swift */,
 				835FF201BACD215B8E46EB27 /* RigViews.swift */,
 				63C89E9B9AE9CABFE7015525 /* SetEditing.swift */,
@@ -385,6 +392,8 @@
 				40036EE9BC71FC8CB6043C68 /* SwitcherKit */,
 				9D45BB865C15BA345FF1CC90 /* AbletonLink */,
 				F841BDEAD333172A85B8241D /* Sparkle */,
+				2CE64188123BD8B8DC86EB1F /* DemucsMLX */,
+				6F9FB490230F4054FC52D0DF /* DemucsAudio */,
 			);
 			productName = StageCharts;
 			productReference = 3D9E4F54F28DB33A2190982E /* StageCharts.app */;
@@ -415,6 +424,7 @@
 			mainGroup = C34BB0B3809D414FE1A606BB;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
+				07D822E71A9DD9B180D6705E /* XCRemoteSwiftPackageReference "demucs-mlx-swift" */,
 				4F00E51FFC08DBAD66C1E3E0 /* XCRemoteSwiftPackageReference "Sparkle" */,
 				9D022492F7A0D8E36B590034 /* XCLocalSwiftPackageReference "." */,
 			);
@@ -504,6 +514,7 @@
 				B7B4CBA6AE0BAB48C245B3FD /* PlanningCenterViews.swift in Sources */,
 				21E310C2C080D23C286791D1 /* PlaybackSyncEngine.swift in Sources */,
 				67862352AB7F214372D0D397 /* PlaybackSyncView.swift in Sources */,
+				54730EF83ED02ECF58F57801 /* PracticeTracks.swift in Sources */,
 				CBCB2F39D24FA7DF8E365F10 /* Printing.swift in Sources */,
 				0FE9DB52B082178D3A6C8F92 /* RigViews.swift in Sources */,
 				B9C1AA0C9D3BC168F4B7E66E /* SetEditing.swift in Sources */,
@@ -573,7 +584,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
@@ -681,7 +692,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
@@ -770,6 +781,14 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCRemoteSwiftPackageReference section */
+		07D822E71A9DD9B180D6705E /* XCRemoteSwiftPackageReference "demucs-mlx-swift" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/ssmall256/demucs-mlx-swift";
+			requirement = {
+				kind = exactVersion;
+				version = 0.1.0;
+			};
+		};
 		4F00E51FFC08DBAD66C1E3E0 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/sparkle-project/Sparkle";
@@ -789,9 +808,19 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = StageMIDI;
 		};
+		2CE64188123BD8B8DC86EB1F /* DemucsMLX */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 07D822E71A9DD9B180D6705E /* XCRemoteSwiftPackageReference "demucs-mlx-swift" */;
+			productName = DemucsMLX;
+		};
 		40036EE9BC71FC8CB6043C68 /* SwitcherKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = SwitcherKit;
+		};
+		6F9FB490230F4054FC52D0DF /* DemucsAudio */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 07D822E71A9DD9B180D6705E /* XCRemoteSwiftPackageReference "demucs-mlx-swift" */;
+			productName = DemucsAudio;
 		};
 		9D45BB865C15BA345FF1CC90 /* AbletonLink */ = {
 			isa = XCSwiftPackageProductDependency;

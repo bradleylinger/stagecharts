@@ -301,6 +301,19 @@ struct ProductionView: View {
     private var page: ProductionPage { ProductionPage(rawValue: pageRaw) ?? .mixer }
 
     var body: some View {
+        #if os(iOS)
+        // A navigation bar of its own: on iPad the floating tab bar sits over anything at the very top otherwise.
+        NavigationStack {
+            content
+                .navigationTitle(page.title)
+                .navigationBarTitleDisplayMode(.inline)
+        }
+        #else
+        content
+        #endif
+    }
+
+    private var content: some View {
         VStack(spacing: 0) {
             Picker("Show", selection: $pageRaw) {
                 ForEach(ProductionPage.allCases) { p in Label(p.title, systemImage: p.icon).tag(p.rawValue) }
@@ -314,20 +327,22 @@ struct ProductionView: View {
             case .mixer: MixerPanel(showsDone: false)
             case .switchers: SwitcherPanel(showsDone: false)
             case .assistant: StreamAssistantView(showsDone: false)
-            case .setup:
-                NavigationStack {
-                    Form {
-                        MixerSettingsSections()
-                        SwitcherSettingsSections()
-                    }
-                    .formStyle(.grouped)
-                    .navigationTitle("Production setup")
-                    #if os(iOS)
-                    .navigationBarTitleDisplayMode(.inline)
-                    #endif
-                }
+            case .setup: setup
             }
         }
+    }
+
+    @ViewBuilder private var setup: some View {
+        let form = Form {
+            MixerSettingsSections()
+            SwitcherSettingsSections()
+        }
+        .formStyle(.grouped)
+        #if os(iOS)
+        form
+        #else
+        NavigationStack { form.navigationTitle("Production setup") }
+        #endif
     }
 }
 

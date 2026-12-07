@@ -15,22 +15,27 @@ struct StreamAssistantView: View {
     var showsDone = true
 
     var body: some View {
-        NavigationStack {
-            Form {
-                controlSection
-                roomSection
-                if assistant.running && assistant.balancing { channelSection }
-                if assistant.balance { settingsSection }
-                setupSection
-            }
-            .formStyle(.grouped)
-            .navigationTitle("Mix assistant")
-            .toolbar { if showsDone { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } } }
+        Group {
+            // In Production the workspace supplies the navigation bar (it keeps the iPad tab bar off the content).
+            if showsDone { NavigationStack { form } } else { form }
         }
         #if os(macOS)
         .frame(minWidth: 560, minHeight: 620)
         .onAppear { devices = AssistantAudio.inputDevices() }
         #endif
+    }
+
+    private var form: some View {
+        Form {
+            controlSection
+            roomSection
+            if assistant.running && assistant.balancing { channelSection }
+            if assistant.balance { settingsSection }
+            setupSection
+        }
+        .formStyle(.grouped)
+        .navigationTitle("Mix assistant")
+        .toolbar { if showsDone { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } } }
     }
 
     // MARK: On / pause

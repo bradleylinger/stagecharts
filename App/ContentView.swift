@@ -49,6 +49,11 @@ struct PerformView: View {
             .navigationSplitViewColumnWidth(min: 260, ideal: 320)
             .navigationTitle(session.activeSet?.name ?? "Library")
             .toolbar {
+                #if os(iOS)
+                if !listFirst {
+                    ToolbarItem(placement: .topBarLeading) { workspaceMenu }
+                }
+                #endif
                 if let set = session.activeSet {
                     ToolbarItem {
                         Menu {
@@ -117,8 +122,21 @@ struct PerformView: View {
         #endif
     }
 
-    /// The tab bar goes away with the chart's top bar, and on iPhone whenever a chart is open.
-    private var hideTabs: Bool { chromeHidden || (listFirst && session.selection != nil) }
+    /// The chart keeps the whole top bar: on iPad the floating tab bar would cover its buttons, so Perform hides it
+    /// there (the workspace menu in the set list switches instead). On iPhone it goes while a chart is open.
+    private var hideTabs: Bool { !listFirst || chromeHidden || session.selection != nil }
+
+    /// iPad: the other workspaces (Perform hides the tab bar so the chart keeps its toolbar).
+    private var workspaceMenu: some View {
+        Menu {
+            ForEach(role.workspaces.filter { $0 != .perform } + [.settings]) { w in
+                Button(w.title, systemImage: w.icon) { model.current = w }
+            }
+        } label: {
+            Label("Workspaces", systemImage: "square.grid.2x2")
+        }
+        .help("Plan, Production, Rig or Settings")
+    }
 
     // MARK: Sidebar
 

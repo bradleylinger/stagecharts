@@ -193,22 +193,21 @@ struct PlanView: View {
             Section("Songs") {
                 Button("Import songs…", systemImage: "square.and.arrow.down") { model.importingSongs = true }
                 Button("Get songs from SongSelect…", systemImage: "globe") { importer.browserURL = SongSelect.home }
-                #if os(iOS)
-                Menu {
-                    if ChartScanner.isAvailable {
-                        Button("Scan with camera…", systemImage: "doc.viewfinder") { scanningChart = true }
-                    }
-                    Button("Choose a photo…", systemImage: "photo") { pickingPhoto = true }
-                    Button("Choose a file…", systemImage: "folder") { pickingAIChart = true }
-                } label: {
-                    Label("Convert a chart with AI", systemImage: "sparkles")
-                }
-                #else
-                Button("Convert a chart with AI…", systemImage: "sparkles") { pickingAIChart = true }
-                #endif
                 Button("Upgrade from SongSelect (\(importer.upgradeCandidates.count))…", systemImage: "arrow.up.circle") {
                     showUpgradeQueue = true
                 }
+            }
+            // Its own section, not a submenu: a submenu that opens on hover was fiddly with a trackpad.
+            Section("Convert a chart with AI") {
+                #if os(iOS)
+                if ChartScanner.isAvailable {
+                    Button("Scan with the camera…", systemImage: "doc.viewfinder") { scanningChart = true }
+                }
+                Button("From a photo…", systemImage: "photo") { pickingPhoto = true }
+                Button("From a file…", systemImage: "folder") { pickingAIChart = true }
+                #else
+                Button("From a file…", systemImage: "sparkles") { pickingAIChart = true }
+                #endif
             }
             Section("Set lists") {
                 Button("New set list…", systemImage: "music.note.list") { setDetails = SetDetailsTarget() }
@@ -434,7 +433,7 @@ struct PlanView: View {
             }
             .id(song)
             .toolbar {
-                ToolbarItem(placement: .primaryAction) {
+                ToolbarItem(placement: Self.setBarPlacement) {
                     Button {
                         if let setID, let set = library.setList(id: setID), let itemID {
                             session.load(set: set.id)

@@ -627,6 +627,11 @@ struct SongView: View {
                 capoMenu
                 if !preview { ClickToolbarButton(audio: midi.audio) }
                 phoneMoreMenu
+            } else if preview {
+                // Plan's preview: a narrow column beside the iPad's floating tab bar, so only what planning needs.
+                if file.song.source.isTransposable { keyMenu }
+                capoMenu
+                displayMenu
             } else {
                 // Page-turner pedals send arrow keys: kept as hidden shortcuts, no toolbar buttons.
                 hiddenShortcuts(sectionCount: sectionCount)

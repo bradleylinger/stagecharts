@@ -182,31 +182,52 @@ struct DriveFile: Decodable {
     let name: String
     let md5Checksum: String?
     let modifiedTime: String?
+    var mimeType: String? = nil
+    var parents: [String]? = nil
 }
 
 @MainActor
 struct DriveAPI {
     let auth: GoogleAuth
-    private static let folderMime = "application/vnd.google-apps.folder"
+    static let folderMime = "application/vnd.google-apps.folder"
 
     private func send(_ req: URLRequest) async throws -> Data {
+        try await sendForResponse(req).0
+    }
+
+    private func sendForResponse(_ req: URLRequest) async throws -> (Data, HTTPURLResponse?) {
         var r = req
         r.setValue("Bearer \(try await auth.token())", forHTTPHeaderField: "Authorization")
         let (data, resp) = try await URLSession.shared.data(for: r)
-        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        let http = resp as? HTTPURLResponse
+        let code = http?.statusCode ?? 0
         guard (200..<300).contains(code) else {
             throw DriveError.message("Google Drive error \(code): " + (String(data: data, encoding: .utf8)?.prefix(200) ?? ""))
         }
-        return data
+        return (data, http)
     }
 
     func list(in folder: String) async throws -> [DriveFile] {
+        try await list(query: "'\(folder)' in parents and trashed=false")
+    }
+
+    /// Files in any of `folders` (with their parent ids), a few dozen folders per request.
+    func list(inAny folders: [String]) async throws -> [DriveFile] {
+        var out: [DriveFile] = []
+        for start in stride(from: 0, to: folders.count, by: 40) {
+            let group = folders[start..<min(folders.count, start + 40)].map { "'\($0)' in parents" }.joined(separator: " or ")
+            out += try await list(query: "(\(group)) and trashed=false")
+        }
+        return out
+    }
+
+    private func list(query: String) async throws -> [DriveFile] {
         struct Page: Decodable { let files: [DriveFile]; let nextPageToken: String? }
         var out: [DriveFile] = [], token: String?
         repeat {
             var c = URLComponents(string: "https://www.googleapis.com/drive/v3/files")!
-            c.queryItems = [.init(name: "q", value: "'\(folder)' in parents and trashed=false"),
-                            .init(name: "fields", value: "nextPageToken,files(id,name,md5Checksum,modifiedTime,mimeType)"),
+            c.queryItems = [.init(name: "q", value: query),
+                            .init(name: "fields", value: "nextPageToken,files(id,name,md5Checksum,modifiedTime,mimeType,parents)"),
                             .init(name: "pageSize", value: "1000"), .init(name: "spaces", value: "drive")]
             if let token { c.queryItems?.append(.init(name: "pageToken", value: token)) }
             let page = try JSONDecoder().decode(Page.self, from: try await send(URLRequest(url: c.url!)))
@@ -238,6 +259,8 @@ struct DriveAPI {
     /// Creates (id nil) or replaces a file's content. Returns the file's metadata.
     func upload(_ data: Data, name: String, parent: String, id: String?) async throws -> DriveFile {
         let fields = "fields=id,name,md5Checksum,modifiedTime"
+        // Drive takes one-request uploads up to 5 MB; recordings are bigger, so they go up as a resumable upload.
+        if data.count > 4_000_000 { return try await resumableUpload(data, name: name, parent: parent, id: id, fields: fields) }
         var req: URLRequest
         if let id {
             req = URLRequest(url: URL(string: "https://www.googleapis.com/upload/drive/v3/files/\(id)?uploadType=media&\(fields)")!)
@@ -257,6 +280,24 @@ struct DriveAPI {
             req.httpBody = body
         }
         return try JSONDecoder().decode(DriveFile.self, from: try await send(req))
+    }
+
+    private func resumableUpload(_ data: Data, name: String, parent: String, id: String?, fields: String) async throws -> DriveFile {
+        var start = URLRequest(url: URL(string: id.map { "https://www.googleapis.com/upload/drive/v3/files/\($0)?uploadType=resumable&\(fields)" }
+                                        ?? "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&\(fields)")!)
+        start.httpMethod = id == nil ? "POST" : "PATCH"
+        start.setValue("application/json; charset=UTF-8", forHTTPHeaderField: "Content-Type")
+        start.setValue("application/octet-stream", forHTTPHeaderField: "X-Upload-Content-Type")
+        start.setValue(String(data.count), forHTTPHeaderField: "X-Upload-Content-Length")
+        start.httpBody = try JSONSerialization.data(withJSONObject: id == nil ? ["name": name, "parents": [parent]] : [:])
+        guard let location = try await sendForResponse(start).1?.value(forHTTPHeaderField: "Location"),
+              let session = URL(string: location) else { throw DriveError.message("Google Drive didn't start the upload.") }
+        var put = URLRequest(url: session)
+        put.httpMethod = "PUT"
+        put.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        put.httpBody = data
+        put.timeoutInterval = 600
+        return try JSONDecoder().decode(DriveFile.self, from: try await send(put))
     }
 
     func trash(_ id: String) async throws {
@@ -305,9 +346,27 @@ final class GoogleDriveSync: ObservableObject {
     }
 
     private struct State: Codable {
-        var root: String?, songs: String?, pdf: String?, ink: String?, helix: String?
+        var root: String?, songs: String?, pdf: String?, ink: String?, helix: String?, recordings: String?
         var base: [String: String] = [:]     // path → MD5 when last in sync
         var ids: [String: String] = [:]      // path → Drive file id
+        /// Recordings are big: their MD5 is remembered with the file's size and date, and only worked out again
+        /// when those change.
+        var audio: [String: Stamped]? = nil
+        struct Stamped: Codable { let stamp: String; let md5: String }
+    }
+
+    /// Practice recordings and parts: `Recordings/<file>` and `Recordings/<song>/<part>`.
+    private static func isRecording(_ path: String) -> Bool { path.hasPrefix("Recordings/") }
+
+    private static func stamped(_ stamp: String?, _ md5: String?) -> State.Stamped? {
+        guard let stamp, let md5 else { return nil }
+        return State.Stamped(stamp: stamp, md5: md5)
+    }
+
+    private static func stamp(_ url: URL) -> String? {
+        guard let v = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]),
+              let size = v.fileSize, let date = v.contentModificationDate else { return nil }
+        return "\(size)-\(date.timeIntervalSince1970)"
     }
 
     private var stateURL: URL { library.base.appendingPathComponent(".google-drive-sync.json") }
@@ -325,7 +384,9 @@ final class GoogleDriveSync: ObservableObject {
             let pdfDir = try await api.folder(named: "PDF", in: songsDir)
             let inkDir = try await api.folder(named: "Ink", in: root)
             let helixDir = try await api.folder(named: "Helix", in: root)
+            let recordingsDir = try await api.folder(named: "Recordings", in: root)
             state.root = root; state.songs = songsDir; state.pdf = pdfDir; state.ink = inkDir; state.helix = helixDir
+            state.recordings = recordingsDir
 
             // Remote listing by relative path.
             var remote: [String: DriveFile] = [:]
@@ -334,6 +395,17 @@ final class GoogleDriveSync: ObservableObject {
             for f in try await api.list(in: pdfDir) where f.md5Checksum != nil { remote["Songs/PDF/" + f.name] = f }
             for f in try await api.list(in: inkDir) where f.md5Checksum != nil { remote["Ink/" + f.name] = f }
             for f in try await api.list(in: helixDir) where f.md5Checksum != nil { remote["Helix/" + f.name] = f }
+            var songFolders: [String: String] = [:]       // a song's parts folder name → Drive id (for uploads)
+            var folderNames: [String: String] = [:]       // every parts folder's id → name: two devices can make
+            for f in try await api.list(in: recordingsDir) {   // same-named folders, and none may be skipped, or its
+                if f.mimeType == DriveAPI.folderMime {         // files would look deleted
+                    folderNames[f.id] = f.name
+                    if songFolders[f.name] == nil { songFolders[f.name] = f.id }
+                } else if f.md5Checksum != nil { remote["Recordings/" + f.name] = f }
+            }
+            for f in try await api.list(inAny: Array(folderNames.keys)) where f.md5Checksum != nil {
+                if let folder = f.parents?.lazy.compactMap({ folderNames[$0] }).first { remote["Recordings/\(folder)/\(f.name)"] = f }
+            }
 
             // Local listing by relative path.
             let fm = FileManager.default
@@ -349,10 +421,31 @@ final class GoogleDriveSync: ObservableObject {
                     if fm.fileExists(atPath: u.path, isDirectory: &isDir), !isDir.boolValue { local[prefix + name] = u }
                 }
             }
-
-            func parent(_ path: String) -> String {
-                path.hasPrefix("Songs/PDF/") ? pdfDir : path.hasPrefix("Songs/") ? songsDir : path.hasPrefix("Ink/") ? inkDir : path.hasPrefix("Helix/") ? helixDir : root
+            let recordings = library.base.appendingPathComponent("Recordings", isDirectory: true)
+            for name in (try? fm.contentsOfDirectory(atPath: recordings.path)) ?? [] where !name.hasPrefix(".") {
+                var isDir: ObjCBool = false
+                let u = recordings.appendingPathComponent(name)
+                guard fm.fileExists(atPath: u.path, isDirectory: &isDir) else { continue }
+                if !isDir.boolValue { local["Recordings/" + name] = u; continue }
+                for part in (try? fm.contentsOfDirectory(atPath: u.path)) ?? [] where !part.hasPrefix(".") {
+                    var partIsDir: ObjCBool = false
+                    let p = u.appendingPathComponent(part)
+                    if fm.fileExists(atPath: p.path, isDirectory: &partIsDir), !partIsDir.boolValue { local["Recordings/\(name)/\(part)"] = p }
+                }
             }
+
+            func parent(_ path: String) async throws -> String {
+                if Self.isRecording(path) {
+                    let parts = path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+                    guard parts.count == 3 else { return recordingsDir }
+                    if let id = songFolders[parts[1]] { return id }
+                    let id = try await api.folder(named: parts[1], in: recordingsDir)
+                    songFolders[parts[1]] = id
+                    return id
+                }
+                return path.hasPrefix("Songs/PDF/") ? pdfDir : path.hasPrefix("Songs/") ? songsDir : path.hasPrefix("Ink/") ? inkDir : path.hasPrefix("Helix/") ? helixDir : root
+            }
+            var audio = state.audio ?? [:]
             func localURL(_ path: String) -> URL { library.base.appendingPathComponent(path) }
 
             let paths = Set(remote.keys).union(local.keys)
@@ -360,16 +453,30 @@ final class GoogleDriveSync: ObservableObject {
             for path in paths.sorted() {
                 done += 1
                 if done % 10 == 0 { status = "Syncing \(done)/\(paths.count)…" }
-                let lData = local[path].flatMap { SongLibrary.coordinatedData($0) }
-                let L = lData.map(Self.md5), R = remote[path]?.md5Checksum, B = state.base[path]
+                let isAudio = Self.isRecording(path)
+                // Recordings: the MD5 from the last look if the file hasn't changed since, so it isn't re-read.
+                var lData: Data?
+                let L: String?
+                if isAudio, let u = local[path], let stamp = Self.stamp(u), let known = audio[path], known.stamp == stamp {
+                    L = known.md5
+                } else {
+                    lData = local[path].flatMap { SongLibrary.coordinatedData($0) }
+                    L = lData.map(Self.md5)
+                    if isAudio { audio[path] = Self.stamped(local[path].flatMap(Self.stamp), L) }
+                }
+                func localData() -> Data? { lData ?? local[path].flatMap { SongLibrary.coordinatedData($0) } }
+                func remember(_ path: String) {
+                    if isAudio { audio[path] = Self.stamped(Self.stamp(localURL(path)), state.base[path]) }
+                }
+                let R = remote[path]?.md5Checksum, B = state.base[path]
                 if L == R { if let L { state.base[path] = L; state.ids[path] = remote[path]?.id } else { state.base[path] = nil }; continue }
 
                 if R == B {                                         // only local changed
-                    if let lData {
-                        let f = try await api.upload(lData, name: (path as NSString).lastPathComponent, parent: parent(path), id: remote[path]?.id)
+                    if let data = localData() {
+                        let f = try await api.upload(data, name: (path as NSString).lastPathComponent, parent: try await parent(path), id: remote[path]?.id)
                         state.ids[path] = f.id; state.base[path] = f.md5Checksum ?? L
                     } else if let id = remote[path]?.id {
-                        try await api.trash(id); state.base[path] = nil; state.ids[path] = nil
+                        try await api.trash(id); state.base[path] = nil; state.ids[path] = nil; audio[path] = nil
                     }
                 } else if L == B {                                  // only remote changed
                     if let r = remote[path] {
@@ -377,10 +484,24 @@ final class GoogleDriveSync: ObservableObject {
                         try fm.createDirectory(at: localURL(path).deletingLastPathComponent(), withIntermediateDirectories: true)
                         SongLibrary.coordinatedWrite(data, to: localURL(path))
                         state.base[path] = r.md5Checksum; state.ids[path] = r.id; changedLocally = true
+                        remember(path)
                     } else {
-                        try? fm.removeItem(at: localURL(path)); state.base[path] = nil; changedLocally = true
+                        try? fm.removeItem(at: localURL(path)); state.base[path] = nil; changedLocally = true; audio[path] = nil
+                    }
+                } else if isAudio {                                 // both changed: the newer recording wins
+                    let remoteNewer = Self.isRemoteNewer(remote[path], than: local[path])
+                    if let r = remote[path], remoteNewer || local[path] == nil {
+                        let data = try await api.download(r.id)
+                        try fm.createDirectory(at: localURL(path).deletingLastPathComponent(), withIntermediateDirectories: true)
+                        SongLibrary.coordinatedWrite(data, to: localURL(path))
+                        state.base[path] = r.md5Checksum; state.ids[path] = r.id; changedLocally = true
+                        remember(path)
+                    } else if let data = localData() {
+                        let f = try await api.upload(data, name: (path as NSString).lastPathComponent, parent: try await parent(path), id: remote[path]?.id)
+                        state.ids[path] = f.id; state.base[path] = f.md5Checksum ?? L
                     }
                 } else {                                            // both changed (or first sync)
+                    let lData = localData()
                     var rData: Data?
                     if let r = remote[path] { rData = try await api.download(r.id) }
                     let merged = Self.merge(path: path, local: lData, remote: rData,
@@ -390,13 +511,14 @@ final class GoogleDriveSync: ObservableObject {
                         SongLibrary.coordinatedWrite(merged, to: localURL(path)); changedLocally = true
                     }
                     if merged != rData {
-                        let f = try await api.upload(merged, name: (path as NSString).lastPathComponent, parent: parent(path), id: remote[path]?.id)
+                        let f = try await api.upload(merged, name: (path as NSString).lastPathComponent, parent: try await parent(path), id: remote[path]?.id)
                         state.ids[path] = f.id; state.base[path] = f.md5Checksum ?? Self.md5(merged)
                     } else {
                         state.base[path] = Self.md5(merged); state.ids[path] = remote[path]?.id
                     }
                 }
             }
+            state.audio = audio.filter { local[$0.key] != nil || remote[$0.key] != nil }
             try JSONEncoder().encode(state).write(to: stateURL, options: .atomic)
             if changedLocally { library.reloadAll(); RigStore.shared.reload() }
             lastSync = Date(); lastError = nil

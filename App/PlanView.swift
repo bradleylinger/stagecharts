@@ -26,7 +26,11 @@ struct PlanView: View {
     @State private var song: String?
     /// Plan starts with its lists showing (on a portrait iPad the default hides them behind the preview).
     @State private var columns: NavigationSplitViewVisibility = .all
-    @State private var search = ""
+    @State private var search = {   // testing: -search "<text>"
+        let a = ProcessInfo.processInfo.arguments
+        return a.firstIndex(of: "-search").flatMap { $0 + 1 < a.count ? a[$0 + 1] : nil } ?? ""
+    }()
+    @ObservedObject private var searchIndex = SongSearchIndex.shared
     @State private var formatFilter = FormatFilter.all
     @State private var showAllPast = false
     @State private var setDetails: SetDetailsTarget?
@@ -45,6 +49,7 @@ struct PlanView: View {
     @State private var pickingPhoto = false
     @State private var photoItem: PhotosPickerItem?
     @State private var practiceFile: SongFile?
+    @State private var sendingTracks: SetList?
     @State private var practiceDemo = ProcessInfo.processInfo.arguments.contains("-practice")   // testing
 
     enum FormatFilter: String, CaseIterable { case all = "All", chordPro = "ChordPro", converted = "Converted", documents = "PDF only" }
@@ -63,6 +68,7 @@ struct PlanView: View {
                 .navigationSplitViewColumnWidth(min: 220, ideal: 260)
                 .navigationTitle("Plan")
                 .toolbar { ToolbarItem { addMenu } }
+                .workspaceButton(hidingTitle: true)
         } content: {
             Group {
                 if let set = editingSet { setEditor(set) } else { libraryList }
@@ -78,6 +84,7 @@ struct PlanView: View {
         }
         .sheet(item: $addingToSet) { AddSongsToSetSheet(setID: $0.id) }
         .sheet(isPresented: $showCCLI) { CCLIReportView() }
+        .sheet(item: $sendingTracks) { SendSetSheet(setID: $0.id) }
         .sheet(isPresented: $showUpgradeQueue) { UpgradeQueueView() }
         .sheet(item: $helixSet) { set in HelixPresetView(setID: set.id) }
         .sheet(isPresented: $helixDemo) { HelixPresetView(setID: library.setLists.first?.id) }
@@ -99,6 +106,19 @@ struct PlanView: View {
         .onAppear {
             if practiceDemo, let first = library.songs.first { practiceDemo = false; practiceFile = first }
             if ProcessInfo.processInfo.arguments.contains("-planSong"), song == nil { song = library.songs.first?.id }   // testing
+            #if DEBUG
+            let a = ProcessInfo.processInfo.arguments   // testing: sending a set with practice tracks
+            if a.contains("-sendTracks") { sendingTracks = library.setLists.first }
+            if let i = a.firstIndex(of: "-exportSetTracks"), i + 1 < a.count, let set = library.setLists.first,
+               let url = try? library.exportSetBundle(set, withTracks: true) {
+                try? FileManager.default.removeItem(atPath: a[i + 1])
+                try? FileManager.default.copyItem(at: url, to: URL(fileURLWithPath: a[i + 1]))
+            }
+            if let i = a.firstIndex(of: "-importSet"), i + 1 < a.count {
+                do { _ = try library.importSetBundle(URL(fileURLWithPath: a[i + 1])); print("IMPORT OK") }
+                catch { print("IMPORT FAILED \(error)") }
+            }
+            #endif
         }
         .fileImporter(isPresented: $pickingAIChart, allowedContentTypes: [.pdf, .image]) { result in
             if case .success(let url) = result { aiChartURL = url }
@@ -243,12 +263,7 @@ struct PlanView: View {
             case .documents: return $0.song.source == .pdfDocument
             }
         }
-        guard !search.isEmpty else { return byFormat }
-        return byFormat.filter {
-            $0.song.title.localizedCaseInsensitiveContains(search)
-                || $0.song.artists.joined(separator: " ").localizedCaseInsensitiveContains(search)
-                || ($0.song.ccli ?? "") == search
-        }
+        return searchIndex.filter(byFormat, search)
     }
 
     private var libraryList: some View {
@@ -266,7 +281,7 @@ struct PlanView: View {
             }
             ForEach(filtered) { file in
                 HStack(alignment: .firstTextBaseline) {
-                    SongRowLabel(file: file)
+                    SongRowLabel(file: file, search: search)
                     Spacer(minLength: 4)
                     FormatTag(song: file.song)
                 }
@@ -282,7 +297,7 @@ struct PlanView: View {
             }
             .onDelete { idx in library.delete(idx.map { filtered[$0].id }) }
         }
-        .searchable(text: $search, prompt: "Title, author, or CCLI #")
+        .searchable(text: $search, prompt: "Title, author, CCLI # or words")
         .navigationTitle("Library")
         .overlay {
             if library.songs.isEmpty {
@@ -392,10 +407,7 @@ struct PlanView: View {
                 }
             }
             Section("Share") {
-                ShareLink(item: SharedSetFile(name: set.name) { try library.exportSetBundle(set) },
-                          preview: SharePreview("\(set.name) – set list")) {
-                    Label("Send set list…", systemImage: "ipad.and.arrow.forward")
-                }
+                Button("Send set list…", systemImage: "paperplane") { sendingTracks = set }
                 Button("Print set list…", systemImage: "printer") {
                     ChartPDF.print(ChartPDF.file(for: rendered(set), name: set.name, setTitle: set.name), jobName: set.name)
                 }

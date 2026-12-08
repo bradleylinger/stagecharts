@@ -223,6 +223,7 @@ struct SettingsView: View {
             }
             .searchable(text: $search, placement: .sidebar, prompt: scope == .rig ? "Search the rig" : "Search settings")
             .navigationTitle(scope == .rig ? "Rig" : "Settings")
+            .modifier(WorkspaceButtonWhenWorkspace(isWorkspace: !showsDoneButton))
             #if os(macOS)
             .navigationSplitViewColumnWidth(min: 200, ideal: 220)
             #endif
@@ -661,5 +662,13 @@ private struct CategoryLabel: View {
                 .frame(width: 24, height: 24)
                 .background(category.color.gradient, in: RoundedRectangle(cornerRadius: 6))
         }
+    }
+}
+
+/// Settings is a workspace on iPad and a sheet elsewhere; only the workspace gets the workspace button.
+private struct WorkspaceButtonWhenWorkspace: ViewModifier {
+    let isWorkspace: Bool
+    func body(content: Content) -> some View {
+        if isWorkspace { content.workspaceButton(hidingTitle: true) } else { content }
     }
 }

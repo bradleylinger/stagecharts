@@ -23,7 +23,7 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         NSBluetoothAlwaysUsageDescription: StageCharts uses Bluetooth to connect to Bluetooth MIDI pedals and controllers that change songs and pages.
         NSCameraUsageDescription: StageCharts uses the camera to scan paper chord charts so they can be converted into transposable charts.
-        NSMicrophoneUsageDescription: StageCharts listens to your mixer's USB channels so the mix assistant can balance the mix, and, if you turn on the room limit, to a microphone to measure how loud the room is. Nothing is recorded or sent anywhere.
+        NSMicrophoneUsageDescription: StageCharts listens to your mixer's USB channels so the mix assistant can balance the mix, and, if you turn on the room limit, to a microphone to measure how loud the room is. In Practice, it records the parts you choose to record; they're kept with the song in your library.
         NSLocalNetworkUsageDescription: StageCharts uses the local network to receive MIDI from your computer, to control your digital mixer, and to share set lists and song changes with your band's iPads.
         # Public OAuth app at api.planningcenteronline.com/oauth/applications (client ID only; not a secret).
         StageChartsPlanningCenterClientID: ab8f39a470eecff36bf5d02648200b12b8c2b55db6819d1293a7769eb058f9e2

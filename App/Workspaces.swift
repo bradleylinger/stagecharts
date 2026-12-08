@@ -93,6 +93,80 @@ final class WorkspaceModel: ObservableObject {
     }
 }
 
+// MARK: - Workspace button
+
+/// iPad: the one way between workspaces, the same button at the top left of every workspace ("Perform ▾").
+/// The floating tab bar is hidden there, so it never covers a chart's toolbar or leaves a gap when it hides.
+/// iPhone keeps the tab bar along the bottom; the Mac has its toolbar switcher.
+struct WorkspaceSwitcher: View {
+    @EnvironmentObject private var model: WorkspaceModel
+    @AppStorage(DeviceRole.key) private var roleRaw = ""
+
+    var body: some View {
+        let role = DeviceRole(rawValue: roleRaw) ?? .lead
+        Menu {
+            Picker("Workspace", selection: $model.current) {
+                ForEach(role.workspaces + [.settings]) { w in Label(w.title, systemImage: w.icon).tag(w) }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: model.current.icon)
+                Text(model.current.title).fontWeight(.semibold)
+                Image(systemName: "chevron.down").font(.caption.weight(.bold))
+            }
+            .fixedSize()
+        }
+        .accessibilityLabel("Workspace: \(model.current.title)")
+        .help("Plan, Perform, Production, Rig or Settings")
+    }
+}
+
+private struct WorkspaceButtonKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    /// Set at the root on a full-width iPad (split-view columns report compact themselves, so it's passed down).
+    var showsWorkspaceButton: Bool {
+        get { self[WorkspaceButtonKey.self] }
+        set { self[WorkspaceButtonKey.self] = newValue }
+    }
+}
+
+private struct WorkspaceButtonItem: ViewModifier {
+    @Environment(\.showsWorkspaceButton) private var shows
+    let hidingTitle: Bool
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        if shows && hidingTitle {
+            // The button already names the workspace: no title beside it (it was squeezed to "…"), and no
+            // large-title space above the list.
+            if #available(iOS 18, *) {
+                content.toolbar { ToolbarItem(placement: .topBarLeading) { WorkspaceSwitcher() } }
+                    .toolbar(removing: .title)
+                    .navigationBarTitleDisplayMode(.inline)
+            } else {
+                content.toolbar {
+                    ToolbarItem(placement: .topBarLeading) { WorkspaceSwitcher() }
+                    ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
+                }
+                .navigationBarTitleDisplayMode(.inline)
+            }
+        } else {
+            content.toolbar {
+                if shows { ToolbarItem(placement: .topBarLeading) { WorkspaceSwitcher() } }
+            }
+        }
+        #else
+        content
+        #endif
+    }
+}
+
+extension View {
+    /// The workspace button at the top left (iPad at full width only). Put it on a workspace's first column.
+    /// `hidingTitle`: the column's title only repeats the workspace's name, so leave it out when the button shows.
+    func workspaceButton(hidingTitle: Bool = false) -> some View { modifier(WorkspaceButtonItem(hidingTitle: hidingTitle)) }
+}
+
 // MARK: - Root
 
 @available(iOS 18, macOS 14, *)
@@ -137,6 +211,15 @@ struct RootView: View {
                     .accessibilityHidden(true)
             }
             .onOpenURL { url in openReceived(url) }
+            .onReceive(library.$songs) { SongSearchIndex.shared.update($0) }   // read new PDFs' text for search
+            #if DEBUG
+            .task {   // testing: -switchTo <workspace> a few seconds after launch (switching, not launching into it)
+                let a = ProcessInfo.processInfo.arguments
+                guard let i = a.firstIndex(of: "-switchTo"), i + 1 < a.count, let w = Workspace(rawValue: a[i + 1]) else { return }
+                try? await Task.sleep(for: .seconds(6))
+                model.current = w
+            }
+            #endif
             .onChange(of: roleRaw) { _, _ in
                 if !shown.contains(model.current) && model.current != .settings { model.current = role.home }
             }
@@ -144,16 +227,25 @@ struct RootView: View {
 
     private var shown: [Workspace] { role.workspaces }
 
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    /// Full-width iPad: workspace button instead of the floating tab bar.
+    private var buttonNotTabs: Bool { sizeClass == .regular }
+    #endif
+
     @ViewBuilder private var workspaces: some View {
         #if os(iOS)
         TabView(selection: $model.current) {
             ForEach(shown) { w in
-                Tab(w.title, systemImage: w.icon, value: w) { page(w) }
+                Tab(w.title, systemImage: w.icon, value: w) {
+                    page(w).toolbar(buttonNotTabs ? .hidden : .automatic, for: .tabBar)
+                }
             }
             Tab(Workspace.settings.title, systemImage: Workspace.settings.icon, value: Workspace.settings) {
-                SettingsView(showsDoneButton: false)
+                SettingsView(showsDoneButton: false).toolbar(buttonNotTabs ? .hidden : .automatic, for: .tabBar)
             }
         }
+        .environment(\.showsWorkspaceButton, buttonNotTabs)
         #else
         page(shown.contains(model.current) ? model.current : role.home)
             .toolbar {
@@ -298,31 +390,46 @@ enum ProductionPage: String, CaseIterable, Identifiable {
 @available(iOS 17, macOS 14, *)
 struct ProductionView: View {
     @AppStorage("production.page") private var pageRaw = ProductionPage.mixer.rawValue
+    @Environment(\.showsWorkspaceButton) private var showsWorkspaceButton
     private var page: ProductionPage { ProductionPage(rawValue: pageRaw) ?? .mixer }
 
     var body: some View {
         #if os(iOS)
         // A navigation bar of its own: on iPad the floating tab bar sits over anything at the very top otherwise.
+        // Next to the workspace button, the page tabs go in that bar instead of a title (it only repeated the tab).
         NavigationStack {
-            content
+            content(tabsInBar: showsWorkspaceButton)
                 .navigationTitle(page.title)
                 .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    if showsWorkspaceButton { ToolbarItem(placement: .principal) { tabs(icons: false).frame(width: 480) } }
+                }
+                .workspaceButton()
         }
         #else
-        content
+        content(tabsInBar: false)
         #endif
     }
 
-    private var content: some View {
-        VStack(spacing: 0) {
-            Picker("Show", selection: $pageRaw) {
-                ForEach(ProductionPage.allCases) { p in Label(p.title, systemImage: p.icon).tag(p.rawValue) }
+    /// In the navigation bar a segmented picker shows only the icons of labels, so there it's words only.
+    private func tabs(icons: Bool = true) -> some View {
+        Picker("Show", selection: $pageRaw) {
+            ForEach(ProductionPage.allCases) { p in
+                if icons { Label(p.title, systemImage: p.icon).tag(p.rawValue) } else { Text(p.title).tag(p.rawValue) }
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .frame(maxWidth: 560)
-            .padding(.horizontal).padding(.vertical, 8)
-            Divider()
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+    }
+
+    private func content(tabsInBar: Bool) -> some View {
+        VStack(spacing: 0) {
+            if !tabsInBar {
+                tabs()
+                    .frame(maxWidth: 560)
+                    .padding(.horizontal).padding(.vertical, 8)
+                Divider()
+            }
             switch page {
             case .mixer: MixerPanel(showsDone: false)
             case .switchers: SwitcherPanel(showsDone: false)

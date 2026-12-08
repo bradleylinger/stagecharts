@@ -13,6 +13,7 @@ struct PerformView: View {
     @EnvironmentObject var model: WorkspaceModel
     @AppStorage(DeviceRole.key) private var roleRaw = ""
     @State private var search = ""
+    @ObservedObject private var searchIndex = SongSearchIndex.shared
     @State private var addingToSet: SetList?
     @State private var setDetails: SetDetailsTarget?
     @State private var columnVisibility: NavigationSplitViewVisibility = ProcessInfo.processInfo.arguments.contains("-showSidebar") ? .all : .automatic
@@ -25,12 +26,7 @@ struct PerformView: View {
     private var role: DeviceRole { DeviceRole(rawValue: roleRaw) ?? .lead }
 
     private var filtered: [SongFile] {
-        guard !search.isEmpty else { return library.songs }
-        return library.songs.filter {
-            $0.song.title.localizedCaseInsensitiveContains(search)
-                || $0.song.artists.joined(separator: " ").localizedCaseInsensitiveContains(search)
-                || ($0.song.ccli ?? "") == search
-        }
+        searchIndex.filter(library.songs, search)
     }
 
     var body: some View {
@@ -48,12 +44,8 @@ struct PerformView: View {
             }
             .navigationSplitViewColumnWidth(min: 260, ideal: 320)
             .navigationTitle(session.activeSet?.name ?? "Library")
+            .workspaceButton()
             .toolbar {
-                #if os(iOS)
-                if !listFirst {
-                    ToolbarItem(placement: .topBarLeading) { workspaceMenu }
-                }
-                #endif
                 if let set = session.activeSet {
                     ToolbarItem {
                         Menu {
@@ -125,21 +117,9 @@ struct PerformView: View {
         #endif
     }
 
-    /// The chart keeps the whole top bar: on iPad the floating tab bar would cover its buttons, so Perform hides it
-    /// there (the workspace menu in the set list switches instead). On iPhone it goes while a chart is open.
+    /// iPhone: the tab bar goes while a chart is open, so the chart has the screen. (On a full-width iPad no workspace
+    /// shows it; the workspace button at the top left switches instead.)
     private var hideTabs: Bool { !listFirst || chromeHidden || session.selection != nil }
-
-    /// iPad: the other workspaces (Perform hides the tab bar so the chart keeps its toolbar).
-    private var workspaceMenu: some View {
-        Menu {
-            ForEach(role.workspaces.filter { $0 != .perform } + [.settings]) { w in
-                Button(w.title, systemImage: w.icon) { model.current = w }
-            }
-        } label: {
-            Label("Workspaces", systemImage: "square.grid.2x2")
-        }
-        .help("Plan, Production, Rig or Settings")
-    }
 
     // MARK: Sidebar
 
@@ -164,7 +144,7 @@ struct PerformView: View {
     private var libraryView: some View {
         List(selection: $session.selection) {
             ForEach(filtered) { file in
-                SongRowLabel(file: file)
+                SongRowLabel(file: file, search: search)
                     .tag(file.id)
                     .contextMenu {
                         ForEach(library.setLists) { set in
@@ -175,7 +155,7 @@ struct PerformView: View {
                     }
             }
         }
-        .searchable(text: $search, prompt: "Title, author, or CCLI #")
+        .searchable(text: $search, prompt: "Title, author, CCLI # or words")
         .overlay {
             if library.songs.isEmpty {
                 ContentUnavailableView("No songs yet", systemImage: "music.note.list",

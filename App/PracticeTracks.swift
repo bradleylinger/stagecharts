@@ -9,8 +9,9 @@ import MLX
 
 // MARK: - Files
 
-/// A song's practice recording (kept in the library, next to the charts) and the tracks split from it
-/// (kept on this device only: they can be split again from the recording).
+/// A song's practice recording (kept in the library, next to the charts), the tracks split from it
+/// (kept on this device only: they can be split again from the recording), and its labelled parts
+/// (files added or recorded for the song, such as alto and tenor guides, kept in the library too).
 enum PracticeFiles {
     static let audioTypes: [UTType] = [.audio, .mp3, .mpeg4Audio, .wav, .aiff]
 
@@ -18,11 +19,16 @@ enum PracticeFiles {
 
     private static func key(_ songID: String) -> String { (songID as NSString).deletingPathExtension }
 
-    /// The recording attached to this song, if any (named after the song's file).
+    /// The recording attached to this song, if any (named after the song's file; the song's parts folder has the
+    /// same name, so folders are skipped).
     static func recording(for songID: String, base: URL) -> URL? {
         let dir = folder(base: base)
-        let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
-        return files.first { $0.deletingPathExtension().lastPathComponent == key(songID) }
+        let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.isDirectoryKey])) ?? []
+        return files.first { $0.deletingPathExtension().lastPathComponent == key(songID) && !isFolder($0) }
+    }
+
+    private static func isFolder(_ url: URL) -> Bool {
+        (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
     }
 
     /// Copies `source` in as this song's recording, replacing any earlier one.
@@ -43,6 +49,70 @@ enum PracticeFiles {
         try? FileManager.default.removeItem(at: stemsRoot(for: url))
         try? FileManager.default.removeItem(at: url)
     }
+
+    // Parts
+
+    private static let partExtensions: Set<String> = ["m4a", "mp3", "wav", "aif", "aiff", "caf", "aac", "flac", "mp4"]
+
+    /// `Recordings/<song>/`: one audio file per part, named by its label.
+    static func partsFolder(for songID: String, base: URL) -> URL {
+        folder(base: base).appendingPathComponent(key(songID), isDirectory: true)
+    }
+
+    /// The song's parts, voices in choir order (soprano to bass) and then everything else by name.
+    static func parts(for songID: String, base: URL) -> [URL] {
+        let dir = partsFolder(for: songID, base: base)
+        return ((try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [])
+            .filter { !$0.lastPathComponent.hasPrefix(".") && partExtensions.contains($0.pathExtension.lowercased()) }
+            .sorted {
+                let a = PartName.order(label($0)), b = PartName.order(label($1))
+                return a != b ? a < b : label($0).localizedStandardCompare(label($1)) == .orderedAscending
+            }
+    }
+
+    static func label(_ url: URL) -> String { url.deletingPathExtension().lastPathComponent }
+
+    /// A label that works as a file name.
+    static func cleanLabel(_ label: String) -> String {
+        var s = label.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+        while s.hasPrefix(".") { s.removeFirst() }
+        s = String(s.prefix(60)).trimmingCharacters(in: .whitespaces)
+        return s.isEmpty ? "Part" : s
+    }
+
+    /// `<label>.<ext>` in `dir`, or "<label> 2" and so on if that's taken by another file.
+    private static func freeURL(in dir: URL, label: String, ext: String, keeping current: URL? = nil) -> URL {
+        var n = 1
+        while true {
+            let name = n == 1 ? label : "\(label) \(n)"
+            let url = dir.appendingPathComponent(name).appendingPathExtension(ext)
+            if url.standardizedFileURL == current?.standardizedFileURL || !FileManager.default.fileExists(atPath: url.path) { return url }
+            n += 1
+        }
+    }
+
+    /// Adds `source` as a part with `label` (moved if it's a take just recorded, copied otherwise).
+    @discardableResult
+    static func addPart(_ source: URL, label: String, to songID: String, base: URL, move: Bool = false) throws -> URL {
+        let scoped = source.startAccessingSecurityScopedResource()
+        defer { if scoped { source.stopAccessingSecurityScopedResource() } }
+        let dir = partsFolder(for: songID, base: base)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let ext = source.pathExtension.isEmpty ? "m4a" : source.pathExtension.lowercased()
+        let target = freeURL(in: dir, label: cleanLabel(label), ext: ext)
+        if move { try FileManager.default.moveItem(at: source, to: target) } else { try FileManager.default.copyItem(at: source, to: target) }
+        return target
+    }
+
+    @discardableResult
+    static func renamePart(_ url: URL, to label: String) throws -> URL {
+        let target = freeURL(in: url.deletingLastPathComponent(), label: cleanLabel(label), ext: url.pathExtension, keeping: url)
+        if target.standardizedFileURL != url.standardizedFileURL { try FileManager.default.moveItem(at: url, to: target) }
+        return target
+    }
+
+    static func removePart(_ url: URL) { try? FileManager.default.removeItem(at: url) }
 
     /// Where the split tracks for this exact recording live (a new recording gets a new folder).
     static func stemsRoot(for recording: URL) -> URL {
@@ -98,6 +168,19 @@ enum StemName {
         default: return "waveform"
         }
     }
+}
+
+/// Labels offered for parts, and their order in the mix.
+enum PartName {
+    static let suggestions = ["Lead", "Soprano", "Alto", "Tenor", "Baritone", "Bass", "Harmony", "Guide"]
+    private static let voices = ["lead", "melody", "soprano", "high", "alto", "harmony", "tenor", "baritone", "bass", "low"]
+
+    static func order(_ label: String) -> Int {
+        let l = label.lowercased()
+        return voices.firstIndex { l.hasPrefix($0) } ?? 99
+    }
+
+    static func icon(_ label: String) -> String { order(label) < 99 ? "music.mic" : "waveform.badge.mic" }
 }
 
 // MARK: - Splitting
@@ -290,95 +373,129 @@ enum StemAudio {
 
 // MARK: - Player
 
-/// Plays the split tracks together, each with its own volume, mute and solo; slows down without changing pitch.
+/// Plays a song's tracks together, each with its own volume, mute and solo; slows down without changing pitch;
+/// records a new part from the microphone in time with what's playing.
 @MainActor
 final class StemPlayer: ObservableObject {
+    struct Source {
+        let url: URL
+        let title: String
+        let icon: String
+        var isPart = false
+    }
+
     struct Track: Identifiable {
         let url: URL
+        let title: String
+        let icon: String
+        let isPart: Bool
         let file: AVAudioFile
         let node = AVAudioPlayerNode()
         var id: URL { url }
         var volume: Float = 1
         var muted = false
         var solo = false
+        var sampleRate: Double { file.processingFormat.sampleRate }
+        var seconds: Double { Double(file.length) / sampleRate }
+    }
+
+    enum RecordingProblem: LocalizedError {
+        case noMicrophone, notAllowed
+        var errorDescription: String? {
+            switch self {
+            case .noMicrophone: return "No microphone is available."
+            case .notAllowed: return "StageCharts isn't allowed to use the microphone. Turn it on in Settings › Privacy › Microphone."
+            }
+        }
     }
 
     @Published var tracks: [Track] = []
     @Published private(set) var playing = false
     @Published private(set) var position: Double = 0     // seconds
     @Published private(set) var duration: Double = 0
-    @Published var rate: Float = 1 { didSet { timePitch.rate = rate } }
-    @Published var semitones: Int = 0 { didSet { timePitch.pitch = Float(semitones * 100) } }
+    @Published var rate: Float = 1 { didSet { timePitch.rate = rate; bypassIfFlat() } }
+    @Published var semitones: Int = 0 { didSet { timePitch.pitch = Float(semitones * 100); bypassIfFlat() } }
     @Published private(set) var problem: String?
+    /// When the current take started, while recording.
+    @Published private(set) var recordingSince: Date?
 
     private let engine = AVAudioEngine()
     private let submix = AVAudioMixerNode()          // one input bus per track (time-pitch has only one)
     private let timePitch = AVAudioUnitTimePitch()
-    private var sampleRate: Double = 44100
-    private var startFrame: AVAudioFramePosition = 0
+    private var startPosition: Double = 0
     private var ticker: Timer?
+    private var mic: AVAudioEngine?
+    private var take: TakeWriter?
 
     init() {
         engine.attach(submix)
         engine.attach(timePitch)
         engine.connect(submix, to: timePitch, format: nil)
         engine.connect(timePitch, to: engine.mainMixerNode, format: nil)
+        timePitch.bypass = true
     }
 
-    func load(_ urls: [URL]) {
+    /// At normal speed and key the time-pitch unit is skipped: no processing, and no extra delay for recording.
+    private func bypassIfFlat() { timePitch.bypass = rate == 1 && semitones == 0 }
+
+    /// Loads `sources`, keeping each track's volume, mute and solo if it was already loaded.
+    func load(_ sources: [Source]) {
+        let previous = Dictionary(tracks.map { ($0.url, $0) }, uniquingKeysWith: { a, _ in a })
         stop()
         for t in tracks { engine.detach(t.node) }
         tracks = []
         problem = nil
-        do {
-            for url in urls {
-                let file = try AVAudioFile(forReading: url)
-                let t = Track(url: url, file: file)
+        for source in sources {
+            do {
+                let file = try AVAudioFile(forReading: source.url)
+                var t = Track(url: source.url, title: source.title, icon: source.icon, isPart: source.isPart, file: file)
+                if let old = previous[source.url] { t.volume = old.volume; t.muted = old.muted; t.solo = old.solo }
                 engine.attach(t.node)
                 engine.connect(t.node, to: submix, fromBus: 0, toBus: submix.nextAvailableInputBus, format: file.processingFormat)
                 tracks.append(t)
+            } catch {
+                problem = "Couldn't open “\(source.title)”: \(error.localizedDescription)"
             }
-        } catch {
-            problem = "Couldn't open the recording: \(error.localizedDescription)"
         }
-        if let f = tracks.first?.file {
-            sampleRate = f.processingFormat.sampleRate
-            duration = Double(f.length) / sampleRate
-        } else {
-            duration = 0
-        }
-        position = 0
-        startFrame = 0
+        duration = tracks.map(\.seconds).max() ?? 0
+        position = min(position, duration)
         applyVolumes()
     }
 
-    func toggle() { playing ? pause() : play() }
+    func toggle() { if playing { pause() } else { play() } }
 
-    func play() {
-        guard !tracks.isEmpty else { return }
+    /// Starts every track from `position`. Returns the host time (seconds) at which that position is played.
+    @discardableResult
+    func play() -> Double? {
+        guard !tracks.isEmpty else { return nil }
         #if os(iOS)
-        let s = AVAudioSession.sharedInstance()
-        try? s.setCategory(.playback, mode: .default, options: [.mixWithOthers])
-        try? s.setActive(true)
+        if recordingSince == nil {
+            let s = AVAudioSession.sharedInstance()
+            try? s.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+            try? s.setActive(true)
+        }
         #endif
         if !engine.isRunning {
-            do { try engine.start() } catch { problem = "Couldn't start audio: \(error.localizedDescription)"; return }
+            do { try engine.start() } catch { problem = "Couldn't start audio: \(error.localizedDescription)"; return nil }
         }
-        if position >= duration - 0.05 { position = 0 }
-        startFrame = AVAudioFramePosition(position * sampleRate)
+        if position >= duration - 0.05 && recordingSince == nil { position = 0 }
+        startPosition = position
         for t in tracks {
-            let remaining = AVAudioFrameCount(max(0, t.file.length - startFrame))
+            let first = AVAudioFramePosition(position * t.sampleRate)
+            let remaining = t.file.length - first
             guard remaining > 0 else { continue }
-            t.node.scheduleSegment(t.file, startingFrame: startFrame, frameCount: remaining, at: nil)
+            t.node.scheduleSegment(t.file, startingFrame: first, frameCount: AVAudioFrameCount(remaining), at: nil)
         }
         // Start every track on the same render cycle so they stay locked together.
-        let start = AVAudioTime(hostTime: mach_absolute_time() + AVAudioTime.hostTime(forSeconds: 0.05))
+        let host = mach_absolute_time() + AVAudioTime.hostTime(forSeconds: 0.1)
+        let start = AVAudioTime(hostTime: host)
         for t in tracks { t.node.play(at: start) }
         playing = true
         ticker?.invalidate()
         ticker = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
         }
+        return AVAudioTime.seconds(forHostTime: host)
     }
 
     func pause() {
@@ -390,6 +507,7 @@ final class StemPlayer: ObservableObject {
     }
 
     func stop() {
+        if recordingSince != nil { _ = finishRecording() }
         for t in tracks { t.node.stop() }
         playing = false
         ticker?.invalidate()
@@ -397,6 +515,7 @@ final class StemPlayer: ObservableObject {
     }
 
     func seek(to seconds: Double) {
+        guard recordingSince == nil else { return }
         let wasPlaying = playing
         if playing { for t in tracks { t.node.stop() }; playing = false }
         position = min(max(0, seconds), duration)
@@ -406,11 +525,81 @@ final class StemPlayer: ObservableObject {
     func skip(_ delta: Double) { seek(to: position + delta) }
 
     private func tick() {
+        if let since = recordingSince, tracks.isEmpty {     // recording with nothing playing: the clock is the take
+            position = Date().timeIntervalSince(since)
+            return
+        }
         guard playing, let node = tracks.first?.node,
               let nodeTime = node.lastRenderTime, let t = node.playerTime(forNodeTime: nodeTime) else { return }
-        let p = Double(startFrame + max(0, t.sampleTime)) / sampleRate
-        position = min(p, duration)
-        if position >= duration - 0.02 { pause(); position = duration }
+        position = startPosition + Double(max(0, t.sampleTime)) / t.sampleRate
+        if recordingSince == nil, position >= duration - 0.02 { pause(); position = duration }
+    }
+
+    // Recording
+
+    /// Asks for the microphone if needed, then records from the playhead while the other tracks play.
+    func startRecording() async throws {
+        guard recordingSince == nil else { return }
+        guard await AVAudioApplication.requestRecordPermission() else { throw RecordingProblem.notAllowed }
+        pause()
+        rate = 1                // the take has to line up with the song as recorded
+        semitones = 0
+        #if os(iOS)
+        if engine.isRunning { engine.stop() }
+        let s = AVAudioSession.sharedInstance()
+        try s.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothA2DP])
+        try s.setActive(true)
+        #endif
+        let mic = AVAudioEngine()
+        let input = mic.inputNode
+        let format = input.outputFormat(forBus: 0)
+        guard format.sampleRate > 0, format.channelCount > 0 else { throw RecordingProblem.noMicrophone }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Take \(UUID().uuidString).m4a")
+        let take = try TakeWriter(url: url, sampleRate: format.sampleRate)
+        Self.tap(input, format: format, into: take)
+        try mic.start()
+        self.mic = mic
+        self.take = take
+        recordingSince = Date()
+        if tracks.isEmpty {
+            take.begin(songTime: 0, heardAt: nil, latency: 0)
+            ticker?.invalidate()
+            ticker = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+                Task { @MainActor in self?.tick() }
+            }
+        } else if let heard = play() {
+            // A sound played at host time h reaches the ears `output` later; the singer's reply reaches the
+            // file `input` after it's sung. Both are taken off so the take lines up with what they heard.
+            let latency = input.presentationLatency + engine.outputNode.presentationLatency
+            take.begin(songTime: startPosition, heardAt: heard, latency: latency)
+        } else {
+            _ = finishRecording()
+            throw RecordingProblem.noMicrophone
+        }
+    }
+
+    /// The tap runs on an audio thread, so it's set up outside the main actor.
+    nonisolated private static func tap(_ input: AVAudioInputNode, format: AVAudioFormat, into take: TakeWriter) {
+        input.installTap(onBus: 0, bufferSize: 4096, format: format) { buffer, when in take.append(buffer, at: when) }
+    }
+
+    /// Stops recording and playback. Returns the take (lined up to the start of the song), if anything was recorded.
+    func finishRecording() -> URL? {
+        guard recordingSince != nil else { return nil }
+        mic?.inputNode.removeTap(onBus: 0)
+        mic?.stop()
+        mic = nil
+        let url = take?.finish()
+        take = nil
+        recordingSince = nil
+        for t in tracks { t.node.stop() }
+        playing = false
+        ticker?.invalidate()
+        #if os(iOS)
+        if engine.isRunning { engine.stop() }
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [.mixWithOthers])
+        #endif
+        return url
     }
 
     // Mix
@@ -453,9 +642,85 @@ final class StemPlayer: ObservableObject {
     }
 }
 
+/// Writes the microphone (first input channel) to an AAC file whose time 0 is the start of the song: silence
+/// first if recording began mid-song, so a part recorded from the chorus plays back at the chorus.
+final class TakeWriter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var file: AVAudioFile?
+    private let mono: AVAudioFormat
+    private let url: URL
+    private var origin: (songTime: Double, heardAt: Double?, latency: Double)?
+    private var skip = 0              // frames still to drop (recorded before the song position started)
+    private var started = false
+    private var frames: AVAudioFramePosition = 0
+
+    init(url: URL, sampleRate: Double) throws {
+        guard let mono = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1) else { throw CocoaError(.fileWriteUnknown) }
+        self.mono = mono
+        self.url = url
+        file = try AVAudioFile(forWriting: url, settings: [
+            AVFormatIDKey: kAudioFormatMPEG4AAC,
+            AVSampleRateKey: sampleRate,
+            AVNumberOfChannelsKey: 1,
+            AVEncoderBitRateKey: 128_000,
+        ], commonFormat: .pcmFormatFloat32, interleaved: false)
+    }
+
+    /// `songTime` is heard at host time `heardAt` (nil: the take starts the song).
+    func begin(songTime: Double, heardAt: Double?, latency: Double) {
+        lock.lock(); defer { lock.unlock() }
+        origin = (songTime, heardAt, latency)
+    }
+
+    func append(_ buffer: AVAudioPCMBuffer, at when: AVAudioTime) {
+        lock.lock(); defer { lock.unlock() }
+        guard let file, let origin, let input = buffer.floatChannelData else { return }
+        let count = Int(buffer.frameLength)
+        let rate = mono.sampleRate
+        if !started {
+            started = true
+            var t = origin.songTime
+            if let heard = origin.heardAt {
+                let captured = when.isHostTimeValid ? AVAudioTime.seconds(forHostTime: when.hostTime)
+                                                    : AVAudioTime.seconds(forHostTime: mach_absolute_time())
+                t += captured - heard - origin.latency
+            }
+            if t > 0 { writeSilence(AVAudioFramePosition(t * rate), to: file) } else { skip = Int(-t * rate) }
+        }
+        let drop = min(skip, count)
+        skip -= drop
+        guard count - drop > 0, let out = AVAudioPCMBuffer(pcmFormat: mono, frameCapacity: AVAudioFrameCount(count - drop)) else { return }
+        out.floatChannelData![0].update(from: input[0] + drop, count: count - drop)
+        out.frameLength = AVAudioFrameCount(count - drop)
+        try? file.write(from: out)
+        frames += AVAudioFramePosition(count - drop)
+    }
+
+    private func writeSilence(_ total: AVAudioFramePosition, to file: AVAudioFile) {
+        guard total > 0, let zeros = AVAudioPCMBuffer(pcmFormat: mono, frameCapacity: 8192) else { return }
+        zeros.floatChannelData![0].update(repeating: 0, count: 8192)
+        var left = total
+        while left > 0 {
+            let n = min(left, 8192)
+            zeros.frameLength = AVAudioFrameCount(n)
+            try? file.write(from: zeros)
+            left -= n
+        }
+    }
+
+    /// Closes the file. Nil (and the file deleted) if nothing was recorded.
+    func finish() -> URL? {
+        lock.lock(); defer { lock.unlock() }
+        file = nil
+        if frames == 0 { try? FileManager.default.removeItem(at: url); return nil }
+        return url
+    }
+}
+
 // MARK: - View
 
-/// Practice tracks for one song: attach a recording, split it into instruments, and play along.
+/// Practice tracks for one song: attach a recording, split it into instruments, add or record labelled parts,
+/// and play along.
 @available(iOS 18, macOS 14, *)
 struct PracticeView: View {
     let file: SongFile
@@ -466,16 +731,32 @@ struct PracticeView: View {
     @AppStorage("practice.sixStems") private var sixStems = false
     @State private var recording: URL?
     @State private var stems: [URL] = []
-    @State private var importing = false
+    @State private var parts: [URL] = []
+    @State private var importing: ImportKind?
     @State private var problem: String?
+    @State private var naming: PartNaming?
+    @State private var removingPart: URL?
+
+    private enum ImportKind { case recording, parts }
+
+    /// Naming a take just recorded, or renaming a part.
+    struct PartNaming: Identifiable {
+        let id = UUID()
+        let url: URL
+        let isNewTake: Bool
+        let label: String
+    }
 
     var body: some View {
         NavigationStack {
             Form {
-                recordingSection
-                if let recording {
-                    splitSection(recording)
-                    playerSection
+                // While a take is recording, only Stop and the mix can be changed.
+                let busy = player.recordingSince != nil
+                recordingSection.disabled(busy)
+                if let recording { splitSection(recording).disabled(busy) }
+                partsSection
+                if !player.tracks.isEmpty || busy {
+                    playerSection.disabled(busy)
                     mixSection
                 }
             }
@@ -485,17 +766,51 @@ struct PracticeView: View {
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { player.stop(); dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { player.stop(); dismiss() }.disabled(player.recordingSince != nil)
+                }
             }
-            .fileImporter(isPresented: $importing, allowedContentTypes: PracticeFiles.audioTypes) { result in
+            .fileImporter(isPresented: Binding(get: { importing != nil }, set: { if !$0 { importing = nil } }),
+                          allowedContentTypes: PracticeFiles.audioTypes,
+                          allowsMultipleSelection: importing == .parts) { result in
+                let kind = importing
+                importing = nil
                 switch result {
-                case .success(let url):
+                case .success(let urls):
                     do {
-                        _ = try PracticeFiles.attach(url, to: file.id, base: library.base)
-                        refresh()
-                    } catch { problem = "Couldn't add the recording: \(error.localizedDescription)" }
+                        if kind == .parts {
+                            for url in urls { try PracticeFiles.addPart(url, label: PracticeFiles.label(url), to: file.id, base: library.base) }
+                        } else if let url = urls.first {
+                            _ = try PracticeFiles.attach(url, to: file.id, base: library.base)
+                        }
+                        changed()
+                    } catch { problem = "Couldn't add the file: \(error.localizedDescription)" }
                 case .failure(let error): problem = error.localizedDescription
                 }
+            }
+            .sheet(item: $naming) { n in
+                PartNameSheet(label: n.label, isNewTake: n.isNewTake) { label in
+                    do {
+                        if n.isNewTake {
+                            try PracticeFiles.addPart(n.url, label: label, to: file.id, base: library.base, move: true)
+                        } else {
+                            try PracticeFiles.renamePart(n.url, to: label)
+                        }
+                    } catch { problem = "Couldn't save the part: \(error.localizedDescription)" }
+                    changed()
+                } onDiscard: {
+                    if n.isNewTake { try? FileManager.default.removeItem(at: n.url) }
+                }
+            }
+            .confirmationDialog("Remove “\(removingPart.map(PracticeFiles.label) ?? "")”?",
+                                isPresented: Binding(get: { removingPart != nil }, set: { if !$0 { removingPart = nil } }),
+                                titleVisibility: .visible) {
+                Button("Remove", role: .destructive) {
+                    if let url = removingPart { player.stop(); PracticeFiles.removePart(url); changed() }
+                    removingPart = nil
+                }
+            } message: {
+                Text("The part's audio file is deleted from your library.")
             }
             .onAppear {
                 refresh()
@@ -503,6 +818,19 @@ struct PracticeView: View {
                 if a.contains("-practicePlay"), let first = player.tracks.first {
                     player.rate = 0.75; player.only(first.url); player.play()
                 }
+                #if DEBUG
+                if a.contains("-practiceRecordTest") {   // testing: record 6 s from 0:02 as "Loopback"
+                    Task {
+                        player.seek(to: 2)
+                        do { try await player.startRecording() } catch { problem = error.localizedDescription; return }
+                        try? await Task.sleep(for: .seconds(6))
+                        if let take = player.finishRecording() {
+                            try? PracticeFiles.addPart(take, label: "Loopback", to: file.id, base: library.base, move: true)
+                            refresh()
+                        }
+                    }
+                }
+                #endif
             }
             .onDisappear { player.stop(); splitter.cancel() }
             .onChange(of: sixStems) { _, _ in refresh() }
@@ -512,10 +840,70 @@ struct PracticeView: View {
         #endif
     }
 
+    /// After adding, renaming or removing a file: reload, and let Google Drive sync pick it up.
+    private func changed() {
+        refresh()
+        library.onLocalChange?()
+    }
+
     private func refresh() {
+        guard player.recordingSince == nil else { return }
         recording = PracticeFiles.recording(for: file.id, base: library.base)
         stems = recording.map { PracticeFiles.stems(for: $0, sixStems: sixStems) } ?? []
-        player.load(stems.isEmpty ? (recording.map { [$0] } ?? []) : stems)
+        parts = PracticeFiles.parts(for: file.id, base: library.base)
+        var sources: [StemPlayer.Source] = stems.isEmpty
+            ? (recording.map { [StemPlayer.Source(url: $0, title: "Full recording", icon: "waveform")] } ?? [])
+            : stems.map { StemPlayer.Source(url: $0, title: StemName.title($0), icon: StemName.icon($0)) }
+        sources += parts.map {
+            let label = PracticeFiles.label($0)
+            return StemPlayer.Source(url: $0, title: label, icon: PartName.icon(label), isPart: true)
+        }
+        player.load(sources)
+    }
+
+    // Parts
+
+    private var partsSection: some View {
+        Section {
+            ForEach(parts, id: \.self) { url in
+                let label = PracticeFiles.label(url)
+                HStack {
+                    Label(label, systemImage: PartName.icon(label))
+                    Spacer()
+                    Menu {
+                        Button("Rename…", systemImage: "pencil") { naming = PartNaming(url: url, isNewTake: false, label: label) }
+                        Button("Remove…", systemImage: "trash", role: .destructive) { removingPart = url }
+                    } label: { Image(systemName: "ellipsis.circle") }
+                    .fixedSize()
+                    .disabled(player.recordingSince != nil)
+                }
+            }
+            if let since = player.recordingSince {
+                TimelineView(.periodic(from: since, by: 0.5)) { context in
+                    Label("Recording  \(clock(context.date.timeIntervalSince(since)))", systemImage: "record.circle")
+                        .foregroundStyle(.red).monospacedDigit()
+                }
+                Button("Stop recording", systemImage: "stop.circle.fill") {
+                    if let take = player.finishRecording() {
+                        naming = PartNaming(url: take, isNewTake: true, label: "")
+                    }
+                }
+            } else {
+                Button("Record a part", systemImage: "record.circle") {
+                    problem = nil
+                    Task {
+                        do { try await player.startRecording() } catch { problem = error.localizedDescription }
+                    }
+                }
+                Button("Add part files…", systemImage: "plus") { importing = .parts }
+            }
+        } header: {
+            Text("Parts")
+        } footer: {
+            Text(player.tracks.isEmpty
+                 ? "Record a part, or add audio files such as alto and tenor guide tracks. Each part has a label and stays with the song in your library."
+                 : "Recording starts at the playhead while the other tracks play, and lines up with them. Wear headphones so they don't end up in your part. Added files should start at the same point as the recording.")
+        }
     }
 
     // Recording
@@ -524,18 +912,18 @@ struct PracticeView: View {
         Section {
             if let recording {
                 LabeledContent("Recording", value: recording.lastPathComponent)
-                Button("Replace the recording…", systemImage: "arrow.triangle.2.circlepath") { importing = true }
+                Button("Replace the recording…", systemImage: "arrow.triangle.2.circlepath") { importing = .recording }
                 Button("Remove the recording", systemImage: "trash", role: .destructive) {
                     player.stop()
                     PracticeFiles.remove(for: file.id, base: library.base)
-                    refresh()
+                    changed()
                 }
             } else {
-                Button("Add a recording…", systemImage: "plus") { importing = true }
+                Button("Add a recording…", systemImage: "plus") { importing = .recording }
             }
             if let problem { Text(problem).foregroundStyle(.red) }
         } footer: {
-            Text("Use a recording your church can share for rehearsal (for example, one you've bought, a Planning Center attachment, or under a CCLI Rehearsal License). The recording stays with the song in your library; splitting happens on this device and nothing is uploaded.")
+            Text("Use recordings your church has the rights to use for rehearsal. Sending them to the band (Plan → a set → Send set list) needs a license that covers sharing, such as a CCLI Rehearsal License or a MultiTracks RehearsalPack. The recording and parts stay with the song in your library, and sync to your church's Google Drive if the library does. Splitting happens on this device.")
         }
     }
 
@@ -590,8 +978,9 @@ struct PracticeView: View {
                     Image(systemName: player.playing ? "pause.circle.fill" : "play.circle.fill").font(.largeTitle)
                 }
                 Button { player.skip(10) } label: { Image(systemName: "goforward.10") }
-                Slider(value: Binding(get: { player.position }, set: { player.seek(to: $0) }),
+                Slider(value: Binding(get: { min(player.position, max(player.duration, 1)) }, set: { player.seek(to: $0) }),
                        in: 0...max(player.duration, 1))
+                    .disabled(player.recordingSince != nil)
                 Text("\(clock(player.position)) / \(clock(player.duration))")
                     .monospacedDigit().foregroundStyle(.secondary)
             }
@@ -607,7 +996,7 @@ struct PracticeView: View {
             }
             if let p = player.problem { Text(p).foregroundStyle(.red) }
         } footer: {
-            Text("Slowing down keeps the pitch; changing the key keeps the speed.")
+            Text("Slowing down keeps the pitch; changing the key keeps the speed. Recording a part plays at full speed in the recorded key.")
         }
     }
 
@@ -618,7 +1007,7 @@ struct PracticeView: View {
             Section {
                 ForEach(player.tracks) { t in
                     HStack(spacing: 12) {
-                        Label(StemName.title(t.url), systemImage: StemName.icon(t.url))
+                        Label(t.title, systemImage: t.icon)
                             .frame(width: 160, alignment: .leading)
                             .foregroundStyle(player.audible(t) ? .primary : .secondary)
                         Slider(value: Binding(get: { Double(t.volume) }, set: { player.setVolume(Float($0), for: t.id) }), in: 0...1)
@@ -645,5 +1034,62 @@ struct PracticeView: View {
     private func clock(_ s: Double) -> String {
         let t = Int(s.rounded(.down))
         return String(format: "%d:%02d", t / 60, t % 60)
+    }
+}
+
+/// Names a take just recorded, or renames a part.
+@available(iOS 18, macOS 14, *)
+private struct PartNameSheet: View {
+    @State var label: String
+    let isNewTake: Bool
+    let onSave: (String) -> Void
+    let onDiscard: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("Label, for example Alto", text: $label)
+                    .focused($focused)
+                    .onSubmit(save)
+                Section("Suggestions") {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack {
+                            ForEach(PartName.suggestions, id: \.self) { s in
+                                Button(s) { label = s }.buttonStyle(.bordered)
+                            }
+                        }
+                    }
+                }
+            }
+            .formStyle(.grouped)
+            .navigationTitle(isNewTake ? "Name this part" : "Rename part")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(isNewTake ? "Discard" : "Cancel", role: isNewTake ? .destructive : .cancel) { onDiscard(); dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save", action: save).disabled(label.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+            .onAppear { focused = true }
+        }
+        .interactiveDismissDisabled(isNewTake)
+        #if os(macOS)
+        .frame(minWidth: 420, minHeight: 240)
+        #endif
+        #if os(iOS)
+        .presentationDetents([.medium])
+        #endif
+    }
+
+    private func save() {
+        guard !label.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        onSave(label)
+        dismiss()
     }
 }

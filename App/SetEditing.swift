@@ -9,17 +9,13 @@ struct AddSongsToSetSheet: View {
     @EnvironmentObject private var library: SongLibrary
     @Environment(\.dismiss) private var dismiss
     @State private var search = ""
+    @ObservedObject private var searchIndex = SongSearchIndex.shared
 
     private var set: SetList? { library.setList(id: setID) }
 
     private var songs: [SongFile] {
         let all = library.songs.sorted { $0.song.title.localizedCaseInsensitiveCompare($1.song.title) == .orderedAscending }
-        guard !search.isEmpty else { return all }
-        return all.filter {
-            $0.song.title.localizedCaseInsensitiveContains(search)
-                || $0.song.artists.joined(separator: " ").localizedCaseInsensitiveContains(search)
-                || ($0.song.ccli ?? "") == search
-        }
+        return searchIndex.filter(all, search)
     }
 
     var body: some View {
@@ -35,6 +31,7 @@ struct AddSongsToSetSheet: View {
                             Text(file.song.title).font(.headline).foregroundStyle(.primary)
                             Text([file.song.key.map { "Key \($0)" }, file.song.artists.first].compactMap { $0 }.joined(separator: " · "))
                                 .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            if case .words(let line?) = searchIndex.match(file, search) { MatchedLine(text: line) }
                         }
                         Spacer()
                         if let n = position(of: file.id) { Text("#\(n)").font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
@@ -43,7 +40,7 @@ struct AddSongsToSetSheet: View {
                 }
                 .buttonStyle(.plain)
             }
-            .searchable(text: $search, prompt: "Search songs")
+            .searchable(text: $search, prompt: "Title, author or words")
             .navigationTitle("Add to “\(set?.name ?? "set")”")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
@@ -226,6 +223,8 @@ struct SetDetailsSheet: View {
 struct SongRowLabel: View {
     let file: SongFile
     var item: SetItem? = nil
+    /// The search, when this row is a search result (shows the matching line if the words matched).
+    var search: String = ""
     @EnvironmentObject private var library: SongLibrary
     @EnvironmentObject private var band: BandSync
     @AppStorage(FollowerCapo.storageKey) private var followerCaposRaw = ""
@@ -239,6 +238,7 @@ struct SongRowLabel: View {
             }
             .font(.caption)
             .foregroundStyle(.secondary)
+            if !search.isEmpty, case .words(let line?) = SongSearchIndex.shared.match(file, search) { MatchedLine(text: line) }
         }
     }
 
@@ -269,5 +269,16 @@ struct SetDateHeader: View {
             .buttonStyle(.borderless)
             .help("Rename this set or change its date")
         }
+    }
+}
+
+/// The line of lyrics (or document text) a search matched, under the song in the results.
+struct MatchedLine: View {
+    let text: String
+    var body: some View {
+        Label { Text(text).lineLimit(1) } icon: { Image(systemName: "text.magnifyingglass") }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .labelStyle(.titleAndIcon)
     }
 }

@@ -1,9 +1,10 @@
 import SwiftUI
 import AVFoundation
 import UniformTypeIdentifiers
-#if canImport(DemucsAudio)
+// MLX runs on Apple silicon only, so Intel Macs get the player without splitting.
+#if canImport(DemucsMLX) && arch(arm64)
 import DemucsMLX
-import DemucsAudio
+import MLX
 #endif
 
 // MARK: - Files
@@ -124,7 +125,7 @@ final class StemSplitter: ObservableObject {
 
     /// Splitting needs MLX (Apple silicon Mac, or an iPhone/iPad from the last few years).
     static var available: Bool {
-        #if canImport(DemucsAudio) && !targetEnvironment(simulator)
+        #if canImport(DemucsMLX) && arch(arm64) && !targetEnvironment(simulator)
         return true
         #else
         return false
@@ -132,7 +133,7 @@ final class StemSplitter: ObservableObject {
     }
 
     func split(_ recording: URL, sixStems: Bool, done: @escaping () -> Void) {
-        #if canImport(DemucsAudio)
+        #if canImport(DemucsMLX) && arch(arm64)
         guard !busy else { return }
         phase = .downloading(0)
         let out = PracticeFiles.stemsFolder(for: recording, sixStems: sixStems)
@@ -144,28 +145,38 @@ final class StemSplitter: ObservableObject {
                 // One chunk at a time, uncompiled: the larger defaults hit GPU timeouts on a busy M2 Pro.
                 options.batchSize = 1
                 options.compilation = .eager
-                let separator = try await Separator.load(
+                // MLX quits the app on GPU errors (e.g. a timeout on a busy machine) unless they're caught here.
+                let separator = try await withError { try await Separator.load(
                     model: sixStems ? .htdemucs6s : .htdemucs, cacheDirectory: models, options: options
                 ) { p in
                     let f = p.fractionCompleted
                     Task { @MainActor [weak self] in self?.phase = .downloading(f) }
-                }
+                } }
                 self.phase = .splitting(0)
-                let result = try await DemucsAudio.separate(recording, using: separator) { p in
+                let rate = separator.sampleRate
+                let input = try await Task.detached(priority: .userInitiated) {
+                    try StemAudio.read(recording, sampleRate: rate)
+                }.value
+                let result = try await withError { try await separator.separate(samples: input.samples, channels: input.channels) { p in
                     let f = p.fractionCompleted
                     Task { @MainActor [weak self] in
                         if case .splitting = self?.phase { self?.phase = .splitting(f) }
                     }
-                }
+                } }
                 self.phase = .saving
                 try? FileManager.default.removeItem(at: out)
+                let channels = separator.audioChannels
                 try await Task.detached(priority: .userInitiated) {
-                    try DemucsAudio.export(result, to: out, format: .aac(bitRate: 192_000))
+                    try StemAudio.write(result, channels: channels, to: out)
                 }.value
                 self.phase = .done(seconds: Date().timeIntervalSince(start))
                 done()
             } catch is CancellationError {
                 self.phase = .idle
+            } catch MLXError.caught(let message) {
+                self.phase = .failed(message.localizedCaseInsensitiveContains("timeout")
+                    ? "The graphics chip was too busy and splitting stopped. Close other apps and try again."
+                    : "Splitting stopped: \(message)")
             } catch {
                 self.phase = .failed(error.localizedDescription)
             }
@@ -177,6 +188,95 @@ final class StemSplitter: ObservableObject {
 
     func cancel() { task?.cancel() }
 }
+
+#if canImport(DemucsMLX) && arch(arm64)
+/// Audio in and out of the splitter, with AVFoundation only (the package's own audio module doesn't build for Intel).
+enum StemAudio {
+    struct Input: Sendable { let samples: [Float]; let channels: Int }
+
+    /// Decodes `url` to channels-first Float32 PCM at `sampleRate`.
+    static func read(_ url: URL, sampleRate: Int) throws -> Input {
+        let file = try AVAudioFile(forReading: url, commonFormat: .pcmFormatFloat32, interleaved: false)
+        let inFormat = file.processingFormat
+        let channels = Int(inFormat.channelCount)
+        let chunk: AVAudioFrameCount = 65_536
+        let ratio = Double(sampleRate) / inFormat.sampleRate
+        guard file.length > 1, channels > 0,
+              let outFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: Double(sampleRate),
+                                            channels: inFormat.channelCount, interleaved: false),
+              let converter = AVAudioConverter(from: inFormat, to: outFormat),
+              let inBuffer = AVAudioPCMBuffer(pcmFormat: inFormat, frameCapacity: chunk),
+              let outBuffer = AVAudioPCMBuffer(pcmFormat: outFormat, frameCapacity: AVAudioFrameCount(Double(chunk) * ratio) + 4_096)
+        else { throw CocoaError(.fileReadCorruptFile) }
+        converter.sampleRateConverterQuality = AVAudioQuality.max.rawValue
+        var planes = [[Float]](repeating: [], count: channels)
+        let expected = Int(Double(file.length) * ratio) + 4_096
+        for c in 0..<channels { planes[c].reserveCapacity(expected) }
+        var finished = false
+        while true {
+            try Task.checkCancellation()
+            outBuffer.frameLength = 0
+            var problem: NSError?
+            let status = converter.convert(to: outBuffer, error: &problem) { _, state in
+                if !finished {
+                    inBuffer.frameLength = 0
+                    try? file.read(into: inBuffer, frameCount: chunk)
+                    if inBuffer.frameLength > 0 { state.pointee = .haveData; return inBuffer }
+                    finished = true
+                }
+                state.pointee = .endOfStream
+                return nil
+            }
+            if let problem { throw problem }
+            let n = Int(outBuffer.frameLength)
+            for c in 0..<channels {
+                planes[c].append(contentsOf: UnsafeBufferPointer(start: outBuffer.floatChannelData![c], count: n))
+            }
+            if status == .endOfStream || status == .error || (n == 0 && finished) { break }
+        }
+        return Input(samples: Array(planes.joined()), channels: channels)
+    }
+
+    /// Writes each stem as `<name>.m4a` (AAC, 192 kbps) into `directory`.
+    static func write(_ result: SeparationResult, channels: Int, to directory: URL) throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let pcm = result.samples()                       // [source, channel, sample]
+        let names = result.sources
+        guard !names.isEmpty, channels > 0,
+              let format = AVAudioFormat(standardFormatWithSampleRate: Double(result.sampleRate),
+                                         channels: AVAudioChannelCount(channels))
+        else { throw CocoaError(.fileWriteUnknown) }
+        let frames = pcm.count / names.count / channels
+        let settings: [String: Any] = [
+            AVFormatIDKey: kAudioFormatMPEG4AAC,
+            AVSampleRateKey: Double(result.sampleRate),
+            AVNumberOfChannelsKey: channels,
+            AVEncoderBitRateKey: 192_000,
+        ]
+        let chunk = 65_536
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(chunk))
+        else { throw CocoaError(.fileWriteUnknown) }
+        try pcm.withUnsafeBufferPointer { all in
+            for (s, name) in names.enumerated() {
+                guard !name.contains("/"), !name.hasPrefix(".") else { continue }
+                let file = try AVAudioFile(forWriting: directory.appendingPathComponent(name + ".m4a"),
+                                           settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+                var start = 0
+                while start < frames {
+                    try Task.checkCancellation()
+                    let n = min(chunk, frames - start)
+                    for c in 0..<channels {
+                        buffer.floatChannelData![c].update(from: all.baseAddress! + (s * channels + c) * frames + start, count: n)
+                    }
+                    buffer.frameLength = AVAudioFrameCount(n)
+                    try file.write(from: buffer)
+                    start += n
+                }
+            }
+        }
+    }
+}
+#endif
 
 // MARK: - Player
 

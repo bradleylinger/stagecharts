@@ -78,8 +78,6 @@ targets:
         destinationFilters: [macOS]
       - package: DemucsMLX
         product: DemucsMLX
-      - package: DemucsMLX
-        product: DemucsAudio
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.bradlinger.stagecharts

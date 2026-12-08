@@ -49,7 +49,6 @@
 		6D300F5B43EDBAF337BD12DC /* PlanningCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FA41802BA95D6B5FB367833 /* PlanningCenter.swift */; };
 		6D7460D50268DD7885C12997 /* Devices.swift in Sources */ = {isa = PBXBuildFile; fileRef = D13BEF9A73A8280313F645C7 /* Devices.swift */; };
 		70260258E1BF55CC5785D8B7 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60880C5D22BD5AC229020529 /* ContentView.swift */; };
-		734E78DE6D21B3FE968A8FB8 /* DemucsAudio in Frameworks */ = {isa = PBXBuildFile; productRef = 6F9FB490230F4054FC52D0DF /* DemucsAudio */; };
 		74406A64724F209FB5CED59A /* CustomDevices.swift in Sources */ = {isa = PBXBuildFile; fileRef = A529E482C2E62486113D4529 /* CustomDevices.swift */; };
 		764CC3F88BD4AFA421CEAD58 /* SongSelectImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1DB04444EAE1AF678B06E54D /* SongSelectImport.swift */; };
 		78B699A23ECA5E4325FD105C /* SwitcherKit in Frameworks */ = {isa = PBXBuildFile; productRef = 40036EE9BC71FC8CB6043C68 /* SwitcherKit */; };
@@ -203,7 +202,6 @@
 				4B5A3B0303CD7B2C7E4F965F /* LinkKit.xcframework in Frameworks */,
 				4934A8F65DE2E7A994538AFD /* Sparkle in Frameworks */,
 				2FC76C169F0D2C44BC7463D7 /* DemucsMLX in Frameworks */,
-				734E78DE6D21B3FE968A8FB8 /* DemucsAudio in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -393,7 +391,6 @@
 				9D45BB865C15BA345FF1CC90 /* AbletonLink */,
 				F841BDEAD333172A85B8241D /* Sparkle */,
 				2CE64188123BD8B8DC86EB1F /* DemucsMLX */,
-				6F9FB490230F4054FC52D0DF /* DemucsAudio */,
 			);
 			productName = StageCharts;
 			productReference = 3D9E4F54F28DB33A2190982E /* StageCharts.app */;
@@ -816,11 +813,6 @@
 		40036EE9BC71FC8CB6043C68 /* SwitcherKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = SwitcherKit;
-		};
-		6F9FB490230F4054FC52D0DF /* DemucsAudio */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 07D822E71A9DD9B180D6705E /* XCRemoteSwiftPackageReference "demucs-mlx-swift" */;
-			productName = DemucsAudio;
 		};
 		9D45BB865C15BA345FF1CC90 /* AbletonLink */ = {
 			isa = XCSwiftPackageProductDependency;

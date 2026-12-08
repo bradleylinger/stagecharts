@@ -97,6 +97,9 @@ struct PerformView: View {
             if session.selection == nil && !listFirst { session.selectFirst() }
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("-setDetails") { setDetails = SetDetailsTarget(setID: session.activeSet?.id) }
+            if ProcessInfo.processInfo.arguments.contains("-performSet"), let set = library.setLists.first {   // first set, first song
+                session.load(set: set.id); session.selectFirst()
+            }
             #endif
         }
         .onChange(of: listFirst) { _, new in session.listFirst = new }

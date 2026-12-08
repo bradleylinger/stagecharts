@@ -31,6 +31,7 @@ struct SongView: View {
     @State private var showAIConvert = false
     @State private var showTransition = false     // iOS: tap the chart to hide / show the top bar
     @State private var editingInfo = false
+    @State private var practicing = ProcessInfo.processInfo.arguments.contains("-songPractice")   // testing
     @State private var showMixer = ProcessInfo.processInfo.arguments.contains("-openMixer")    // testing
     @State private var showSwitcher = ProcessInfo.processInfo.arguments.contains("-openSwitcher")    // testing
     // Pencil markings
@@ -106,6 +107,13 @@ struct SongView: View {
             if let pdf = file.pdfURL { pdfBody(pdf) } else { textBody.environment(\.songTuning, file.song.meta["tuning"]).environment(\.songCapo, capo) }
         }
         .sheet(isPresented: $showAIConvert) { AIConvertSheet(source: .song(file)) }
+        .sheet(isPresented: $practicing) {
+            #if os(iOS)
+            PracticeView(file: file).presentationSizing(.page)
+            #else
+            PracticeView(file: file)
+            #endif
+        }
         #if os(iOS)
         .sheet(isPresented: Binding(get: { showMixer && isPhone }, set: { showMixer = $0 })) {
             // iPhone: half height with the chart still usable above it; drag up for the full board.
@@ -754,6 +762,9 @@ struct SongView: View {
             }
             if !preview && !SwitcherStore.shared.switchers.isEmpty {
                 Button("Video switchers…", systemImage: "rectangle.on.rectangle") { showSwitcher = true }
+            }
+            if !preview {   // Plan's preview has its own Practice button
+                Button("Practice tracks…", systemImage: "waveform") { practicing = true }
             }
             Divider()
             #if os(iOS)

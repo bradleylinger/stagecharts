@@ -209,6 +209,17 @@ struct NextUpBar: View {
     /// The transition chosen into the next song, as the chords to play (capo shapes if there's a capo).
     var transition: String? = nil
     var transitionNote: String? = nil
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    #endif
+    /// iPhone: the song on one line and its key, capo, tempo and opening chords under it.
+    private var stacked: Bool {
+        #if os(iOS)
+        sizeClass == .compact
+        #else
+        false
+        #endif
+    }
 
     /// First chords of the song in order (consecutive repeats kept, like a chart's intro), max 8.
     static func openingChords(_ song: ChordProSong, limit: Int = 8) -> [String] {
@@ -275,42 +286,36 @@ struct NextUpBar: View {
     private func mainRow(s: CGFloat) -> some View {
         HStack(spacing: 0) {
         Button(action: onTap) {
-            HStack(spacing: s * 0.8) {
-                Text("NEXT")
-                    .font(ChartFonts.heading(s * 0.75))
-                    .foregroundStyle(style.background)
-                    .padding(.horizontal, s * 0.4)
-                    .padding(.vertical, s * 0.15)
-                    .background(style.text, in: RoundedRectangle(cornerRadius: 4))
-                Text("\(position). \(next.song.title)")
-                    .font(ChartFonts.heading(s))
-                    .foregroundStyle(style.text)
-                    .lineLimit(1)
-                if let k = next.soundingKey {
-                    Text("Key \(k.description)").font(ChartFonts.heading(s * 0.9)).foregroundStyle(style.secondary)
-                }
-                if next.capo > 0 {
-                    Text("Capo \(next.capo)").font(ChartFonts.heading(s * 0.9)).foregroundStyle(.red)
-                }
-                if let bpm = next.tempo {
-                    Text("\(bpm) BPM").font(ChartFonts.heading(s * 0.9)).foregroundStyle(style.secondary)
-                }
-                Divider().frame(height: s * 1.2)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: s * 0.9) {
-                        ForEach(Array(Self.openingChords(next.song).enumerated()), id: \.offset) { _, c in
-                            ChordLabel.text(c, size: s, color: style.chord)
+            Group {
+                if stacked {
+                    VStack(alignment: .leading, spacing: s * 0.3) {
+                        HStack(spacing: s * 0.6) {
+                            nextTag(s: s)
+                            title(s: s)
+                            Spacer(minLength: 0)
+                            count
                         }
-                        Text("…").foregroundStyle(style.secondary)
+                        HStack(spacing: s * 0.7) {
+                            details(s: s)
+                            Divider().frame(height: s * 1.1)
+                            chords(s: s)
+                        }
+                    }
+                } else {
+                    HStack(spacing: s * 0.8) {
+                        nextTag(s: s)
+                        title(s: s)
+                        details(s: s)
+                        Divider().frame(height: s * 1.2)
+                        chords(s: s)
+                        Spacer(minLength: 0)
+                        count
                     }
                 }
-                Spacer(minLength: 0)
-                Text("\(position - 1)/\(total)").font(.caption.monospacedDigit()).foregroundStyle(style.secondary)
-                Image(systemName: "chevron.right").foregroundStyle(style.secondary)
             }
             .padding(.horizontal, s * 1.2)
             .padding(.vertical, s * 0.55)
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .background(style.background)
             .overlay(alignment: .top) { Rectangle().fill(style.secondary.opacity(0.4)).frame(height: 1) }
         }
@@ -328,6 +333,57 @@ struct NextUpBar: View {
             .help(transition == nil ? "Choose a transition into the next song" : "Change the transition into the next song")
         }
         }
+    }
+}
+
+extension NextUpBar {
+    fileprivate func nextTag(s: CGFloat) -> some View {
+        Text("NEXT")
+            .font(ChartFonts.heading(s * 0.75))
+            .foregroundStyle(style.background)
+            .fixedSize()
+            .padding(.horizontal, s * 0.4)
+            .padding(.vertical, s * 0.15)
+            .background(style.text, in: RoundedRectangle(cornerRadius: 4))
+    }
+
+    fileprivate func title(s: CGFloat) -> some View {
+        Text("\(position). \(next.song.title)")
+            .font(ChartFonts.heading(s))
+            .foregroundStyle(style.text)
+            .lineLimit(1)
+            .layoutPriority(1)
+    }
+
+    @ViewBuilder fileprivate func details(s: CGFloat) -> some View {
+        if let k = next.soundingKey {
+            Text("Key \(k.description)").font(ChartFonts.heading(s * 0.9)).foregroundStyle(style.secondary).fixedSize()
+        }
+        if next.capo > 0 {
+            Text("Capo \(next.capo)").font(ChartFonts.heading(s * 0.9)).foregroundStyle(.red).fixedSize()
+        }
+        if let bpm = next.tempo {
+            Text("\(bpm) BPM").font(ChartFonts.heading(s * 0.9)).foregroundStyle(style.secondary).fixedSize()
+        }
+    }
+
+    fileprivate func chords(s: CGFloat) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: s * 0.9) {
+                ForEach(Array(Self.openingChords(next.song).enumerated()), id: \.offset) { _, c in
+                    ChordLabel.text(c, size: s, color: style.chord)
+                }
+                Text("…").foregroundStyle(style.secondary)
+            }
+        }
+    }
+
+    fileprivate var count: some View {
+        HStack(spacing: 6) {
+            Text("\(position - 1)/\(total)").font(.caption.monospacedDigit()).foregroundStyle(style.secondary)
+            Image(systemName: "chevron.right").foregroundStyle(style.secondary)
+        }
+        .fixedSize()
     }
 }
 

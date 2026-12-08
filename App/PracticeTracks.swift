@@ -145,6 +145,9 @@ final class StemSplitter: ObservableObject {
                 // One chunk at a time, uncompiled: the larger defaults hit GPU timeouts on a busy M2 Pro.
                 options.batchSize = 1
                 options.compilation = .eager
+                // MLX keeps freed GPU buffers for reuse, which pushed a 5-minute song past 7 GB and got
+                // StageCharts closed on iPad at the end of a split. A small cache keeps it to what's in use.
+                Memory.cacheLimit = 256 << 20
                 // MLX quits the app on GPU errors (e.g. a timeout on a busy machine) unless they're caught here.
                 let separator = try await withError { try await Separator.load(
                     model: sixStems ? .htdemucs6s : .htdemucs, cacheDirectory: models, options: options
@@ -154,21 +157,26 @@ final class StemSplitter: ObservableObject {
                 } }
                 self.phase = .splitting(0)
                 let rate = separator.sampleRate
-                let input = try await Task.detached(priority: .userInitiated) {
-                    try StemAudio.read(recording, sampleRate: rate)
+                // The decoded PCM goes straight into MLX and isn't kept (the samples-array entry point also
+                // reserves a full-size copy of the output, which isn't needed when writing one stem at a time).
+                let mix = try await Task.detached(priority: .userInitiated) {
+                    let input = try StemAudio.read(recording, sampleRate: rate)
+                    return MLXArray(input.samples, [input.channels, input.samples.count / input.channels])
                 }.value
-                let result = try await withError { try await separator.separate(samples: input.samples, channels: input.channels) { p in
+                let result = try await withError { try await separator.separate(mix) { p in
                     let f = p.fractionCompleted
                     Task { @MainActor [weak self] in
                         if case .splitting = self?.phase { self?.phase = .splitting(f) }
                     }
                 } }
                 self.phase = .saving
+                Memory.clearCache()
                 try? FileManager.default.removeItem(at: out)
                 let channels = separator.audioChannels
                 try await Task.detached(priority: .userInitiated) {
                     try StemAudio.write(result, channels: channels, to: out)
                 }.value
+                Memory.clearCache()
                 self.phase = .done(seconds: Date().timeIntervalSince(start))
                 done()
             } catch is CancellationError {
@@ -237,16 +245,16 @@ enum StemAudio {
         return Input(samples: Array(planes.joined()), channels: channels)
     }
 
-    /// Writes each stem as `<name>.m4a` (AAC, 192 kbps) into `directory`.
+    /// Writes each stem as `<name>.m4a` (AAC, 192 kbps) into `directory`, copying one stem at a time off the GPU
+    /// so only that stem's PCM is in memory.
     static func write(_ result: SeparationResult, channels: Int, to directory: URL) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let pcm = result.samples()                       // [source, channel, sample]
         let names = result.sources
-        guard !names.isEmpty, channels > 0,
+        guard !names.isEmpty, channels > 0, result.audio.ndim == 3, result.audio.dim(1) == channels,
               let format = AVAudioFormat(standardFormatWithSampleRate: Double(result.sampleRate),
                                          channels: AVAudioChannelCount(channels))
         else { throw CocoaError(.fileWriteUnknown) }
-        let frames = pcm.count / names.count / channels
+        let frames = result.audio.dim(2)
         let settings: [String: Any] = [
             AVFormatIDKey: kAudioFormatMPEG4AAC,
             AVSampleRateKey: Double(result.sampleRate),
@@ -256,17 +264,19 @@ enum StemAudio {
         let chunk = 65_536
         guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(chunk))
         else { throw CocoaError(.fileWriteUnknown) }
-        try pcm.withUnsafeBufferPointer { all in
-            for (s, name) in names.enumerated() {
-                guard !name.contains("/"), !name.hasPrefix(".") else { continue }
-                let file = try AVAudioFile(forWriting: directory.appendingPathComponent(name + ".m4a"),
-                                           settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+        for (s, name) in names.enumerated() {
+            guard !name.contains("/"), !name.hasPrefix(".") else { continue }
+            try Task.checkCancellation()
+            let pcm = try withError { result.audio[s].asType(.float32).asArray(Float.self) }   // [channel, sample]
+            Memory.clearCache()
+            let file = try AVAudioFile(forWriting: directory.appendingPathComponent(name + ".m4a"),
+                                       settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+            try pcm.withUnsafeBufferPointer { all in
                 var start = 0
                 while start < frames {
-                    try Task.checkCancellation()
                     let n = min(chunk, frames - start)
                     for c in 0..<channels {
-                        buffer.floatChannelData![c].update(from: all.baseAddress! + (s * channels + c) * frames + start, count: n)
+                        buffer.floatChannelData![c].update(from: all.baseAddress! + c * frames + start, count: n)
                     }
                     buffer.frameLength = AVAudioFrameCount(n)
                     try file.write(from: buffer)

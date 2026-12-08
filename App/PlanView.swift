@@ -98,6 +98,7 @@ struct PlanView: View {
         }
         .onAppear {
             if practiceDemo, let first = library.songs.first { practiceDemo = false; practiceFile = first }
+            if ProcessInfo.processInfo.arguments.contains("-planSong"), song == nil { song = library.songs.first?.id }   // testing
         }
         .fileImporter(isPresented: $pickingAIChart, allowedContentTypes: [.pdf, .image]) { result in
             if case .success(let url) = result { aiChartURL = url }
@@ -454,11 +455,11 @@ struct PlanView: View {
                             session.open(librarySong: file.id)
                         }
                         model.current = .perform
-                    } label: { Label("Open on stage", systemImage: "play.fill") }
+                    } label: { HStack(spacing: 6) { Image(systemName: "play.fill"); Text("Open on stage") } }
                     .help("Open this song in Perform (loads its set)")
                 }
                 ToolbarItem(placement: Self.setBarPlacement) {
-                    Button { practiceFile = file } label: { Label("Practice", systemImage: "waveform") }
+                    Button { practiceFile = file } label: { HStack(spacing: 6) { Image(systemName: "waveform"); Text("Practice") } }
                         .help("Practice tracks: add a recording, split it by instrument, and play along")
                 }
             }

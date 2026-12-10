@@ -1,6 +1,7 @@
 import Foundation
 import CoreMIDI
 import StageMIDI
+import ProPresenterKit
 import ChordProKit
 
 /// Commands the views act on (from MIDI, keyboard or toolbar).
@@ -85,6 +86,33 @@ enum LearnTarget: Equatable {
     case song(id: String)
     /// A footswitch for a video switcher (Settings → Video switchers).
     case switcherButton(UUID)
+    /// A footswitch or pedal for a mixer.
+    case mixerButton(UUID)
+    /// A control for ProPresenter.
+    case proPresenterButton(UUID)
+}
+
+extension LearnTarget {
+    /// The MIDI map or a song (not a footswitch).
+    var isMapOrSong: Bool {
+        switch self { case .action, .addAction, .song: return true; default: return false }
+    }
+}
+
+/// Learning a message that already does something else: the question waiting for the user.
+struct LearnConflict: Identifiable {
+    let id = UUID()
+    /// What was being learned.
+    let target: LearnTarget
+    let message: MIDIMessage
+    /// The message as shown ("Ch 1 · CC 20").
+    let title: String
+    /// What it already does, for the question.
+    let uses: [String]
+
+    var footswitch: UUID? {
+        switch target { case .switcherButton(let id), .mixerButton(let id), .proPresenterButton(let id): return id; default: return nil }
+    }
 }
 
 /// Receives MIDI from every source (network session, USB, Bluetooth, virtual) and publishes actions.
@@ -102,6 +130,8 @@ final class MIDIController: ObservableObject {
     @Published private(set) var sourceNames: [String] = []
     @Published private(set) var status = "Starting…"
     @Published var learning: LearnTarget?
+    /// A footswitch learned a message something else already uses: waiting for the user to choose (see `resolveConflict`).
+    @Published private(set) var learnConflict: LearnConflict?
     @Published private(set) var learnNotice: String?
     /// The last trigger learned from Connections (for naming it).
     @Published var lastLearned: MIDITrigger?
@@ -421,18 +451,15 @@ final class MIDIController: ObservableObject {
             return
         }
         if let target = learning, learn(m, for: target) { return }
-        if let b = switcherButton(for: m) {
-            let label = b.name.isEmpty ? "Switcher button" : b.name
-            record(m.description, "\(b.switcher): \(b.action.summary)")
-            SwitcherStore.shared.perform(b.action, on: b.switcher, manual: true, label: label)
-            return
-        }
-        let resolved = mapping.resolve(m, songTriggers: songTriggers(), setLength: activeSetLength())
+        // Footswitches first, then the MIDI map: a message mapped to both (chosen when it was learned) does both.
+        let pressed = pressDeviceButtons(m)
+        let resolved = mapping.resolve(m, songTriggers: songTriggers(), setLength: activeSetLength(), fallbacks: !pressed)
         var action = resolved.map(MIDIAction.init)
         if case .scrollKnob(let v)? = resolved {
             let steps = knob.steps(for: v)
             action = steps == 0 ? nil : .scrollBy(steps)
         }
+        if pressed && action == nil { return }
         var label = action?.label
         if case .selectSong(let id)? = action { label = "Song: " + songTitle(id) }
         record(m.description, label)
@@ -444,14 +471,81 @@ final class MIDIController: ObservableObject {
     func simulate(_ m: MIDIMessage) { handle(m) }
     #endif
 
-    /// The video-switcher footswitch this message presses, if any (on the channel it was learned on; CC releases ignored).
-    private func switcherButton(for m: MIDIMessage) -> SwitcherButton? {
-        if case .controlChange(_, _, 0) = m { return nil }
-        return RigStore.shared.profile.switcherButtons.first { $0.trigger?.matches(m) == true }
+    /// Mixer and switcher footswitches and pedals this message works (on the channel each was learned on). A CC's
+    /// release (value 0) and a note off only count for a pedal or a switch the action follows.
+    private func pressDeviceButtons(_ m: MIDIMessage) -> Bool {
+        let value: Int
+        switch m {
+        case .controlChange(_, _, let v): value = v
+        case .noteOn: value = 127
+        case .programChange: value = 127
+        case .noteOff: value = 0
+        }
+        // A note off works the same note's footswitches that follow the switch.
+        var probe = m
+        if case .noteOff(let c, let n) = m { probe = .noteOn(channel: c, note: n, velocity: 1) }
+        let rig = DeviceMappingStore.shared
+        var handled = false
+        for b in rig.switcherButtons where b.trigger?.matches(probe) == true {
+            handled = true
+            guard value > 0 || b.usesValue else { continue }
+            let label = b.name.isEmpty ? "Switcher MIDI mapping" : b.name
+            if case .tBar = b.action {
+                pedal(b.id, value) { v in SwitcherStore.shared.perform(b.action, on: b.switcher, manual: true, label: label, value: v) }
+            } else {
+                let action = b.action(for: value)
+                record(m.description, "\(b.switcher): \(action.summary)")
+                SwitcherStore.shared.perform(action, on: b.switcher, manual: true, label: label, value: value)
+            }
+        }
+        for b in rig.mixerButtons where b.trigger?.matches(probe) == true {
+            handled = true
+            guard value > 0 || b.action.usesValue else { continue }
+            let label = b.name.isEmpty ? "Mixer MIDI mapping" : b.name
+            if b.action.usesValue {
+                pedal(b.id, value) { v in MixerRemote.shared.perform(b.action, on: b.mixer, value: v, manual: true, label: label) }
+            } else {
+                record(m.description, "\(b.mixer): \(b.action.summary())")
+                MixerRemote.shared.perform(b.action, on: b.mixer, value: value, manual: true, label: label)
+            }
+        }
+        for b in rig.proPresenterButtons where b.trigger?.matches(probe) == true {
+            handled = true
+            guard value > 0 else { continue }          // a press; the release does nothing
+            record(m.description, "\(b.computer): \(b.command.summary)")
+            ProPresenterStore.shared.perform(b.command, on: b.computer, label: b.name.isEmpty ? "ProPresenter MIDI mapping" : b.name)
+        }
+        return handled
+    }
+
+    /// Pedals send a stream of values: send the latest at most every 20 ms, in order.
+    private var pedalLatest: [UUID: Int] = [:]
+    private var pedalBusy: Set<UUID> = []
+    private func pedal(_ id: UUID, _ value: Int, _ send: @escaping (Int) -> Void) {
+        pedalLatest[id] = value
+        guard !pedalBusy.contains(id) else { return }
+        pedalBusy.insert(id)
+        Task { @MainActor [weak self] in
+            while let self, let v = self.pedalLatest.removeValue(forKey: id) {
+                send(v)
+                try? await Task.sleep(nanoseconds: 20_000_000)
+            }
+            self?.pedalBusy.remove(id)
+        }
     }
 
     /// Returns true if the message was consumed by learn mode.
-    private func learn(_ m: MIDIMessage, for target: LearnTarget) -> Bool {
+    private func learn(_ m: MIDIMessage, for target: LearnTarget, asked: Bool = false) -> Bool {
+        // The MIDI map and songs: a message a footswitch already uses asks first (both would happen).
+        if !asked, target.isMapOrSong, MIDITrigger(learningForSong: m) != nil {
+            let uses = footswitchUses(m)
+            if !uses.isEmpty {
+                learnConflict = LearnConflict(target: target, message: m, title: MIDITrigger(learningForSong: m)!.description, uses: uses)
+                record(m.description, "Learned: already used, asking")
+                learning = nil
+                return true
+            }
+        }
         switch target {
         case .action(let action):
             guard var trigger = MIDITrigger(learning: m, for: action) else { return false }
@@ -482,29 +576,101 @@ final class MIDIController: ObservableObject {
             mapping.release(trigger)
             onLearnSongTrigger?(id, trigger)
             learnNotice = "\(songTitle(id)) ← \(trigger)"
-        case .switcherButton(let id):
-            guard let trigger = MIDITrigger(learningForSong: m),
-                  let i = RigStore.shared.profile.switcherButtons.firstIndex(where: { $0.id == id }) else { return false }
-            // The switcher takes this message: it no longer does what the MIDI map had it do.
-            var displaced: [String] = []
-            let follow = mapping.listenChannel != 0
-            if !follow || m.channel == mapping.listenChannel {
-                for a in StageAction.allCases {
-                    if mapping.bindings[a.rawValue]?.matches(m, ignoreChannel: follow) == true { mapping.bindings[a.rawValue] = nil; displaced.append(a.title) }
-                    if mapping.extraBindings[a.rawValue]?.matches(m, ignoreChannel: follow) == true { mapping.extraBindings[a.rawValue] = nil; displaced.append(a.title) }
-                }
+        case .switcherButton(let id), .mixerButton(let id), .proPresenterButton(let id):
+            guard let trigger = MIDITrigger(learningForSong: m) else { return false }
+            let uses = asked ? [] : usesOf(trigger, message: m, except: id)
+            if uses.isEmpty {
+                assignFootswitch(id, trigger)
+            } else {
+                // Already does something else: ask whether to move it here or do both.
+                learnConflict = LearnConflict(target: target, message: m, title: trigger.description, uses: uses)
+                record(m.description, "Learned: already used, asking")
+                learning = nil
+                return true
             }
-            for j in RigStore.shared.profile.switcherButtons.indices where j != i && RigStore.shared.profile.switcherButtons[j].trigger == trigger {
-                RigStore.shared.profile.switcherButtons[j].trigger = nil
-                displaced.append(RigStore.shared.profile.switcherButtons[j].name)
-            }
-            RigStore.shared.profile.switcherButtons[i].trigger = trigger
-            learnNotice = "\(RigStore.shared.profile.switcherButtons[i].name) ← \(trigger)"
-                + (displaced.isEmpty ? "" : " (removed from \(displaced.joined(separator: ", ")))")
         }
         record(m.description, "Learned")
         learning = nil
         return true
+    }
+
+    /// What a message already does, other than footswitch `id`: MIDI map actions, songs, other footswitches.
+    private func usesOf(_ trigger: MIDITrigger, message m: MIDIMessage, except id: UUID) -> [String] {
+        var uses: [String] = []
+        let follow = mapping.listenChannel != 0
+        if !follow || m.channel == mapping.listenChannel {
+            for a in StageAction.allCases {
+                if mapping.bindings[a.rawValue]?.matches(m, ignoreChannel: follow) == true
+                    || mapping.extraBindings[a.rawValue]?.matches(m, ignoreChannel: follow) == true {
+                    uses.append("StageCharts: \(a.title)")
+                }
+            }
+            for (song, t) in songTriggers() where t.matches(m, ignoreChannel: follow) { uses.append("Opens “\(songTitle(song))”") }
+        }
+        for b in DeviceMappingStore.shared.everyMapping where b.id != id && b.trigger == trigger {
+            uses.append("\(b.name.isEmpty ? b.what : b.name) (\(b.device))")
+        }
+        return uses
+    }
+
+    /// The footswitches a message works.
+    private func footswitchUses(_ m: MIDIMessage) -> [String] {
+        DeviceMappingStore.shared.everyMapping.filter { $0.trigger?.matches(m) == true }
+            .map { "\($0.name.isEmpty ? $0.what : $0.name) (\($0.device))" }
+    }
+
+    private func assignFootswitch(_ id: UUID, _ trigger: MIDITrigger) {
+        var p = DeviceMappingStore.shared.all
+        var name = ""
+        if let i = p.switcherButtons.firstIndex(where: { $0.id == id }) {
+            p.switcherButtons[i].trigger = trigger; name = p.switcherButtons[i].name
+        } else if let i = p.mixerButtons.firstIndex(where: { $0.id == id }) {
+            p.mixerButtons[i].trigger = trigger; name = p.mixerButtons[i].name
+        } else if let i = p.proPresenterButtons.firstIndex(where: { $0.id == id }) {
+            p.proPresenterButtons[i].trigger = trigger; name = p.proPresenterButtons[i].name
+        } else { return }
+        DeviceMappingStore.shared.all = p
+        learnNotice = "\(name.isEmpty ? "Mapping" : name) ← \(trigger)"
+    }
+
+    enum ConflictChoice { case onlyHere, both, cancel }
+
+    /// The user's answer to `learnConflict`.
+    func resolveConflict(_ choice: ConflictChoice) {
+        guard let c = learnConflict else { return }
+        learnConflict = nil
+        guard choice != .cancel else { return }
+        let m = c.message
+        if choice == .onlyHere {
+            if c.footswitch != nil {
+                // Off the MIDI map, songs and other footswitches.
+                let follow = mapping.listenChannel != 0
+                if !follow || m.channel == mapping.listenChannel {
+                    for a in StageAction.allCases {
+                        if mapping.bindings[a.rawValue]?.matches(m, ignoreChannel: follow) == true { mapping.bindings[a.rawValue] = nil }
+                        if mapping.extraBindings[a.rawValue]?.matches(m, ignoreChannel: follow) == true { mapping.extraBindings[a.rawValue] = nil }
+                    }
+                    if let t = MIDITrigger(learningForSong: m) {     // songs let it go (theirs may have no channel)
+                        onActionClaimedTrigger?(t)
+                        onActionClaimedTrigger?(MIDITrigger(t.kind, t.number))
+                    }
+                }
+            }
+            // Off the footswitches (other than the one learning).
+            var p = DeviceMappingStore.shared.all
+            for j in p.switcherButtons.indices where p.switcherButtons[j].id != c.footswitch && p.switcherButtons[j].trigger?.matches(m) == true {
+                p.switcherButtons[j].trigger = nil
+            }
+            for j in p.mixerButtons.indices where p.mixerButtons[j].id != c.footswitch && p.mixerButtons[j].trigger?.matches(m) == true {
+                p.mixerButtons[j].trigger = nil
+            }
+            for j in p.proPresenterButtons.indices where p.proPresenterButtons[j].id != c.footswitch && p.proPresenterButtons[j].trigger?.matches(m) == true {
+                p.proPresenterButtons[j].trigger = nil
+            }
+            DeviceMappingStore.shared.all = p
+        }
+        _ = learn(m, for: c.target, asked: true)
+        learnNotice = (learnNotice ?? "") + (choice == .onlyHere ? " (removed from " : " (also: ") + c.uses.joined(separator: ", ") + ")"
     }
 
     /// Helix: recall snapshot `index` (0–7) now, through the rig's snapshot rule (number and channel from Settings → Helix).
@@ -583,6 +749,14 @@ final class MIDIController: ObservableObject {
     struct HelixSend { var time: Date; var text: String; var count: Int }
     @Published private(set) var helixSent: [String: HelixSend] = [:]
     func clearHelixSent() { helixSent = [:] }
+
+    /// A message typed in rather than learned (the controller isn't here): handled exactly as if it had arrived
+    /// while learning `target`, including asking when it already does something else.
+    func enter(_ m: MIDIMessage, for target: LearnTarget) {
+        learnNotice = nil
+        learning = nil
+        _ = learn(m, for: target)
+    }
 
     func startLearning(_ target: LearnTarget) {
         learnNotice = nil

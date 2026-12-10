@@ -34,7 +34,7 @@ struct SettingsView: View {
     // MARK: Categories
 
     enum Category: String, CaseIterable, Identifiable, Hashable {
-        case display, library, songs, planningCenter, band, rules, tempo, audio, helix, morningstar, backingTracks, mixer, switchers, connections, monitor, map, rig
+        case display, library, songs, planningCenter, band, mapping, rules, tempo, audio, helix, morningstar, backingTracks, mixer, switchers, proPresenter, connections, monitor, map, rig
         var id: String { rawValue }
         var title: String {
             switch self {
@@ -46,15 +46,17 @@ struct SettingsView: View {
             case .helix: return "Helix"
             case .morningstar: return "Morningstar"
             case .backingTracks: return "Backing tracks"
-            case .mixer: return "Mixer"
+            case .mixer: return "Mixers"
             case .switchers: return "Video switchers"
-            case .rules: return "Connections"
+            case .proPresenter: return "ProPresenter"
+            case .mapping: return "MIDI mapping"
+            case .rules: return "When a song opens"
             case .rig: return "Rig: export & import"
             case .connections: return "MIDI ports & routes"
             case .tempo: return "Tempo sync"
             case .audio: return "Click & pad"
             case .monitor: return "MIDI monitor"
-            case .map: return "MIDI map"
+            case .map: return "MIDI overview"
             }
         }
         var icon: String {
@@ -69,6 +71,8 @@ struct SettingsView: View {
             case .backingTracks: return DeviceKind.backingTracks.icon
             case .mixer: return "slider.vertical.3"
             case .switchers: return "rectangle.on.rectangle"
+            case .proPresenter: return "text.below.photo"
+            case .mapping: return "switch.2"
             case .rules: return "point.3.connected.trianglepath.dotted"
             case .rig: return "square.and.arrow.up.on.square"
             case .connections: return "cable.connector"
@@ -90,6 +94,8 @@ struct SettingsView: View {
             case .backingTracks: return DeviceKind.backingTracks.color
             case .mixer: return .brown
             case .switchers: return .red
+            case .proPresenter: return .orange
+            case .mapping: return .purple
             case .rules: return .yellow
             case .rig: return .gray
             case .connections: return .orange
@@ -112,7 +118,9 @@ struct SettingsView: View {
             case .backingTracks: return DeviceKind.backingTracks.keywords
             case .mixer: return "x32 m32 x air xr18 mr18 behringer midas digital mixer console board desk mute fader level gain preamp bus monitor in-ear sends dca osc"
             case .switchers: return "atem blackmagic video switcher camera cameras program preview cut auto fade to black key dsk lyrics macro stream streaming livestream record mini pro television studio"
-            case .rules: return "connections links midi control channel actions learn next previous page scroll knob set slots song triggers program change when a song opens send rules snapshot program change cc automation follow playback controller routes map"
+            case .proPresenter: return "propresenter pro presenter lyrics slides presentation renewed vision stage display message macro look clear next slide"
+            case .mapping: return "midi mapping learn button pedal footswitch expression controller mc8 control channel actions next previous page scroll knob set slots song triggers program change mixer switcher mute fader scene macro camera connections"
+            case .rules: return "when a song opens send rules snapshot program change cc automation section chorus macro switcher connections"
             case .rig: return "rig export import backup template setup devices profile"
             case .connections: return "network session inputs usb bluetooth routes thru pass channel ableton audio midi setup"
             case .tempo: return "midi clock send receive pass through ableton link bpm start stop"
@@ -124,17 +132,15 @@ struct SettingsView: View {
         var section: String {
             switch self {
             case .display, .library, .songs, .planningCenter, .band, .tempo, .audio: return "General"
-            case .helix, .morningstar, .backingTracks, .mixer, .switchers: return "Devices"
-            case .rules: return "Song rules"
-            case .connections, .monitor, .map, .rig: return "MIDI"
+            case .helix, .morningstar, .backingTracks, .mixer, .switchers, .proPresenter: return "Devices"
+            case .mapping, .rules, .connections, .monitor, .map, .rig: return "MIDI"
             }
         }
-        /// Where the page lives: Settings, the Rig workspace, or (mixer, switchers) Production → Setup.
+        /// Where the page lives: Settings or the Rig workspace. (Production → Setup shows the mixer and switcher pages too.)
         var scope: Scope? {
             switch self {
             case .display, .library, .songs, .planningCenter, .band, .tempo, .audio: return .preferences
-            case .helix, .morningstar, .backingTracks, .rules, .connections, .monitor, .map, .rig: return .rig
-            case .mixer, .switchers: return nil
+            case .helix, .morningstar, .backingTracks, .mixer, .switchers, .proPresenter, .mapping, .rules, .connections, .monitor, .map, .rig: return .rig
             }
         }
         /// The device this page belongs to (shown only once that device is added).
@@ -166,6 +172,10 @@ struct SettingsView: View {
         return UUID(uuidString: String(page.dropFirst(Self.devicePage.count)))
     }
     @ObservedObject private var rigStore = RigStore.shared
+    @ObservedObject private var mixerStore = MixerStore.shared
+    @ObservedObject private var switcherStore = SwitcherStore.shared
+    @ObservedObject private var deviceMaps = DeviceMappingStore.shared
+    @ObservedObject private var proStore = ProPresenterStore.shared
     @State private var newProfile: DeviceProfile?
     @State private var makingWithAI = false
     @State private var importingDevice = false
@@ -173,21 +183,35 @@ struct SettingsView: View {
     @State private var search = ""
     private var visibleCategories: [Category] {
         let q = search.trimmingCharacters(in: .whitespaces).lowercased()
-        let shown = Category.allCases.filter { $0.scope == scope && ($0.device.map(devices.contains) ?? true) }
+        let shown = Category.allCases.filter { c in
+            guard c.scope == scope else { return false }
+            if let k = c.device { return devices.contains(k) }
+            // Mixers and switchers are set up on each device: shown once this one has one (or maps one),
+            // or while their page is open from Add a device.
+            if c == .mixer { return !mixerStore.mixers.isEmpty || !deviceMaps.mixerButtons.isEmpty || c == category }
+            if c == .switchers { return !switcherStore.switchers.isEmpty || !deviceMaps.switcherButtons.isEmpty || c == category }
+            if c == .proPresenter { return !proStore.computers.isEmpty || !deviceMaps.proPresenterButtons.isEmpty || c == category }
+            return true
+        }
         guard !q.isEmpty else { return shown }
         return shown.filter { ($0.title + " " + $0.keywords).lowercased().contains(q) }
     }
 
     /// Where to land after a device is removed.
-    private var homeCategory: Category { scope == .rig ? .rules : .display }
+    private var homeCategory: Category { scope == .rig ? .mapping : .display }
 
     /// The list of pages shows from the start (a portrait iPad would otherwise hide it).
-    @State private var columns: NavigationSplitViewVisibility = .all
+    @State private var columns: NavigationSplitViewVisibility = {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-detailOnly") { return .detailOnly }     // testing: screenshots
+        #endif
+        return .all
+    }()
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columns) {
             List(selection: $page) {
-                ForEach(scope == .rig ? ["Devices", "Song rules", "MIDI"] : ["General"], id: \.self) { group in
+                ForEach(scope == .rig ? ["Devices", "MIDI"] : ["General"], id: \.self) { group in
                     let items = visibleCategories.filter { $0.section == group }
                     if !items.isEmpty || (group == "Devices" && search.isEmpty && scope == .rig) {
                         Section(group) {
@@ -252,7 +276,7 @@ struct SettingsView: View {
             if let i = ProcessInfo.processInfo.arguments.firstIndex(of: "-settingsCategory"),       // testing
                i + 1 < ProcessInfo.processInfo.arguments.count,
                let c = Category(rawValue: ProcessInfo.processInfo.arguments[i + 1]), c.scope == scope { category = c; return }
-            let first: Category = scope == .rig ? (visibleCategories.first ?? .rules) : .display
+            let first: Category = scope == .rig ? (visibleCategories.first ?? .mapping) : .display
             #if os(iOS)
             if UIDevice.current.userInterfaceIdiom != .phone { category = first }
             #else
@@ -345,7 +369,6 @@ struct SettingsView: View {
                 HelixSettingsSection()
                 removeDeviceSection(.helix)
             case .morningstar:
-                MC8Section()
                 MorningstarSettingsSection()
                 SongRulesSection(device: .morningstar)
                 removeDeviceSection(.morningstar)
@@ -353,11 +376,15 @@ struct SettingsView: View {
                 MixerSettingsSections()
             case .switchers:
                 SwitcherSettingsSections()
+            case .proPresenter:
+                ProPresenterSettingsSections()
             case .backingTracks:
                 BackingTracksSection()
                 removeDeviceSection(.backingTracks)
+            case .mapping:
+                MIDIMappingView(midi: midi)
             case .rules:
-                ConnectionsView(midi: midi) { category = $0 }
+                SongRulesSection()
             case .rig:
                 RigSection()
             case .connections:
@@ -400,6 +427,24 @@ struct SettingsView: View {
                 } label: {
                     Label(k.title, systemImage: k.icon)
                     Text(k.blurb)
+                }
+            }
+            if !visibleCategories.contains(.mixer) {
+                Button { category = .mixer } label: {
+                    Label("Mixer", systemImage: Category.mixer.icon)
+                    Text("Behringer / Midas X32, M32, X Air: the mixer panel, mix assistant and mixer MIDI mappings")
+                }
+            }
+            if !visibleCategories.contains(.switchers) {
+                Button { category = .switchers } label: {
+                    Label("Video switcher", systemImage: Category.switchers.icon)
+                    Text("Blackmagic ATEM: the switcher panel, song rules and switcher MIDI mappings")
+                }
+            }
+            if !visibleCategories.contains(.proPresenter) {
+                Button { category = .proPresenter } label: {
+                    Label("ProPresenter", systemImage: Category.proPresenter.icon)
+                    Text("ProPresenter 6 or 7: see what's on screen, and slide controls on your MIDI controller")
                 }
             }
             Section {

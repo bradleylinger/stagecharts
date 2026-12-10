@@ -17,10 +17,17 @@ struct SetItem: Codable, Identifiable, Hashable {
     /// Values this song sends in this set, by role ("guitarProcessor.preset" → 11, as sent). The Helix snapshot
     /// stays in `helixSnapshot` so devices still on 1.1 keep reading it.
     var values: [String: Int]? = nil
+    /// The console channel of whoever leads this song in this set (the mix assistant lifts it over the band and
+    /// mixes the usual lead as a background vocal); nil = the song's usual leader.
+    var leadVocal: Int? = nil
     /// The transition chosen from this song into the next one in the set (shown at the bottom of the chart).
     var transition: ChosenTransition? = nil
     /// The Planning Center plan item this song came from (sets imported from Planning Center).
     var planningCenter: PlanningCenterItemLink? = nil
+    /// Not a song but a part of the service between songs (Welcome, Communion, Announcements…): then `songID` is "".
+    var moment: SetMoment? = nil
+
+    var isMoment: Bool { moment != nil }
 
     func value(_ key: String) -> Int? { key == SongValueKey.scene ? helixSnapshot : values?[key] }
     mutating func setValue(_ v: Int?, for key: String) {
@@ -35,6 +42,40 @@ struct SetItem: Codable, Identifiable, Hashable {
         if let s = helixSnapshot { d[SongValueKey.scene] = s }
         return d
     }
+}
+
+/// A part of the service that isn't a song (Welcome, Prayer, Communion, Announcements…), placed in the set between
+/// songs. In Perform it has its own page; the mix assistant mixes its speaking mics as speaking, with the music under.
+struct SetMoment: Codable, Hashable {
+    var title: String
+    var notes: String = ""
+    /// Console channels used for speaking (often a singer's mic handed over): mixed as speaking while it's on.
+    var speakers: [Int] = []
+    /// The Planning Center plan item it came from.
+    var planningCenterItemID: String? = nil
+
+    static let suggestions = ["Welcome", "Prayer", "Scripture reading", "Communion", "Offering", "Announcements",
+                              "Sermon", "Baptism", "Benediction", "Video"]
+
+    var icon: String {
+        let t = title.lowercased()
+        func has(_ w: String...) -> Bool { w.contains { t.contains($0) } }
+        if has("communion", "lord's supper", "eucharist") { return "cup.and.saucer" }
+        if has("prayer", "pray") { return "hands.and.sparkles" }
+        if has("scripture", "reading", "word", "bible") { return "book" }
+        if has("offering", "giving", "tithe") { return "gift" }
+        if has("announce", "news") { return "megaphone" }
+        if has("sermon", "message", "preach", "teaching") { return "person.wave.2" }
+        if has("baptism") { return "drop" }
+        if has("video", "countdown", "media") { return "play.rectangle" }
+        if has("welcome", "greeting", "benediction", "blessing", "dismissal") { return "hand.wave" }
+        return "text.bubble"
+    }
+}
+
+extension SetItem {
+    /// A moment in the set (no song).
+    init(moment: SetMoment) { self.init(songID: "", moment: moment) }
 }
 
 struct SetList: Codable, Identifiable, Hashable {
@@ -53,6 +94,13 @@ struct SetList: Codable, Identifiable, Hashable {
     var guitar: UUID? = nil
     /// The Planning Center plan this set mirrors (nil = a set made in StageCharts).
     var planningCenter: PlanningCenterPlanLink? = nil
+
+    /// "5 songs", or "4 songs, 2 moments".
+    var contentsText: String {
+        let moments = items.filter(\.isMoment).count, songs = items.count - moments
+        let s = "\(songs) song\(songs == 1 ? "" : "s")"
+        return moments == 0 ? s : s + ", \(moments) moment\(moments == 1 ? "" : "s")"
+    }
 
     /// The date to show, or nil for a set without one.
     var serviceDate: Date? { undated == true ? nil : date }

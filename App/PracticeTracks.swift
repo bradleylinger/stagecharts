@@ -1,3 +1,4 @@
+import ChordProKit
 import SwiftUI
 import AVFoundation
 import UniformTypeIdentifiers
@@ -146,6 +147,7 @@ enum PracticeFiles {
 enum StemName {
     private static let names = ["vocals", "drums", "bass", "guitar", "piano", "other", "recording"]
     static func order(_ url: URL) -> Int { names.firstIndex(of: url.deletingPathExtension().lastPathComponent) ?? 99 }
+    static func isDrums(_ url: URL) -> Bool { url.deletingPathExtension().lastPathComponent == "drums" }
     static func title(_ url: URL) -> String {
         switch url.deletingPathExtension().lastPathComponent {
         case "vocals": return "Vocals"
@@ -382,6 +384,9 @@ final class StemPlayer: ObservableObject {
         let title: String
         let icon: String
         var isPart = false
+        /// Semitones above the recording's key that this track is in (a part recorded or bought in another key);
+        /// nil = never shifted (the click).
+        var keyOffset: Int? = 0
     }
 
     struct Track: Identifiable {
@@ -389,6 +394,7 @@ final class StemPlayer: ObservableObject {
         let title: String
         let icon: String
         let isPart: Bool
+        let keyOffset: Int?
         let file: AVAudioFile
         let node = AVAudioPlayerNode()
         var id: URL { url }
@@ -411,52 +417,92 @@ final class StemPlayer: ObservableObject {
 
     @Published var tracks: [Track] = []
     @Published private(set) var playing = false
-    @Published private(set) var position: Double = 0     // seconds
+    /// The playhead (seconds). It moves ten times a second, so it lives in its own object that only the time and slider
+    /// watch: the rest of Practice (its part menus and pickers) isn't redrawn while playing.
+    let clock = PlayheadClock()
+    private(set) var position: Double {
+        get { clock.position }
+        set { clock.position = newValue }
+    }
     @Published private(set) var duration: Double = 0
-    @Published var rate: Float = 1 { didSet { timePitch.rate = rate; bypassIfFlat() } }
-    @Published var semitones: Int = 0 { didSet { timePitch.pitch = Float(semitones * 100); bypassIfFlat() } }
+    @Published var rate: Float = 1 { didSet { applyRateAndKey() } }
+    /// How far the recording is shifted; each track is shifted to the same key from its own.
+    @Published var semitones: Int = 0 { didSet { applyRateAndKey() } }
+    private var beforeRecording: (Float, Int)?
     @Published private(set) var problem: String?
     /// When the current take started, while recording.
     @Published private(set) var recordingSince: Date?
 
     private let engine = AVAudioEngine()
-    private let submix = AVAudioMixerNode()          // one input bus per track (time-pitch has only one)
-    private let timePitch = AVAudioUnitTimePitch()
+    /// Tracks in the same key share a mixer and a time-pitch unit (it has only one input): the recording and its
+    /// split tracks, each part recorded in another key, and the click (never shifted).
+    private struct Group { let mix = AVAudioMixerNode(); let pitch = AVAudioUnitTimePitch() }
+    private var groups: [Int: Group] = [:]
+    private static let unshifted = Int.min
     private var startPosition: Double = 0
     private var ticker: Timer?
     private var mic: AVAudioEngine?
     private var take: TakeWriter?
 
-    init() {
-        engine.attach(submix)
-        engine.attach(timePitch)
-        engine.connect(submix, to: timePitch, format: nil)
-        engine.connect(timePitch, to: engine.mainMixerNode, format: nil)
-        timePitch.bypass = true
+    init() {}
+
+    /// The shift for tracks `offset` semitones above the recording, the short way round.
+    private func shift(for offset: Int) -> Int {
+        guard offset != Self.unshifted else { return 0 }
+        let d = ((semitones - offset) % 12 + 12) % 12
+        return d > 6 ? d - 12 : d
     }
 
-    /// At normal speed and key the time-pitch unit is skipped: no processing, and no extra delay for recording.
-    private func bypassIfFlat() { timePitch.bypass = rate == 1 && semitones == 0 }
+    /// Speed for every group, each group's key shift; a group at normal speed and its own key is skipped (no
+    /// processing, and no extra delay for recording).
+    private func applyRateAndKey() {
+        for (offset, g) in groups {
+            g.pitch.rate = rate
+            let k = shift(for: offset)
+            g.pitch.pitch = Float(k * 100)
+            g.pitch.bypass = rate == 1 && k == 0
+        }
+    }
+
+    /// The processing delay the time-pitch adds to what you hear (only when shifting): taken off a take.
+    private var shiftLatency: Double {
+        let main = groups[0].map { $0.pitch.bypass ? 0 : $0.pitch.latency }
+        return main ?? groups.values.map { $0.pitch.bypass ? 0 : $0.pitch.latency }.max() ?? 0
+    }
 
     /// Loads `sources`, keeping each track's volume, mute and solo if it was already loaded.
     func load(_ sources: [Source]) {
         let previous = Dictionary(tracks.map { ($0.url, $0) }, uniquingKeysWith: { a, _ in a })
         stop()
         for t in tracks { engine.detach(t.node) }
+        for g in groups.values { engine.detach(g.mix); engine.detach(g.pitch) }
+        groups = [:]
         tracks = []
         problem = nil
         for source in sources {
             do {
                 let file = try AVAudioFile(forReading: source.url)
-                var t = Track(url: source.url, title: source.title, icon: source.icon, isPart: source.isPart, file: file)
+                var t = Track(url: source.url, title: source.title, icon: source.icon, isPart: source.isPart,
+                              keyOffset: source.keyOffset, file: file)
                 if let old = previous[source.url] { t.volume = old.volume; t.muted = old.muted; t.solo = old.solo }
+                let key = source.keyOffset ?? Self.unshifted
+                let g = groups[key] ?? {
+                    let g = Group()
+                    engine.attach(g.mix)
+                    engine.attach(g.pitch)
+                    engine.connect(g.mix, to: g.pitch, format: nil)
+                    engine.connect(g.pitch, to: engine.mainMixerNode, format: nil)
+                    groups[key] = g
+                    return g
+                }()
                 engine.attach(t.node)
-                engine.connect(t.node, to: submix, fromBus: 0, toBus: submix.nextAvailableInputBus, format: file.processingFormat)
+                engine.connect(t.node, to: g.mix, fromBus: 0, toBus: g.mix.nextAvailableInputBus, format: file.processingFormat)
                 tracks.append(t)
             } catch {
                 problem = "Couldn't open “\(source.title)”: \(error.localizedDescription)"
             }
         }
+        applyRateAndKey()
         duration = tracks.map(\.seconds).max() ?? 0
         position = min(position, duration)
         applyVolumes()
@@ -501,8 +547,14 @@ final class StemPlayer: ObservableObject {
     func pause() {
         guard playing else { return }
         tick()
-        for t in tracks { t.node.stop() }
+        halt()
+    }
+
+    /// Stops the tracks where they are (the playhead stays put).
+    private func halt() {
+        guard playing else { return }
         playing = false
+        for t in tracks { t.node.stop() }
         ticker?.invalidate()
     }
 
@@ -532,7 +584,8 @@ final class StemPlayer: ObservableObject {
         guard playing, let node = tracks.first?.node,
               let nodeTime = node.lastRenderTime, let t = node.playerTime(forNodeTime: nodeTime) else { return }
         position = startPosition + Double(max(0, t.sampleTime)) / t.sampleRate
-        if recordingSince == nil, position >= duration - 0.02 { pause(); position = duration }
+        // The end: stop here, not through pause() (which ticks, which would stop again, and so on).
+        if recordingSince == nil, position >= duration - 0.02 { halt(); position = duration }
     }
 
     // Recording
@@ -542,8 +595,8 @@ final class StemPlayer: ObservableObject {
         guard recordingSince == nil else { return }
         guard await AVAudioApplication.requestRecordPermission() else { throw RecordingProblem.notAllowed }
         pause()
-        rate = 1                // the take has to line up with the song as recorded
-        semitones = 0
+        beforeRecording = (rate, semitones)
+        rate = 1                // the take has to line up with the song as recorded (the key can stay as chosen)
         #if os(iOS)
         if engine.isRunning { engine.stop() }
         let s = AVAudioSession.sharedInstance()
@@ -570,7 +623,7 @@ final class StemPlayer: ObservableObject {
         } else if let heard = play() {
             // A sound played at host time h reaches the ears `output` later; the singer's reply reaches the
             // file `input` after it's sung. Both are taken off so the take lines up with what they heard.
-            let latency = input.presentationLatency + engine.outputNode.presentationLatency
+            let latency = input.presentationLatency + engine.outputNode.presentationLatency + shiftLatency
             take.begin(songTime: startPosition, heardAt: heard, latency: latency)
         } else {
             _ = finishRecording()
@@ -592,6 +645,7 @@ final class StemPlayer: ObservableObject {
         let url = take?.finish()
         take = nil
         recordingSince = nil
+        if let (r, k) = beforeRecording { rate = r; semitones = k; beforeRecording = nil }   // back to how you were practising
         for t in tracks { t.node.stop() }
         playing = false
         ticker?.invalidate()
@@ -724,6 +778,9 @@ final class TakeWriter: @unchecked Sendable {
 @available(iOS 18, macOS 14, *)
 struct PracticeView: View {
     let file: SongFile
+    /// How far the band plays it from the chart's key: the set's key for this song, or nil for the song's own
+    /// setting (read live).
+    var semitones: Int? = nil
     @EnvironmentObject private var library: SongLibrary
     @Environment(\.dismiss) private var dismiss
     @StateObject private var splitter = StemSplitter()
@@ -736,6 +793,14 @@ struct PracticeView: View {
     @State private var problem: String?
     @State private var naming: PartNaming?
     @State private var removingPart: URL?
+    @State private var appliedShift: Int?
+    @AppStorage("practice.click") private var clickOn = ProcessInfo.processInfo.arguments.contains("-practiceClick")
+    @AppStorage("clickSound") private var clickSoundRaw = ClickSound.beep.rawValue
+    @State private var clickGrid: BeatGrid?
+    @State private var clickBusy = false
+    @State private var clickRendering = false
+    @State private var clickQueued: PracticeClick.Change?
+    @State private var clickProblem: String?
 
     private enum ImportKind { case recording, parts }
 
@@ -745,6 +810,7 @@ struct PracticeView: View {
         let url: URL
         let isNewTake: Bool
         let label: String
+        var keyShift = 0          // a new take: semitones above the recording's key it was sung in
     }
 
     var body: some View {
@@ -757,6 +823,7 @@ struct PracticeView: View {
                 partsSection
                 if !player.tracks.isEmpty || busy {
                     playerSection.disabled(busy)
+                    clickSection.disabled(busy)
                     mixSection
                 }
             }
@@ -792,9 +859,14 @@ struct PracticeView: View {
                 PartNameSheet(label: n.label, isNewTake: n.isNewTake) { label in
                     do {
                         if n.isNewTake {
-                            try PracticeFiles.addPart(n.url, label: label, to: file.id, base: library.base, move: true)
+                            let saved = try PracticeFiles.addPart(n.url, label: label, to: file.id, base: library.base, move: true)
+                            setPartShift(PracticeFiles.label(saved), n.keyShift)
                         } else {
-                            try PracticeFiles.renamePart(n.url, to: label)
+                            let old = PracticeFiles.label(n.url)
+                            let saved = try PracticeFiles.renamePart(n.url, to: label)
+                            let shift = library.settings(for: file.id).partShifts[old] ?? 0
+                            setPartShift(old, 0)
+                            setPartShift(PracticeFiles.label(saved), shift)
                         }
                     } catch { problem = "Couldn't save the part: \(error.localizedDescription)" }
                     changed()
@@ -806,7 +878,9 @@ struct PracticeView: View {
                                 isPresented: Binding(get: { removingPart != nil }, set: { if !$0 { removingPart = nil } }),
                                 titleVisibility: .visible) {
                 Button("Remove", role: .destructive) {
-                    if let url = removingPart { player.stop(); PracticeFiles.removePart(url); changed() }
+                    if let url = removingPart {
+                        player.stop(); PracticeFiles.removePart(url); setPartShift(PracticeFiles.label(url), 0); changed()
+                    }
                     removingPart = nil
                 }
             } message: {
@@ -819,6 +893,20 @@ struct PracticeView: View {
                     player.rate = 0.75; player.only(first.url); player.play()
                 }
                 #if DEBUG
+                if a.contains("-practiceEnd") {     // testing: play the last 3 s and write what happened at the end
+                    Task {
+                        player.seek(to: max(0, player.duration - 3))
+                        player.play()
+                        try? await Task.sleep(for: .seconds(6))
+                        let r = "playing \(player.playing), at \(String(format: "%.2f", player.position)) of \(String(format: "%.2f", player.duration))"
+                        let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("practice-end.txt")
+                        try? r.write(to: url, atomically: true, encoding: .utf8)
+                        player.play()           // from the end: starts over at the top
+                        try? await Task.sleep(for: .seconds(1))
+                        try? (r + "\nagain: playing \(player.playing), at \(String(format: "%.2f", player.position))").write(to: url, atomically: true, encoding: .utf8)
+                        player.pause()
+                    }
+                }
                 if a.contains("-practiceRecordTest") {   // testing: record 6 s from 0:02 as "Loopback"
                     Task {
                         player.seek(to: 2)
@@ -834,6 +922,8 @@ struct PracticeView: View {
             }
             .onDisappear { player.stop(); splitter.cancel() }
             .onChange(of: sixStems) { _, _ in refresh() }
+            .onChange(of: bandShift) { _, _ in applyBandKey() }
+            .onChange(of: clickOn) { _, _ in refresh() }
         }
         #if os(macOS)
         .frame(minWidth: 620, minHeight: 640)
@@ -854,11 +944,108 @@ struct PracticeView: View {
         var sources: [StemPlayer.Source] = stems.isEmpty
             ? (recording.map { [StemPlayer.Source(url: $0, title: "Full recording", icon: "waveform")] } ?? [])
             : stems.map { StemPlayer.Source(url: $0, title: StemName.title($0), icon: StemName.icon($0)) }
+        let shifts = library.settings(for: file.id).partShifts
         sources += parts.map {
             let label = PracticeFiles.label($0)
-            return StemPlayer.Source(url: $0, title: label, icon: PartName.icon(label), isPart: true)
+            return StemPlayer.Source(url: $0, title: label, icon: PartName.icon(label), isPart: true, keyOffset: shifts[label] ?? 0)
         }
+        if clickOn, let rec = recording {
+            let drums = stems.contains { StemName.isDrums($0) }
+            let grid = PracticeClick.grid(for: rec)
+            if let url = PracticeClick.existingClick(for: rec, sound: clickSound), grid?.fromDrums == true || !drums {
+                sources.append(StemPlayer.Source(url: url, title: "Click", icon: "metronome", keyOffset: nil))
+                clickGrid = grid
+            } else {
+                makeClick()
+            }
+        }
+        let wasPlaying = player.playing                      // e.g. the click was just remade: keep listening
         player.load(sources)
+        applyBandKey()
+        if wasPlaying { player.play() }
+    }
+
+    // Click
+
+    private var clickSound: ClickSound { ClickSound(rawValue: clickSoundRaw) ?? .beep }
+
+    @ViewBuilder private var clickSection: some View {
+        if recording != nil {
+            Section {
+                Toggle(isOn: $clickOn) { Label("Click track", systemImage: "metronome") }
+                    .disabled(clickBusy)
+                if clickBusy {
+                    ProgressView { Text("Finding the tempo…") }
+                } else if clickOn, stems.isEmpty, splitter.busy {
+                    Text("Splitting the recording first, to find the tempo from the drums (once per song).").foregroundStyle(.secondary)
+                } else if clickOn, let g = clickGrid {
+                    Stepper(value: Binding(get: { g.bpm }, set: { changeClick(.init(bpm: ($0 * 10).rounded() / 10)) }), step: 0.1) {
+                        LabeledContent("Tempo", value: String(format: "%.1f BPM", g.bpm) + (abs(g.bpm - g.foundBPM) < 0.05 ? "" : String(format: " (found %.2f)", g.foundBPM)))
+                    }
+                    Stepper(value: Binding(get: { g.offset * 1000 }, set: { changeClick(.init(offset: $0 / 1000)) }), in: -500...500, step: 10) {
+                        LabeledContent("Click earlier / later", value: abs(g.offset) < 0.001 ? "As found" : String(format: "%+.0f ms", g.offset * 1000))
+                    }
+                    Button("Move beat 1 to the next beat", systemImage: "arrow.right.to.line") { changeClick(.init(moveDownbeat: 1)) }
+                    Button("Find the tempo again", systemImage: "arrow.clockwise") { changeClick(.init(findAgain: true)) }
+                }
+                if let clickProblem { Text(clickProblem).foregroundStyle(.red) }
+            } footer: {
+                Text("A steady click at one tempo, lined up with the recording's drums (it splits the recording first if needed), starting from the tempo on the chart. A live recording that speeds up or drags will drift from it in places. If the accent is on the wrong beat, move beat 1. Set its level in the mix. It uses the click sound from Settings → Click & pad.")
+            }
+        }
+    }
+
+    /// The tempo on the chart, or written in the song's document, or the band's: where the search for the
+    /// recording's tempo starts.
+    private var tempoHint: Double? {
+        if let t = file.song.tempo.flatMap({ Double($0.trimmingCharacters(in: .whitespaces)) }), t >= 40, t <= 240 { return t }
+        if let t = PracticeClick.writtenTempo(in: file.raw.components(separatedBy: .newlines)) { return t }
+        if let lines = SongSearchIndex.shared.documentLines(for: file), let t = PracticeClick.writtenTempo(in: lines) { return t }
+        return library.settings(for: file.id).tempo.map(Double.init)
+    }
+
+    /// A change while the click is being remade waits for it (changes made meanwhile are combined).
+    private func changeClick(_ change: PracticeClick.Change) {
+        guard clickRendering else { makeClick(change); return }
+        var q = clickQueued ?? .init()
+        q.moveDownbeat += change.moveDownbeat
+        if let b = change.bpm { q.bpm = b }
+        if let o = change.offset { q.offset = o }
+        q.findAgain = q.findAgain || change.findAgain
+        clickQueued = q
+    }
+
+    /// Finds the recording's tempo (once) and makes the click file, then adds it to the mix.
+    private func makeClick(_ change: PracticeClick.Change = .init()) {
+        guard let rec = recording, !clickBusy else { return }
+        // The beat is found far more reliably in the drums than in the full mix (where bass and strums between the
+        // beats can pull it half a beat off), so split first where this device can.
+        var splitFailed = false
+        if case .failed = splitter.phase { splitFailed = true }       // then use the full mix
+        if stems.isEmpty, StemSplitter.available, !splitFailed {
+            if !splitter.busy { splitter.split(rec, sixStems: sixStems) { refresh() } }
+            return
+        }
+        clickBusy = change.findAgain || clickGrid == nil
+        clickRendering = true
+        clickProblem = nil
+        let drums = stems.first { StemName.isDrums($0) }
+        let hint = tempoHint
+        let perBar = StageAudio.beats(in: file.song.time)
+        let sound = clickSound
+        Task {
+            let result = await Task.detached(priority: .userInitiated) {
+                Result { try PracticeClick.make(recording: rec, drums: drums, bpmHint: hint, beatsPerBar: perBar,
+                                                sound: sound, change: change) }
+            }.value
+            clickBusy = false
+            clickRendering = false
+            switch result {
+            case .success(let g): clickGrid = g; refresh()
+            case .failure(let e): clickProblem = e.localizedDescription; clickOn = false
+            }
+            if let q = clickQueued { clickQueued = nil; makeClick(q) }
+        }
     }
 
     // Parts
@@ -867,10 +1054,19 @@ struct PracticeView: View {
         Section {
             ForEach(parts, id: \.self) { url in
                 let label = PracticeFiles.label(url)
+                let shift = library.settings(for: file.id).partShifts[label] ?? 0
                 HStack {
-                    Label(label, systemImage: PartName.icon(label))
+                    Label {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(label)
+                            if shift != 0 { Text("In \(keyName(shift))").font(.caption).foregroundStyle(.secondary) }
+                        }
+                    } icon: { Image(systemName: PartName.icon(label)) }
                     Spacer()
                     Menu {
+                        Picker("Key of this part", selection: Binding(get: { shift }, set: { setPartShift(label, $0); refresh() })) {
+                            ForEach(-6...6, id: \.self) { n in Text(n == 0 ? "\(keyName(0)) (the recording's key)" : keyName(n)).tag(n) }
+                        }
                         Button("Rename…", systemImage: "pencil") { naming = PartNaming(url: url, isNewTake: false, label: label) }
                         Button("Remove…", systemImage: "trash", role: .destructive) { removingPart = url }
                     } label: { Image(systemName: "ellipsis.circle") }
@@ -884,8 +1080,9 @@ struct PracticeView: View {
                         .foregroundStyle(.red).monospacedDigit()
                 }
                 Button("Stop recording", systemImage: "stop.circle.fill") {
+                    let shift = player.semitones                     // the key it was sung in
                     if let take = player.finishRecording() {
-                        naming = PartNaming(url: take, isNewTake: true, label: "")
+                        naming = PartNaming(url: take, isNewTake: true, label: "", keyShift: shift)
                     }
                 }
             } else {
@@ -902,7 +1099,7 @@ struct PracticeView: View {
         } footer: {
             Text(player.tracks.isEmpty
                  ? "Record a part, or add audio files such as alto and tenor guide tracks. Each part has a label and stays with the song in your library."
-                 : "Recording starts at the playhead while the other tracks play, and lines up with them. Wear headphones so they don't end up in your part. Added files should start at the same point as the recording.")
+                 : "Recording starts at the playhead while the other tracks play, in the key you've chosen, and lines up with them; the part remembers that key, so it follows when the key changes. Wear headphones so they don't end up in your part. Added files should start at the same point as the recording; if one is in another key, set it in its ⋯ menu.")
         }
     }
 
@@ -912,6 +1109,14 @@ struct PracticeView: View {
         Section {
             if let recording {
                 LabeledContent("Recording", value: recording.lastPathComponent)
+                if let rec = recordingKey {
+                    Picker("Key of this recording", selection: Binding(get: { rec.root }, set: { setRecordingKey(Key(root: $0, isMinor: rec.isMinor)) })) {
+                        ForEach(0..<12, id: \.self) { r in
+                            let k = Key(root: r, isMinor: rec.isMinor)
+                            Text(k == file.song.key ? "\(k) (the chart's key)" : k.description).tag(r)
+                        }
+                    }
+                }
                 Button("Replace the recording…", systemImage: "arrow.triangle.2.circlepath") { importing = .recording }
                 Button("Remove the recording", systemImage: "trash", role: .destructive) {
                     player.stop()
@@ -923,7 +1128,7 @@ struct PracticeView: View {
             }
             if let problem { Text(problem).foregroundStyle(.red) }
         } footer: {
-            Text("Use recordings your church has the rights to use for rehearsal. Sending them to the band (Plan → a set → Send set list) needs a license that covers sharing, such as a CCLI Rehearsal License or a MultiTracks RehearsalPack. The recording and parts stay with the song in your library, and sync to your church's Google Drive if the library does. Splitting happens on this device.")
+            Text("Set the key the recording is in, and Practice plays it in whatever key the set has for the song (also on band members' devices when you send the set). Use recordings your church has the rights to use for rehearsal. Sending them to the band (Plan → a set → Send set list) needs a license that covers sharing, such as a CCLI Rehearsal License or a MultiTracks RehearsalPack. The recording and parts stay with the song in your library, and sync to your church's Google Drive if the library does. Splitting happens on this device.")
         }
     }
 
@@ -978,11 +1183,7 @@ struct PracticeView: View {
                     Image(systemName: player.playing ? "pause.circle.fill" : "play.circle.fill").font(.largeTitle)
                 }
                 Button { player.skip(10) } label: { Image(systemName: "goforward.10") }
-                Slider(value: Binding(get: { min(player.position, max(player.duration, 1)) }, set: { player.seek(to: $0) }),
-                       in: 0...max(player.duration, 1))
-                    .disabled(player.recordingSince != nil)
-                Text("\(clock(player.position)) / \(clock(player.duration))")
-                    .monospacedDigit().foregroundStyle(.secondary)
+                PlayheadReadout(clock: player.clock, duration: player.duration, recording: player.recordingSince != nil) { player.seek(to: $0) }
             }
             .buttonStyle(.borderless)
             LabeledContent("Speed") {
@@ -991,13 +1192,73 @@ struct PracticeView: View {
                     Text("\(Int((player.rate * 100).rounded()))%").monospacedDigit().frame(width: 48, alignment: .trailing)
                 }
             }
-            Stepper(value: $player.semitones, in: -6...6) {
-                LabeledContent("Key", value: player.semitones == 0 ? "As recorded" : String(format: "%+d semitones", player.semitones))
+            if let rec = recordingKey {
+                Picker("Play in", selection: $player.semitones) {
+                    ForEach(-6...6, id: \.self) { n in
+                        Text(keyLabel(rec.transposed(by: n), shift: n)).tag(n)
+                    }
+                }
+            } else {
+                Stepper(value: $player.semitones, in: -6...6) {
+                    LabeledContent("Key", value: player.semitones == 0 ? "As recorded" : String(format: "%+d semitones", player.semitones))
+                }
             }
             if let p = player.problem { Text(p).foregroundStyle(.red) }
         } footer: {
-            Text("Slowing down keeps the pitch; changing the key keeps the speed. Recording a part plays at full speed in the recorded key.")
+            if let rec = recordingKey, let band = bandKey {
+                Text("Practice opens in \(band), the key the band plays it in\(rec == band ? " (the same as the recording)" : ""). If the recording isn't in \(rec), set its key at the top. Slowing down keeps the pitch; changing the key keeps the speed. Recording a part plays at full speed, in this key.")
+            } else {
+                Text("Slowing down keeps the pitch; changing the key keeps the speed. Recording a part plays at full speed, in this key.")
+            }
         }
+    }
+
+    // Key
+
+    /// The key the band plays it in.
+    private var bandKey: Key? { file.song.key?.transposed(by: semitones ?? library.settings(for: file.id).semitones) }
+    /// The key the recording is in: as set for this song, or the chart's written key.
+    private var recordingKey: Key? {
+        guard let chart = file.song.key else { return nil }
+        return library.settings(for: file.id).recordingKey.flatMap { Key($0) }.map { Key(root: $0.root, isMinor: chart.isMinor) } ?? chart
+    }
+    /// The shift from the recording to the band's key, the short way round (e.g. down 2 rather than up 10).
+    private var bandShift: Int? {
+        guard let rec = recordingKey, let band = bandKey else { return nil }
+        let up = ((band.root - rec.root) % 12 + 12) % 12
+        return up > 6 ? up - 12 : up
+    }
+
+    private func keyLabel(_ key: Key, shift n: Int) -> String {
+        var notes: [String] = []
+        if n == 0 { notes.append("as recorded") }
+        if n == bandShift { notes.append("the band's key") }
+        let move = n == 0 ? "" : String(format: " %+d", n)
+        return "\(key)\(move)" + (notes.isEmpty ? "" : " (\(notes.joined(separator: ", ")))")
+    }
+
+    /// A part's key, `n` semitones above the recording's: "A", or "+2 semitones" when the chart has no key.
+    private func keyName(_ n: Int) -> String {
+        if let rec = recordingKey { return rec.transposed(by: n).description + (n == 0 ? "" : String(format: " (%+d)", n)) }
+        return n == 0 ? "As recorded" : String(format: "%+d semitones", n)
+    }
+
+    private func setPartShift(_ label: String, _ shift: Int) {
+        let current = library.settings(for: file.id).partShifts[label] ?? 0
+        guard current != shift else { return }
+        library.update(file.id) { $0.partShifts[label] = shift == 0 ? nil : shift }
+    }
+
+    private func setRecordingKey(_ key: Key) {
+        library.update(file.id) { $0.recordingKey = key == file.song.key ? nil : key.description }
+    }
+
+    /// Plays in the band's key: once there's something to play, and again if that key or the recording's key
+    /// changes, unless you've picked another key yourself.
+    private func applyBandKey() {
+        guard !player.tracks.isEmpty, let n = bandShift, n != appliedShift else { return }
+        if appliedShift == nil || player.semitones == appliedShift { player.semitones = n }
+        appliedShift = n
     }
 
     // Mix
@@ -1091,5 +1352,32 @@ private struct PartNameSheet: View {
         guard !label.trimmingCharacters(in: .whitespaces).isEmpty else { return }
         onSave(label)
         dismiss()
+    }
+}
+
+/// The practice player's playhead (see `StemPlayer.clock`).
+@MainActor
+final class PlayheadClock: ObservableObject {
+    @Published var position: Double = 0
+}
+
+/// The position slider and time, redrawn with the playhead on their own.
+private struct PlayheadReadout: View {
+    @ObservedObject var clock: PlayheadClock
+    let duration: Double
+    let recording: Bool
+    let seek: (Double) -> Void
+
+    var body: some View {
+        Slider(value: Binding(get: { min(clock.position, max(duration, 1)) }, set: { seek($0) }),
+               in: 0...max(duration, 1))
+            .disabled(recording)
+        Text("\(Self.time(clock.position)) / \(Self.time(duration))")
+            .monospacedDigit().foregroundStyle(.secondary)
+    }
+
+    static func time(_ s: Double) -> String {
+        let t = Int(max(0, s).rounded(.down))
+        return String(format: "%d:%02d", t / 60, t % 60)
     }
 }

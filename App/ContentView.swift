@@ -16,6 +16,7 @@ struct PerformView: View {
     @ObservedObject private var searchIndex = SongSearchIndex.shared
     @State private var addingToSet: SetList?
     @State private var setDetails: SetDetailsTarget?
+    @State private var editingMoment: MomentTarget?
     @State private var columnVisibility: NavigationSplitViewVisibility = ProcessInfo.processInfo.arguments.contains("-showSidebar") ? .all : .automatic
     /// Same key as SongView: the chart's top bar is hidden, so hide the tab bar too.
     @SceneStorage("chromeHidden") private var chromeHidden = ProcessInfo.processInfo.arguments.contains("-chromeHidden")
@@ -50,6 +51,9 @@ struct PerformView: View {
                     ToolbarItem {
                         Menu {
                             Button("Add songs…", systemImage: "text.badge.plus") { addingToSet = set }
+                            if role == .lead {
+                                Button("Add a moment…", systemImage: "text.bubble") { editingMoment = MomentTarget(setID: set.id, itemID: nil) }
+                            }
                             Button("Rename or change date…", systemImage: "pencil") { setDetails = SetDetailsTarget(setID: set.id) }
                             if role.workspaces.contains(.plan) {
                                 Button("Edit in Plan", systemImage: "calendar") { model.plan(set: set.id) }
@@ -60,7 +64,12 @@ struct PerformView: View {
             }
         } detail: {
             ZStack {
-                if let (file, setID, itemID) = session.resolveSelection() {
+                if let m = session.currentMoment {
+                    MomentPage(moment: m.moment, position: m.position, total: m.total, next: m.next,
+                               onNext: m.next == nil ? nil : { session.step(1) }, onSwipe: { session.step($0) })
+                        .id(session.selection)
+                        .transition(songTransition)
+                } else if let (file, setID, itemID) = session.resolveSelection() {
                     Group {
                         if #available(iOS 18, macOS 15, *) {
                             SongView(file: file, setID: setID, itemID: itemID)
@@ -81,6 +90,7 @@ struct PerformView: View {
             #endif
         }
         .sheet(item: $addingToSet) { AddSongsToSetSheet(setID: $0.id) }
+        .sheet(item: $editingMoment) { t in MomentEditorSheet(setID: t.setID, itemID: t.itemID, after: t.after) }
         .sheet(item: $setDetails) { t in
             SetDetailsSheet(target: t) { id in session.load(set: id) }
         }
@@ -91,6 +101,10 @@ struct PerformView: View {
             if ProcessInfo.processInfo.arguments.contains("-setDetails") { setDetails = SetDetailsTarget(setID: session.activeSet?.id) }
             if ProcessInfo.processInfo.arguments.contains("-performSet"), let set = library.setLists.first {   // first set, first song
                 session.load(set: set.id); session.selectFirst()
+                let a = ProcessInfo.processInfo.arguments
+                if let i = a.firstIndex(of: "-performItem"), i + 1 < a.count, let n = Int(a[i + 1]), set.items.indices.contains(n - 1) {
+                    session.selection = "item:" + set.items[n - 1].id.uuidString
+                }
             }
             #endif
         }
@@ -168,7 +182,18 @@ struct PerformView: View {
         List(selection: $session.selection) {
             Section {
                 ForEach(Array(set.items.enumerated()), id: \.element.id) { index, item in
-                    if let file = library.song(id: item.songID) {
+                    if let moment = item.moment {
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Text("\(index + 1).").font(.headline.monospacedDigit()).foregroundStyle(.secondary)
+                            MomentRowLabel(moment: moment)
+                            Spacer(minLength: 4)
+                        }
+                        .tag("item:" + item.id.uuidString)
+                        .contextMenu {
+                            if role == .lead { Button("Edit moment…", systemImage: "pencil") { editingMoment = MomentTarget(setID: set.id, itemID: item.id) } }
+                            setItemMenu(set, item, index: index)
+                        }
+                    } else if let file = library.song(id: item.songID) {
                         HStack(alignment: .firstTextBaseline, spacing: 10) {
                             Text("\(index + 1).").font(.headline.monospacedDigit()).foregroundStyle(.secondary)
                             SongRowLabel(file: file, item: item)

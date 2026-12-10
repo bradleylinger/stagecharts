@@ -6,6 +6,7 @@ import MixerKit
 @available(iOS 17, macOS 14, *)
 struct MixerPanel: View {
     @ObservedObject private var store = MixerStore.shared
+    @ObservedObject private var names = MixerStore.shared.names        // the bus picker shows bus names
     var showsDone = true
     /// Docked panels close themselves through this instead of dismissing a sheet.
     var onClose: (() -> Void)? = nil
@@ -130,6 +131,8 @@ struct MixerStripView: View {
     let strip: StripID
     @ObservedObject var store: MixerStore
     @ObservedObject var meters: MixerMeters
+    /// The strip's fader, mute, gain and name.
+    @ObservedObject private var live = MixerStore.shared.live
 
     private var faderAddress: String? { store.faderAddress(strip) }
     private var onAddress: String? { store.onAddress(strip) }
@@ -297,6 +300,7 @@ struct MeterBar: View {
 struct MixerStripPicker: View {
     let mixer: SavedMixer
     @ObservedObject private var store = MixerStore.shared
+    @ObservedObject private var names = MixerStore.shared.names
     @Environment(\.dismiss) private var dismiss
     @State private var chosen: [StripID] = []
 
@@ -362,11 +366,15 @@ struct MixerStripPicker: View {
 /// Settings → Mixer: the consoles StageCharts can control.
 @available(iOS 17, macOS 14, *)
 struct MixerSettingsSections: View {
+    /// Production → Setup shows the mixers and their MIDI mappings, then (after the switchers) adding: in parts.
+    var part: SettingsPart = .all
     @ObservedObject private var store = MixerStore.shared
     @State private var renaming: RenameTarget?
 
+    @ObservedObject private var maps = DeviceMappingStore.shared
+
     var body: some View {
-        if !store.mixers.isEmpty {
+        if part != .adding, !store.mixers.isEmpty {
             Section {
                 ForEach(store.mixers) { m in
                     HStack {
@@ -393,18 +401,27 @@ struct MixerSettingsSections: View {
                 }
             } header: {
                 // The prompt hangs on one view (on the section it would be attached to every row).
-                Text("Mixers").renamePrompt($renaming) { store.rename($0, to: $1) }
+                Text(part == .all ? "Connection" : "Mixers").renamePrompt($renaming) { store.rename($0, to: $1) }
             } footer: {
                 Text("Open the mixer panel from the chart's toolbar (Mixer). With more than one console, switch between them at the top of the panel.")
             }
         }
-        MixerSetupSections()
-        Section {
-        } footer: {
-            Text("Works with Behringer and Midas X32 / M32 (full size, Compact, Producer and Rack) and X Air / MR (XR12, XR16, XR18, MR18). The console has no password: anyone on its network can change it, and changes here happen live, alongside anyone else mixing. Use Lock on the panel when you only want to look.")
+        if part != .adding, !store.mixers.isEmpty || !maps.mixerButtons.isEmpty {
+            DeviceMappingsSection(scope: .mixers, title: part == .all ? "MIDI mapping" : "Mixer MIDI mapping")
+            DeviceMappingRecentSection(switchers: false)
+        }
+        if part != .devices {
+            MixerSetupSections()
+            Section {
+            } footer: {
+                Text("Works with Behringer and Midas X32 / M32 (full size, Compact, Producer and Rack) and X Air / MR (XR12, XR16, XR18, MR18). The console has no password: anyone on its network can change it, and changes here happen live, alongside anyone else mixing. Use Lock on the panel when you only want to look.")
+            }
         }
     }
 }
+
+/// Which parts of a device settings page to show.
+enum SettingsPart { case all, devices, adding }
 
 /// Find consoles on the network, or add one by address.
 @available(iOS 17, macOS 14, *)

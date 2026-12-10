@@ -13,17 +13,20 @@ struct SongRulesSection: View {
     var device: DeviceKind? = nil
     /// Or a device made from a profile.
     var custom: UUID? = nil
+    /// Or the video switchers' rules (Rig → Video switchers).
+    var switchersOnly = false
     /// Header on the all-rules list (Connections names it by its source).
     var title: String? = nil
     @State private var editing: SongRule?
 
     private var shown: [SongRule] {
         rig.profile.rules.filter { r in
+            if switchersOnly { if case .switcher = r.action { return true }; return false }
             if let custom { return CustomDevice.id(from: r.device) == custom }
             return device == nil || r.device == device?.rawValue
         }
     }
-    private var isAll: Bool { device == nil && custom == nil }
+    private var isAll: Bool { device == nil && custom == nil && !switchersOnly }
 
     var body: some View {
         Section {
@@ -54,11 +57,11 @@ struct SongRulesSection: View {
             .onMove(perform: isAll ? { from, to in rig.profile.rules.move(fromOffsets: from, toOffset: to) } : nil)
             addMenu
         } header: {
-            Text(title ?? (isAll ? "Rules" : "When a song opens"))
+            Text(title ?? (isAll ? "Rules" : "Sent when a song opens"))
         } footer: {
             Text(isAll
                  ? "When a song in the loaded set opens, StageCharts sends these, in order, about 0.3 s later (so flicking past songs sends nothing). Rules set to a section run when the chart goes to that section instead. A rule sends nothing when the song has no value for it, e.g. no snapshot. Right-click (or touch and hold) a rule to send it now for the song that's open; the bin deletes it."
-                 : "Also listed, with every other connection, under General → Connections.")
+                 : "Also listed with every other device's rules on Rig → When a song opens.")
         }
         .sheet(item: $editing) { r in
             if let b = rig.binding(for: r.id) { SongRuleEditor(rule: b, onDelete: { delete(r) }) }
@@ -81,8 +84,8 @@ struct SongRulesSection: View {
 
     private var addMenu: some View {
         Menu {
-            let kinds = custom != nil ? [] : device.map { [$0] } ?? rig.kinds
-            ForEach(rig.profile.customDevices.filter { custom == nil ? device == nil : $0.id == custom }) { d in
+            let kinds = custom != nil || switchersOnly ? [] : device.map { [$0] } ?? rig.kinds
+            ForEach(rig.profile.customDevices.filter { !switchersOnly && (custom == nil ? device == nil : $0.id == custom) }) { d in
                 Section(d.name) {
                     ForEach(d.offeredRules.filter { t in !rig.profile.rules.contains { $0.device == t.device && $0.name == t.name } }) { t in
                         Button(t.name) { add(t) }
@@ -104,6 +107,8 @@ struct SongRulesSection: View {
                     }
                     Button("A fixed CC") { add(SongRuleTemplates.customCC()) }
                 }
+            }
+            if isAll || switchersOnly {
                 if !SwitcherStore.shared.switchers.isEmpty {
                     Section("Video switcher") {
                         Button("Run a macro") { addSwitcher(.runMacro(1), "Run a switcher macro") }
@@ -379,17 +384,24 @@ struct SongRuleToggle: View {
 /// Rig → Morningstar: which controller and which presets StageCharts names.
 @available(iOS 18, macOS 14, *)
 struct MorningstarSettingsSection: View {
+    @EnvironmentObject var midi: MIDIController
     @ObservedObject private var rig = RigStore.shared
+    @AppStorage(MC8Link.outputKey) private var output = 0
 
     var body: some View {
         Section {
+            Picker("Controller is on", selection: $output) {
+                Text("Choose…").tag(0)
+                ForEach(midi.outputs) { o in Text(o.name).tag(Int(o.id)) }
+            }
             Stepper("Model ID: \(rig.profile.morningstar.model)\(rig.profile.morningstar.model == 4 ? " (MC8)" : "")",
                     value: $rig.profile.morningstar.model, in: 0...127)
         } header: {
-            Text("Controller")
+            Text("Connection")
         } footer: {
-            Text("Morningstar's number for your controller in its SysEx API (MC8 = 4; see Morningstar's documentation for others).")
+            Text("The MIDI output your controller is plugged into (for switch names), and Morningstar's number for it in its SysEx API (MC8 = 4; see Morningstar's documentation for others).")
         }
+        MC8Section()
         Section {
             ForEach(0..<MC8Link.namedSwitches, id: \.self) { i in
                 Picker("Helix Switch \(i + 1)", selection: preset(i)) {
@@ -427,12 +439,8 @@ struct BackingTracksSection: View {
     @ObservedObject private var rig = RigStore.shared
 
     var body: some View {
-        Section {
-            TextField("App", text: $rig.profile.backingTracks.name)
-        } header: {
-            Text(rig.profile.backingTracks.name)
-        }
-        DeviceNumbersSection(kind: .backingTracks, footer: "When a song in the loaded set opens, StageCharts sends CC \(rig.profile.backingTracks.firstCC) + (position − 1) = 127 on channel \(rig.profile.backingTracks.channel): song 1 → CC \(rig.profile.backingTracks.firstCC), song 2 → CC \(rig.profile.backingTracks.firstCC + 1)… In \(rig.profile.backingTracks.name), map those CCs to setlist items 1, 2, 3… in the same order as the StageCharts set. It goes out over the network session and the “StageCharts” output, unless the rule names another output.")
+        DeviceNumbersSection(kind: .backingTracks, footer: "When a song in the loaded set opens, StageCharts sends CC \(rig.profile.backingTracks.firstCC) + (position − 1) = 127 on channel \(rig.profile.backingTracks.channel): song 1 → CC \(rig.profile.backingTracks.firstCC), song 2 → CC \(rig.profile.backingTracks.firstCC + 1)… In \(rig.profile.backingTracks.name), map those CCs to setlist items 1, 2, 3… in the same order as the StageCharts set. It goes out over the network session and the “StageCharts” output, unless the rule names another output.",
+                             name: ("App", $rig.profile.backingTracks.name))
         SongRulesSection(device: .backingTracks)
     }
 }
@@ -501,6 +509,10 @@ struct RigSection: View {
                 if let m = b.mapping { midi.mapping = m }
                 if let r = b.routes { midi.routes = r; midi.rebindRoutes() }   // this computer's ports, by name
                 if let map = b.map { try? map.save(to: library.base) }
+                if let d = b.deviceMappings { DeviceMappingStore.shared.all = d }
+                else if !b.rig.mixerButtons.isEmpty || !b.rig.switcherButtons.isEmpty {
+                    DeviceMappingStore.shared.all = DeviceMappings(mixerButtons: b.rig.mixerButtons, switcherButtons: b.rig.switcherButtons)
+                }
                 message = "Imported \(b.rig.devices.count) device\(b.rig.devices.count == 1 ? "" : "s") and \(b.rig.rules.count) rule\(b.rig.rules.count == 1 ? "" : "s")."
             } catch {
                 message = "That file isn't a StageCharts rig (\(error.localizedDescription))."
@@ -514,7 +526,8 @@ struct RigSection: View {
     }
 
     private var bundle: RigBundle {
-        RigBundle(rig: rig.profile, mapping: midi.mapping, routes: midi.routes, map: RigMIDIMap.load(from: library.base))
+        RigBundle(rig: rig.profile, mapping: midi.mapping, routes: midi.routes, map: RigMIDIMap.load(from: library.base),
+                  deviceMappings: DeviceMappingStore.shared.all)
     }
 }
 

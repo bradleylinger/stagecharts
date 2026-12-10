@@ -17,6 +17,8 @@ struct SetBundle: Codable {
         var notes: [SongNote]? = nil      // sticky notes travel with the chart
         var tempo: Int? = nil             // the band's BPM
         var pdfData: Data? = nil          // original document of a PDF-only song
+        var recordingKey: String? = nil   // the key its practice recording is in, when that isn't the chart's
+        var partShifts: [String: Int]? = nil   // parts in another key than the recording: label → semitones above it
     }
     /// A practice track carried after the JSON in a set file sent "with practice tracks" (never in band sync).
     struct Track: Codable {
@@ -47,7 +49,8 @@ extension SongLibrary {
             guard seen.insert(item.songID).inserted, let f = song(id: item.songID) else { return nil }
             let s = settings(for: f.id)
             let pdf = f.pdfURL.flatMap { try? Data(contentsOf: $0) }
-            return SetBundle.Song(fileName: f.id, chordPro: f.raw, notes: s.notes.isEmpty ? nil : s.notes, tempo: s.tempo, pdfData: pdf)
+            return SetBundle.Song(fileName: f.id, chordPro: f.raw, notes: s.notes.isEmpty ? nil : s.notes, tempo: s.tempo, pdfData: pdf,
+                                  recordingKey: s.recordingKey, partShifts: s.partShifts.isEmpty ? nil : s.partShifts)
         }
         return SetBundle(set: set, songs: songs)
     }
@@ -171,6 +174,11 @@ extension SongLibrary {
             }
             if let notes = s.notes, settings(for: name).notes != notes { update(name) { $0.notes = notes } }
             if let t = s.tempo, settings(for: name).tempo != t { update(name) { $0.tempo = t } }
+            if let k = s.recordingKey, settings(for: name).recordingKey != k { update(name) { $0.recordingKey = k } }
+            if let p = s.partShifts {      // the sender's parts in other keys (labels this device has kept are left)
+                let merged = settings(for: name).partShifts.merging(p) { _, theirs in theirs }
+                if merged != settings(for: name).partShifts { update(name) { $0.partShifts = merged } }
+            }
     }
 
     /// A single song packaged for band sync.

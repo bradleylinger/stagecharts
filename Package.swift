@@ -10,6 +10,8 @@ let package = Package(
         .library(name: "MixerKit", targets: ["MixerKit"]),
         .library(name: "PlanningCenterKit", targets: ["PlanningCenterKit"]),
         .library(name: "SwitcherKit", targets: ["SwitcherKit"]),
+        .library(name: "MigrationKit", targets: ["MigrationKit"]),
+        .library(name: "ProPresenterKit", targets: ["ProPresenterKit"]),
         .library(name: "AbletonLink", targets: ["AbletonLink"]),
         .executable(name: "chordpro", targets: ["chordpro"]),
     ],
@@ -19,6 +21,8 @@ let package = Package(
         .target(name: "MixerKit"),
         .target(name: "PlanningCenterKit", dependencies: ["ChordProKit"]),
         .target(name: "SwitcherKit"),
+        .target(name: "MigrationKit", dependencies: ["ChordProKit"]),
+        .target(name: "ProPresenterKit"),
         // Ableton Link (GPL-2.0-or-later, https://github.com/Ableton/link) through its C API, abl_link.
         .target(
             name: "AbletonLink",
@@ -35,6 +39,8 @@ let package = Package(
         .testTarget(name: "StageMIDITests", dependencies: ["StageMIDI"]),
         .testTarget(name: "MixerKitTests", dependencies: ["MixerKit"]),
         .testTarget(name: "PlanningCenterKitTests", dependencies: ["PlanningCenterKit", "ChordProKit"]),
+        .testTarget(name: "ProPresenterKitTests", dependencies: ["ProPresenterKit"]),
+        .testTarget(name: "MigrationKitTests", dependencies: ["MigrationKit", "ChordProKit"]),
         .testTarget(name: "SwitcherKitTests", dependencies: ["SwitcherKit"], resources: [.copy("Fixtures")]),
         .executableTarget(name: "chordpro", dependencies: ["ChordProKit"]),
         .testTarget(name: "ChordProKitTests", dependencies: ["ChordProKit"]),

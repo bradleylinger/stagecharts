@@ -109,9 +109,9 @@ struct SongView: View {
         .sheet(isPresented: $showAIConvert) { AIConvertSheet(source: .song(file)) }
         .sheet(isPresented: $practicing) {
             #if os(iOS)
-            PracticeView(file: file).presentationSizing(.page)
+            PracticeView(file: file, semitones: semitones).presentationSizing(.page)
             #else
-            PracticeView(file: file)
+            PracticeView(file: file, semitones: semitones)
             #endif
         }
         #if os(iOS)
@@ -196,6 +196,9 @@ struct SongView: View {
                           onTap: { if !preview { midi.sendLocal(.nextSong) } },
                           onTransition: transitionPair == nil ? nil : { showTransition = true },
                           transition: chosenTransitionChords, transitionNote: chosenTransitionNote)
+            } else if let m = nextMoment {
+                NextMomentBar(position: m.position, total: m.total, moment: m.moment, size: size,
+                              onTap: { if !preview { midi.sendLocal(.nextSong) } })
             }
         }
         .sheet(item: $editingNote) { e in
@@ -306,6 +309,9 @@ struct SongView: View {
                           onTap: { if !preview { midi.sendLocal(.nextSong) } },
                           onTransition: transitionPair == nil ? nil : { showTransition = true },
                           transition: chosenTransitionChords, transitionNote: chosenTransitionNote)
+            } else if let m = nextMoment, !marking {
+                NextMomentBar(position: m.position, total: m.total, moment: m.moment, size: size,
+                              onTap: { if !preview { midi.sendLocal(.nextSong) } })
             }
         }
         #if os(iOS)
@@ -532,6 +538,14 @@ struct SongView: View {
                                                        capo: following ? FollowerCapo.capo(for: f.id, in: followerCaposRaw) : (item.capo ?? s.capo), tempo: library.settings(for: f.id).tempo))
     }
 
+    /// A moment (Communion, Announcements…) coming next in the set.
+    private var nextMoment: (position: Int, total: Int, moment: SetMoment)? {
+        guard let set = library.setList(id: setID),
+              let i = set.items.firstIndex(where: { $0.id == itemID }), i + 1 < set.items.count,
+              let m = set.items[i + 1].moment else { return nil }
+        return (i + 2, set.items.count, m)
+    }
+
     // MARK: Actions (shared by MIDI, keyboard and toolbar)
 
     private func perform(_ action: MIDIAction, sectionCount: Int) {
@@ -572,6 +586,8 @@ struct SongView: View {
         if changed, index >= 0, index < file.song.sections.count, let name = file.song.sections[index].label {
             RigStore.shared.sectionStarted(name, follower: following, midi: midi)
         }
+        // ProPresenter following this device: that section's slides on screen.
+        if changed, index >= 0, index < file.song.sections.count { ProPresenterFollow.shared.sectionStarted(songID: file.id, index: index) }
         withAnimation(.smooth(duration: 0.45)) {
             position.scrollTo(id: index < 0 ? -1 : index, anchor: .top)
         }

@@ -8,10 +8,15 @@ import StageMIDI
 struct SwitcherActionFields: View {
     @Binding var switcher: String
     @Binding var action: SwitcherAction
+    /// A footswitch's "on while the switch is on" (nil: a rule, which has no switch).
+    var follow: Binding<Bool?>? = nil
+    /// Hides the switcher picker (the footswitch editor has its own).
+    var showsSwitcher = true
     @ObservedObject private var store = SwitcherStore.shared
 
     enum Kind: String, CaseIterable, Identifiable {
-        case macro, preview, program, cut, auto, fadeToBlack, key, dsk
+        case macro, preview, program, cut, auto, fadeToBlack, key, dsk, dskCut, transitionStyle, aux
+        case streaming, recording, stopMacro, continueMacro, tBar
         var id: String { rawValue }
         var title: String {
             switch self {
@@ -22,7 +27,15 @@ struct SwitcherActionFields: View {
             case .auto: return "Auto transition"
             case .fadeToBlack: return "Fade to black / back"
             case .key: return "Upstream key on / off"
-            case .dsk: return "Downstream key on / off"
+            case .dsk: return "Downstream key on / off (mix)"
+            case .dskCut: return "Downstream key on / off (cut)"
+            case .transitionStyle: return "Set the transition style"
+            case .aux: return "Put an input on an aux output"
+            case .streaming: return "Start / stop streaming"
+            case .recording: return "Start / stop recording"
+            case .stopMacro: return "Stop the running macro"
+            case .continueMacro: return "Continue a paused macro"
+            case .tBar: return "T-bar (expression pedal)"
             }
         }
     }
@@ -39,17 +52,22 @@ struct SwitcherActionFields: View {
         }
     }
     private var input: Int {
-        switch action { case .preview(_, let i), .program(_, let i): return i; default: return 1 }
+        switch action { case .preview(_, let i), .program(_, let i), .aux(_, let i): return i; default: return 1 }
     }
     private var number: Int {
         switch action {
         case .runMacro(let n): return n
-        case .upstreamKey(_, let k, _), .downstreamKey(let k, _): return k
+        case .upstreamKey(_, let k, _), .downstreamKey(let k, _), .downstreamKeyCut(let k, _): return k
+        case .aux(let o, _): return o
+        case .transitionStyle(_, let st): return st
         default: return 1
         }
     }
     private var on: Bool? {
-        switch action { case .upstreamKey(_, _, let o), .downstreamKey(_, let o): return o; default: return nil }
+        switch action {
+        case .upstreamKey(_, _, let o), .downstreamKey(_, let o), .downstreamKeyCut(_, let o), .streaming(let o), .recording(let o): return o
+        default: return nil
+        }
     }
 
     private func make(_ k: Kind, me: Int, input: Int, number: Int, on: Bool?) -> SwitcherAction {
@@ -62,6 +80,14 @@ struct SwitcherActionFields: View {
         case .fadeToBlack: return .fadeToBlack(me: me)
         case .key: return .upstreamKey(me: me, key: number, on: on)
         case .dsk: return .downstreamKey(key: number, on: on)
+        case .dskCut: return .downstreamKeyCut(key: number, on: on)
+        case .transitionStyle: return .transitionStyle(me: me, style: min(4, max(0, number)))
+        case .aux: return .aux(output: max(1, number), input: input)
+        case .streaming: return .streaming(on: on)
+        case .recording: return .recording(on: on)
+        case .stopMacro: return .stopMacro
+        case .continueMacro: return .continueMacro
+        case .tBar: return .tBar(me: me)
         }
     }
 
@@ -75,41 +101,78 @@ struct SwitcherActionFields: View {
         case .fadeToBlack: return .fadeToBlack
         case .upstreamKey: return .key
         case .downstreamKey: return .dsk
+        case .downstreamKeyCut: return .dskCut
+        case .transitionStyle: return .transitionStyle
+        case .aux: return .aux
+        case .streaming: return .streaming
+        case .recording: return .recording
+        case .stopMacro: return .stopMacro
+        case .continueMacro: return .continueMacro
+        case .tBar: return .tBar
         }
     }
+
+    /// The T-bar needs a pedal, so only footswitches offer it.
+    private var kinds: [Kind] { Kind.allCases.filter { $0 != .tBar || follow != nil } }
+
+    /// On / off / toggle, and for a footswitch, following the switch.
+    private enum Turn: Hashable { case on, off, toggle, follow }
 
     private func binding<T>(_ get: @escaping () -> T, _ set: @escaping (T) -> SwitcherAction) -> Binding<T> {
         Binding(get: get, set: { action = set($0) })
     }
 
     var body: some View {
-        Picker("Switcher", selection: $switcher) {
-            ForEach(store.switchers) { Text($0.name).tag($0.name) }
-            if store.switcher(named: switcher) == nil {
-                Text(switcher.isEmpty ? "Choose…" : "\(switcher) (not set up on this device)").tag(switcher)
+        if showsSwitcher {
+            Picker("Switcher", selection: $switcher) {
+                ForEach(store.switchers) { Text($0.name).tag($0.name) }
+                if store.switcher(named: switcher) == nil {
+                    Text(switcher.isEmpty ? "Choose…" : "\(switcher) (not set up on this device)").tag(switcher)
+                }
             }
         }
-        Picker("Do", selection: binding({ kind }, { make($0, me: me, input: input, number: number, on: on) })) {
-            ForEach(Kind.allCases) { Text($0.title).tag($0) }
+        Picker("Do", selection: binding({ kind }, { make($0, me: me, input: input, number: $0 == .transitionStyle ? 0 : number, on: on) })) {
+            ForEach(kinds) { Text($0.title).tag($0) }
         }
         let k = kind
-        if [.preview, .program, .cut, .auto, .fadeToBlack, .key].contains(k), (state?.mixEffects ?? 1) > 1 || me > 1 {
+        if [.preview, .program, .cut, .auto, .fadeToBlack, .key, .tBar, .transitionStyle].contains(k), (state?.mixEffects ?? 1) > 1 || me > 1 {
             Picker("M/E", selection: binding({ me }, { make(k, me: $0, input: input, number: number, on: on) })) {
                 ForEach(1...max(me, state?.mixEffects ?? 4), id: \.self) { Text("M/E \($0)").tag($0) }
             }
         }
-        if k == .preview || k == .program { inputPicker(k) }
+        if k == .aux {
+            Stepper("Aux output \(number)", value: binding({ number }, { make(k, me: me, input: input, number: $0, on: on) }), in: 1...24)
+        }
+        if k == .preview || k == .program || k == .aux { inputPicker(k) }
         if k == .macro { macroPicker }
-        if k == .key || k == .dsk {
+        if k == .transitionStyle {
+            Picker("Style", selection: binding({ number }, { make(k, me: me, input: input, number: $0, on: on) })) {
+                ForEach(SwitcherAction.styleNames.indices, id: \.self) { Text(SwitcherAction.styleNames[$0]).tag($0) }
+            }
+        }
+        if k == .key || k == .dsk || k == .dskCut {
             let count = (k == .key ? state?.keyers[me - 1] : state?.downstreamKeyers).flatMap { $0 > 0 ? $0 : nil } ?? 4
             Picker(k == .key ? "Key" : "DSK", selection: binding({ number }, { make(k, me: me, input: input, number: $0, on: on) })) {
                 ForEach(1...max(count, number), id: \.self) { Text("\(k == .key ? "Key" : "DSK") \($0)").tag($0) }
             }
-            Picker("Turn", selection: binding({ on }, { make(k, me: me, input: input, number: number, on: $0) })) {
-                Text("On").tag(Bool?.some(true))
-                Text("Off").tag(Bool?.some(false))
-                Text("On / off (toggle)").tag(Bool?.none)
+        }
+        if [.key, .dsk, .dskCut, .streaming, .recording].contains(k) {
+            let starts = k == .streaming || k == .recording
+            Picker("Turn", selection: Binding<Turn>(
+                get: { follow?.wrappedValue == true ? .follow : on.map { $0 ? .on : .off } ?? .toggle },
+                set: { t in
+                    follow?.wrappedValue = t == .follow ? true : nil
+                    action = make(k, me: me, input: input, number: number, on: t == .on ? true : t == .off ? false : nil)
+                })) {
+                Text(starts ? "Start" : "On").tag(Turn.on)
+                Text(starts ? "Stop" : "Off").tag(Turn.off)
+                Text(starts ? "Start / stop (toggle)" : "On / off (toggle)").tag(Turn.toggle)
+                if follow != nil { Text(starts ? "While the switch is on" : "On while the switch is on").tag(Turn.follow) }
             }
+        }
+        if k == .tBar {
+            Text("Heel to toe runs a transition; the next sweep back runs another, like the switcher's own T-bar. Learn it by rocking the pedal.")
+                .font(.caption).foregroundStyle(.secondary)
         }
         if let s = store.switcher(named: switcher), state == nil {
             Text("\(s.name): \(store.statusText(s.id)) Names show once it's connected; until then, use numbers.")
@@ -142,108 +205,6 @@ struct SwitcherActionFields: View {
     }
 }
 
-/// Settings → Video switchers → Footswitches: MIDI messages that work a switcher (an MC8 switch running a macro).
-@available(iOS 17, macOS 14, *)
-struct SwitcherButtonsSection: View {
-    @EnvironmentObject var midi: MIDIController
-    @ObservedObject private var rig = RigStore.shared
-    @ObservedObject private var store = SwitcherStore.shared
-    @State private var editing: SwitcherButton?
-
-    var body: some View {
-        Section {
-            ForEach(rig.profile.switcherButtons) { b in
-                Button { editing = b } label: {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(b.name.isEmpty ? b.action.summary.capitalizedFirst : b.name).foregroundStyle(.primary)
-                            Text("\(b.switcher): \(b.action.summary)").font(.caption).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Text(b.trigger?.description ?? "No MIDI yet").font(.caption)
-                            .foregroundStyle(b.trigger == nil ? Color.orange : Color.secondary)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-            .onDelete { rig.profile.switcherButtons.remove(atOffsets: $0) }
-            Button {
-                let b = SwitcherButton(switcher: store.selected?.name ?? store.switchers.first?.name ?? "", action: .runMacro(1))
-                rig.profile.switcherButtons.append(b)
-                editing = b
-            } label: { Label("Add a footswitch…", systemImage: "plus.circle") }
-        } header: {
-            Text("Footswitches")
-        } footer: {
-            Text("A MIDI message (e.g. an MC8 switch) that runs a macro, changes a camera or switches a key. Lock on the switcher panel blocks these too. Saved with the rig, so every device sharing the library has them.")
-        }
-        .sheet(item: $editing) { b in
-            if let i = rig.profile.switcherButtons.firstIndex(where: { $0.id == b.id }) {
-                SwitcherButtonEditor(button: $rig.profile.switcherButtons[i]) {
-                    rig.profile.switcherButtons.removeAll { $0.id == b.id }
-                }
-            }
-        }
-        if !store.recent.isEmpty {
-            Section("Recently sent by rules and footswitches") {
-                ForEach(store.recent, id: \.self) { Text($0).font(.caption.monospaced()) }
-            }
-        }
-    }
-}
-
-@available(iOS 17, macOS 14, *)
-struct SwitcherButtonEditor: View {
-    @Binding var button: SwitcherButton
-    var onDelete: () -> Void
-    @EnvironmentObject var midi: MIDIController
-    @ObservedObject private var store = SwitcherStore.shared
-    @Environment(\.dismiss) private var dismiss
-
-    private var isLearning: Bool { midi.learning == .switcherButton(button.id) }
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    TextField("Name (e.g. Wide shot)", text: $button.name)
-                    HStack {
-                        Text("MIDI")
-                        Spacer()
-                        Text(isLearning ? "Press the switch…" : button.trigger?.description ?? "None")
-                            .foregroundStyle(isLearning ? Color.accentColor : .secondary)
-                        Button(isLearning ? "Cancel" : "Learn") { midi.startLearning(.switcherButton(button.id)) }
-                    }
-                    if let n = midi.learnNotice, !isLearning, button.trigger != nil { Text(n).font(.caption).foregroundStyle(.secondary) }
-                } footer: {
-                    Text("Learn, then press the switch: a CC, note or Program Change on any channel. A CC's release (value 0) is ignored.")
-                }
-                Section("Switcher") {
-                    SwitcherActionFields(switcher: $button.switcher, action: $button.action)
-                }
-                Section {
-                    Button("Do it now", systemImage: "play") {
-                        store.perform(button.action, on: button.switcher, manual: true, label: button.name.isEmpty ? "Footswitch" : button.name)
-                    }
-                    Button("Delete this footswitch", systemImage: "trash", role: .destructive) { dismiss(); onDelete() }
-                }
-            }
-            .formStyle(.grouped)
-            .navigationTitle("Footswitch")
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-        }
-        .onAppear { store.panelOpened() }
-        .onDisappear {
-            store.panelClosed()
-            if isLearning { midi.learning = nil }
-        }
-        #if os(macOS)
-        .frame(minWidth: 460, minHeight: 480)
-        #endif
-    }
-}
-
-private extension String {
+extension String {
     var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
 }

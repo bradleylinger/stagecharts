@@ -9,33 +9,46 @@ struct ClickToolbarButton: View {
     @ObservedObject var audio: StageAudio
 
     var body: some View {
+        ClickBeatButton(audio: audio, beat: audio.beat, running: audio.running, beatsPerBar: audio.beatsPerBar)
+    }
+}
+
+/// The click button itself, redrawn on every beat (on its own).
+private struct ClickBeatButton: View {
+    let audio: StageAudio
+    @ObservedObject var beat: ClickBeat
+    /// Passed in (not read from `audio`) so a change redraws this.
+    let running: Bool
+    let beatsPerBar: Int
+
+    var body: some View {
         Button { audio.toggle() } label: {
-            if audio.running {
+            if running {
                 #if os(macOS)
                 HStack(spacing: 4) {
                     Image(systemName: "stop.fill").foregroundStyle(beatColor)
                     beatDots
                 }
-                .accessibilityLabel("Stop click, beat \(audio.beatInBar)")
+                .accessibilityLabel("Stop click, beat \(beat.inBar)")
                 #else
                 Label("Stop click", systemImage: "stop.circle.fill")
                     .foregroundStyle(beatColor)
-                    .accessibilityLabel("Stop click, beat \(audio.beatInBar)")
+                    .accessibilityLabel("Stop click, beat \(beat.inBar)")
                 #endif
             } else {
                 Label("Click", systemImage: "metronome")
             }
         }
-        .help(audio.running ? "Stop the click" : "Start the click at the song's tempo")
+        .help(running ? "Stop the click" : "Start the click at the song's tempo")
     }
 
-    private var beatColor: Color { audio.beatInBar == 1 ? .red : .accentColor }
+    private var beatColor: Color { beat.inBar == 1 ? .red : .accentColor }
 
     private var beatDots: some View {
         HStack(spacing: 3) {
-            ForEach(1...min(audio.beatsPerBar, 8), id: \.self) { b in
+            ForEach(1...min(beatsPerBar, 8), id: \.self) { b in
                 Circle()
-                    .fill(b == audio.beatInBar ? (b == 1 ? Color.red : Color.accentColor) : Color.secondary.opacity(0.3))
+                    .fill(b == beat.inBar ? (b == 1 ? Color.red : Color.accentColor) : Color.secondary.opacity(0.3))
                     .frame(width: 7, height: 7)
             }
         }
@@ -88,7 +101,7 @@ struct ClickSettingsSections: View {
         } header: {
             Text("Click")
         } footer: {
-            Text("Plays at the song's tempo and time signature (6/8 clicks in two). Start and stop it from the metronome button on a chart, or give it a pedal in Connections (Click start / stop, Tap tempo). Tap tempo changes the click until the next song; it doesn't change the song."
+            Text("Plays at the song's tempo and time signature (6/8 clicks in two). Start and stop it from the metronome button on a chart, or give it a pedal in Rig → MIDI mapping (Click start / stop, Tap tempo). Tap tempo changes the click until the next song; it doesn't change the song."
                  + (link.enabled ? " With Link on, the click follows Link's tempo and bars, so it lines up with Ableton and other Link apps." : ""))
         }
 
@@ -119,7 +132,7 @@ struct ClickSettingsSections: View {
             Text("Pad")
         } footer: {
             Text("A soft pad in the key the band hears (after transpose; a capo doesn't change it). When the next song opens it crossfades to that song's key"
-                 + (audio.padWaits ? " when you press the pad button or a switch mapped to “Pad: change to the new key” in Connections." : ".")
+                 + (audio.padWaits ? " when you press the pad button or a switch mapped to “Pad: change to the new key” in MIDI mapping." : ".")
                  + " Songs without a key keep the pad where it is. Root and fifth suits any song; Major or minor adds the third. A song can have its own click, pad and sound: open its tempo (the BPM button on a chart).")
         }
 

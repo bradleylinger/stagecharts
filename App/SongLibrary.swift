@@ -19,10 +19,14 @@ struct SongSettings: Codable, Equatable {
     var tempo: Int? = nil              // the BPM we play it at (nil = use the chart's tempo)
     var midiTrigger: MIDITrigger? = nil   // message that selects this song (CC, note or program)
     var audio: SongAudio? = nil           // this song's own click and pad choices (nil = as in Settings)
+    var recordingKey: String? = nil       // the key the practice recording is in (nil = the chart's key)
+    var partShifts: [String: Int] = [:]   // practice part label → semitones above the recording's key it's in
+    var leadVocal: Int? = nil             // console channel of the song's usual leader (last chosen in a set)
+    var proPresenterName: String? = nil   // the ProPresenter presentation that is this song, when its name isn't the title
 
     init() {}
 
-    enum CodingKeys: String, CodingKey { case semitones, capo, fontScale, notes, tempo, midiTrigger, midiProgram, audio }
+    enum CodingKeys: String, CodingKey { case semitones, capo, fontScale, notes, tempo, midiTrigger, midiProgram, audio, recordingKey, partShifts, leadVocal, proPresenterName }
 
     init(from decoder: Decoder) throws {   // tolerate settings files from older versions
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -33,6 +37,10 @@ struct SongSettings: Codable, Equatable {
         tempo = try c.decodeIfPresent(Int.self, forKey: .tempo)
         midiTrigger = try c.decodeIfPresent(MIDITrigger.self, forKey: .midiTrigger)
         audio = try? c.decodeIfPresent(SongAudio.self, forKey: .audio)
+        recordingKey = try? c.decodeIfPresent(String.self, forKey: .recordingKey)
+        partShifts = (try? c.decodeIfPresent([String: Int].self, forKey: .partShifts)) ?? [:]
+        leadVocal = try? c.decodeIfPresent(Int.self, forKey: .leadVocal)
+        proPresenterName = try? c.decodeIfPresent(String.self, forKey: .proPresenterName)
         if midiTrigger == nil, let p = try c.decodeIfPresent(Int.self, forKey: .midiProgram) {
             midiTrigger = MIDITrigger(.programChange, p)
         }
@@ -47,6 +55,10 @@ struct SongSettings: Codable, Equatable {
         try c.encodeIfPresent(tempo, forKey: .tempo)
         try c.encodeIfPresent(midiTrigger, forKey: .midiTrigger)
         if let audio, !audio.isDefault { try c.encode(audio, forKey: .audio) }
+        try c.encodeIfPresent(recordingKey, forKey: .recordingKey)
+        if !partShifts.isEmpty { try c.encode(partShifts, forKey: .partShifts) }
+        try c.encodeIfPresent(leadVocal, forKey: .leadVocal)
+        try c.encodeIfPresent(proPresenterName, forKey: .proPresenterName)
     }
 }
 
@@ -408,13 +420,16 @@ final class SongLibrary: ObservableObject {
     /// Folder holding original documents of PDF-only songs.
     var pdfFolder: URL { folder.appendingPathComponent("PDF", isDirectory: true) }
 
-    /// A file name in Songs/ (or Songs/PDF/) that isn't taken yet: "Title.ext", "Title (2).ext"…
+    /// A file name in Songs/ (or Songs/PDF/) that isn't taken yet: "Title.ext", "Title (2).ext"… Compared without
+    /// case: an iPad's disk tells "God Of This City" from "God of This City", but a Mac's and Google Drive don't, so
+    /// two such files would collide once the library syncs.
     func uniqueFileName(_ title: String, ext: String, in dir: URL? = nil) -> String {
         let safe = title.components(separatedBy: CharacterSet(charactersIn: "/\\:?%*|\"<>")).joined(separator: "-")
             .trimmingCharacters(in: .whitespaces)
         let dir = dir ?? folder
+        let taken = Set(((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []).map { $0.lowercased() })
         var name = "\(safe).\(ext)", n = 2
-        while FileManager.default.fileExists(atPath: dir.appendingPathComponent(name).path) {
+        while taken.contains(name.lowercased()) || FileManager.default.fileExists(atPath: dir.appendingPathComponent(name).path) {
             name = "\(safe) (\(n)).\(ext)"; n += 1
         }
         return name

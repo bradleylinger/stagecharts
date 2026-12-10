@@ -40,7 +40,7 @@ struct SwitcherPanel: View {
                         .foregroundStyle(store.locked ? Color.orange : Color.primary)
                 }
                 .labelStyle(.iconOnly)
-                .help(store.locked ? "Unlock the controls" : "Lock the panel and footswitches so nothing goes to air by accident (song rules still run)")
+                .help(store.locked ? "Unlock the controls" : "Lock the panel and MIDI mappings so nothing goes to air by accident (song rules still run)")
             }
             if showsDone {
                 Button("Done") { dismiss() }.fontWeight(.semibold)
@@ -289,11 +289,14 @@ private struct SwitcherControls: View {
 /// Settings → Video switchers.
 @available(iOS 17, macOS 14, *)
 struct SwitcherSettingsSections: View {
+    /// Production → Setup shows the switchers and their MIDI mappings, then adding: in parts.
+    var part: SettingsPart = .all
     @ObservedObject private var store = SwitcherStore.shared
+    @ObservedObject private var maps = DeviceMappingStore.shared
     @State private var renaming: RenameTarget?
 
     var body: some View {
-        if !store.switchers.isEmpty {
+        if part != .adding, !store.switchers.isEmpty {
             Section {
                 ForEach(store.switchers) { s in
                     HStack {
@@ -317,22 +320,26 @@ struct SwitcherSettingsSections: View {
                 .onMove { store.move(from: $0, to: $1) }
             } header: {
                 // The prompt hangs on one view (on the section it would be attached to every row).
-                Text("Switchers").renamePrompt($renaming) { store.rename($0, to: $1) }
+                Text(part == .all ? "Connection" : "Switchers").renamePrompt($renaming) { store.rename($0, to: $1) }
             } footer: {
                 Text("Open the switcher panel from the chart's toolbar (Video switchers). Each switcher gets a tab, in this order. Name them for their job, e.g. “Cameras”, “Stream: YouTube”.")
             }
         }
-        if !store.switchers.isEmpty {
-            SwitcherButtonsSection()
-            Section {
-            } footer: {
-                Text("To have songs run a macro, change a camera or switch a key when they open, or at a section such as the Chorus, add a Video switcher rule under When a song opens.")
+        if part != .adding, !store.switchers.isEmpty {
+            if #available(iOS 18, macOS 14, *) {
+                SongRulesSection(switchersOnly: true, title: part == .all ? nil : "Switchers: sent when a song opens")
             }
         }
-        SwitcherSetupSections()
-        Section {
-        } footer: {
-            Text("Works with Blackmagic ATEM switchers (ATEM Mini family, Television Studio, Production Studio, Constellation, SDI). Changes happen live, alongside ATEM Software Control and anyone else at the switcher. Use Lock on the panel when you only want to watch: it blocks the panel and footswitches, not song rules.")
+        if part != .adding, !store.switchers.isEmpty || !maps.switcherButtons.isEmpty {
+            DeviceMappingsSection(scope: .switchers, title: part == .all ? "MIDI mapping" : "Switcher MIDI mapping")
+            DeviceMappingRecentSection(mixers: false)
+        }
+        if part != .devices {
+            SwitcherSetupSections()
+            Section {
+            } footer: {
+                Text("Works with Blackmagic ATEM switchers (ATEM Mini family, Television Studio, Production Studio, Constellation, SDI). Changes happen live, alongside ATEM Software Control and anyone else at the switcher. Use Lock on the panel when you only want to watch: it blocks the panel and MIDI mappings, not song rules.")
+            }
         }
     }
 }

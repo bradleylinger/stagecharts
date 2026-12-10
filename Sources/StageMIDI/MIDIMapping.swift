@@ -245,8 +245,10 @@ public struct MIDIMapping: Codable, Equatable {
 
     /// Order: action bindings → set-list slot CCs (when a set is loaded) → songs' own triggers
     /// → Program Change by list position. `setLength` = songs in the loaded set (nil = no set).
+    /// `fallbacks` off: only what's mapped to the message itself (not set-list slots or Program Change → song number),
+    /// for a message a footswitch also uses.
     public func resolve(_ m: MIDIMessage, songTriggers: [(id: String, trigger: MIDITrigger)] = [],
-                        setLength: Int? = nil) -> ResolvedAction? {
+                        setLength: Int? = nil, fallbacks: Bool = true) -> ResolvedAction? {
         if listenChannel != 0 && m.channel != listenChannel { return nil }
         let follow = listenChannel != 0      // one listen channel → triggers' own channels don't matter
         let isRelease: Bool = { if case .controlChange(_, _, 0) = m { return true }; return false }()
@@ -262,7 +264,7 @@ public struct MIDIMapping: Codable, Equatable {
             }
             return isRelease ? nil : .perform(action)
         }
-        if setSlotsEnabled, let setLength, case .controlChange(_, let cc, let v) = m,
+        if fallbacks, setSlotsEnabled, let setLength, case .controlChange(_, let cc, let v) = m,
            cc >= setSlotFirstCC, cc < setSlotFirstCC + setSlotCount {
             let position = cc - setSlotFirstCC + 1
             guard v > 0, position <= setLength else { return nil }      // release, or empty slot
@@ -271,7 +273,7 @@ public struct MIDIMapping: Codable, Equatable {
         if let song = songTriggers.first(where: { $0.trigger.matches(m, ignoreChannel: follow) }) {
             return isRelease ? nil : .selectSong(id: song.id)
         }
-        if programChangeSelectsSong, case .programChange(_, let p) = m { return .selectSongProgram(p) }
+        if fallbacks, programChangeSelectsSong, case .programChange(_, let p) = m { return .selectSongProgram(p) }
         return nil
     }
 }

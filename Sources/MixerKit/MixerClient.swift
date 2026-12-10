@@ -28,6 +28,9 @@ public final class MixerClient: @unchecked Sendable {
     private var outbox: [OSCMessage] = []
     private var draining = false
     private var meters = false
+    private var openedAt = Date()
+    /// The connection failed or stopped receiving: open a new one on the next tick.
+    private var broken = false
 
     public init(host: String, family: MixerFamily, port: UInt16? = nil) {
         self.host = host
@@ -39,33 +42,25 @@ public final class MixerClient: @unchecked Sendable {
 
     public func start() {
         queue.async { [self] in
-            guard connection == nil, let p = NWEndpoint.Port(rawValue: port) else { return }
+            guard timer == nil else { return }
             startedAt = Date()
             lastReply = nil
-            let c = NWConnection(host: NWEndpoint.Host(host), port: p, using: .udp)
-            connection = c
-            c.stateUpdateHandler = { [weak self] state in
-                guard let self else { return }
-                switch state {
-                case .ready:
-                    self.sendNow([MixerAddresses.info, MixerAddresses.keepAlive])
-                case .failed(let e):
-                    self.set(.failed(e.localizedDescription))
-                case .waiting(let e):
-                    self.set(.failed(e.localizedDescription))
-                default: break
-                }
-            }
-            c.start(queue: queue)
-            receive(on: c)
+            open()
             let t = DispatchSource.makeTimerSource(queue: queue)
             t.schedule(deadline: .now() + 2, repeating: 2)
             var tick = 0
             t.setEventHandler { [weak self] in
                 guard let self else { return }
                 tick += 1
-                let silentFor = Date().timeIntervalSince(self.lastReply ?? self.startedAt)
+                let now = Date()
+                let silentFor = now.timeIntervalSince(self.lastReply ?? self.startedAt)
                 if silentFor > 6 { self.set(.noReply) }
+                // No answer for a while, or the network dropped the connection (Wi-Fi lost, a new address, back
+                // from the background): open a new one, every 10 s until the console answers again.
+                if self.broken || (silentFor > 10 && now.timeIntervalSince(self.openedAt) > 10) {
+                    self.open()
+                    return
+                }
                 // Keep-alive every 8 s (the console stops sending changes after 10 s), sooner while silent.
                 if tick % 4 == 0 || silentFor > 6 {
                     var m = [MixerAddresses.keepAlive]
@@ -77,6 +72,33 @@ public final class MixerClient: @unchecked Sendable {
             t.resume()
             timer = t
         }
+    }
+
+    /// A new UDP connection to the console (on the client's queue). Asks who it is and for its changes.
+    private func open() {
+        connection?.cancel()
+        broken = false
+        openedAt = Date()
+        guard let p = NWEndpoint.Port(rawValue: port) else { set(.failed("Bad port")); return }
+        let c = NWConnection(host: NWEndpoint.Host(host), port: p, using: .udp)
+        connection = c
+        c.stateUpdateHandler = { [weak self, weak c] state in
+            guard let self, let c, self.connection === c else { return }
+            switch state {
+            case .ready:
+                self.sendNow([MixerAddresses.info, MixerAddresses.keepAlive])
+                if self.meters { self.sendNow([MixerAddresses(self.family).meterSubscription]) }
+            case .failed(let e):
+                self.set(.failed(e.localizedDescription))
+                self.broken = true
+            case .waiting(let e):
+                self.set(.failed(e.localizedDescription))
+            default: break
+            }
+        }
+        c.start(queue: queue)
+        receive(on: c)
+        if draining == false, !outbox.isEmpty { drain() }
     }
 
     public func stop() {
@@ -137,7 +159,7 @@ public final class MixerClient: @unchecked Sendable {
                     self.onMessages?(ms)
                 }
             }
-            if error == nil { self.receive(on: c) }
+            if error == nil { self.receive(on: c) } else { self.broken = true }
         }
     }
 

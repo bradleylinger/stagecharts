@@ -49,7 +49,9 @@ struct PlanView: View {
     @State private var pickingPhoto = false
     @State private var photoItem: PhotosPickerItem?
     @State private var practiceFile: SongFile?
+    @State private var practiceSemitones: Int?
     @State private var sendingTracks: SetList?
+    @State private var editingMoment: MomentTarget?
     @State private var practiceDemo = ProcessInfo.processInfo.arguments.contains("-practice")   // testing
 
     enum FormatFilter: String, CaseIterable { case all = "All", chordPro = "ChordPro", converted = "Converted", documents = "PDF only" }
@@ -85,6 +87,7 @@ struct PlanView: View {
         .sheet(item: $addingToSet) { AddSongsToSetSheet(setID: $0.id) }
         .sheet(isPresented: $showCCLI) { CCLIReportView() }
         .sheet(item: $sendingTracks) { SendSetSheet(setID: $0.id) }
+        .sheet(item: $editingMoment) { t in MomentEditorSheet(setID: t.setID, itemID: t.itemID, after: t.after) }
         .sheet(isPresented: $showUpgradeQueue) { UpgradeQueueView() }
         .sheet(item: $helixSet) { set in HelixPresetView(setID: set.id) }
         .sheet(isPresented: $helixDemo) { HelixPresetView(setID: library.setLists.first?.id) }
@@ -98,13 +101,15 @@ struct PlanView: View {
         #endif
         .sheet(item: $practiceFile) { file in
             #if os(iOS)
-            PracticeView(file: file).presentationSizing(.page)
+            PracticeView(file: file, semitones: practiceSemitones).presentationSizing(.page)
             #else
-            PracticeView(file: file)
+            PracticeView(file: file, semitones: practiceSemitones)
             #endif
         }
         .onAppear {
-            if practiceDemo, let first = library.songs.first { practiceDemo = false; practiceFile = first }
+            if practiceDemo, let first = library.songs.first {
+                practiceDemo = false; practiceSemitones = nil; practiceFile = first
+            }
             if ProcessInfo.processInfo.arguments.contains("-planSong"), song == nil { song = library.songs.first?.id }   // testing
             #if DEBUG
             let a = ProcessInfo.processInfo.arguments   // testing: sending a set with practice tracks
@@ -203,7 +208,7 @@ struct PlanView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(set.name).lineLimit(1)
                 Text([set.serviceDate.map { $0.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()) },
-                      "\(set.items.count) song\(set.items.count == 1 ? "" : "s")"].compactMap { $0 }.joined(separator: " · "))
+                      set.contentsText].compactMap { $0 }.joined(separator: " · "))
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer(minLength: 4)
@@ -241,6 +246,11 @@ struct PlanView: View {
                 #else
                 Button("From a file…", systemImage: "sparkles") { pickingAIChart = true }
                 #endif
+            }
+            Section("Move from another app") {
+                ForEach(Migrations.all, id: \.id) { m in
+                    Button("From \(m.name)…", systemImage: "arrow.right.doc.on.clipboard") { model.migration = MigrationRequest(source: m.id) }
+                }
             }
             Section("Set lists") {
                 Button("New set list…", systemImage: "music.note.list") { setDetails = SetDetailsTarget() }
@@ -301,8 +311,15 @@ struct PlanView: View {
         .navigationTitle("Library")
         .overlay {
             if library.songs.isEmpty {
-                ContentUnavailableView("No songs yet", systemImage: "music.note.list",
-                                       description: Text("Use + to import SongSelect chord sheets, ChordPro files or PDFs."))
+                ContentUnavailableView {
+                    Label("No songs yet", systemImage: "music.note.list")
+                } description: {
+                    Text("Use + to import SongSelect chord sheets, ChordPro files or PDFs.")
+                } actions: {
+                    ForEach(Migrations.all, id: \.id) { m in
+                        Button("Move my library from \(m.name)…") { model.migration = MigrationRequest(source: m.id) }
+                    }
+                }
             }
         }
     }
@@ -314,11 +331,23 @@ struct PlanView: View {
         return List(selection: $song) {
             Section {
                 ForEach(Array(set.items.enumerated()), id: \.element.id) { index, item in
-                    if let file = library.song(id: item.songID) {
+                    if let moment = item.moment {
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Text("\(index + 1).").font(.headline.monospacedDigit()).foregroundStyle(.secondary)
+                            MomentRowLabel(moment: moment)
+                            Spacer(minLength: 4)
+                        }
+                        .tag("item:" + item.id.uuidString)
+                        .contextMenu {
+                            Button("Edit moment…", systemImage: "pencil") { editingMoment = MomentTarget(setID: set.id, itemID: item.id) }
+                            itemMenu(set, item, index: index)
+                        }
+                    } else if let file = library.song(id: item.songID) {
                         HStack(alignment: .firstTextBaseline, spacing: 10) {
                             Text("\(index + 1).").font(.headline.monospacedDigit()).foregroundStyle(.secondary)
                             SongRowLabel(file: file, item: item)
                             Spacer(minLength: 4)
+                            leadPicker(set, item)
                             if showsRig {
                                 guitarPicker(set, item)
                                 if rig.contains(.helix) { snapshotPicker(set, item, names: snapshotNames) }
@@ -345,6 +374,12 @@ struct PlanView: View {
                 .onDelete { idx in library.updateSet(set.id) { $0.items.remove(atOffsets: idx) } }
                 Button { addingToSet = set } label: {
                     Label("Add songs…", systemImage: "plus.circle")
+                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(Color.accentColor)
+                .selectionDisabled()
+                Button { editingMoment = MomentTarget(setID: set.id, itemID: nil) } label: {
+                    Label("Add a moment…", systemImage: "text.bubble")
                 }
                 .buttonStyle(.borderless)
                 .foregroundStyle(Color.accentColor)
@@ -389,6 +424,7 @@ struct PlanView: View {
         }
         .disabled(index >= set.items.count - 1)
         Button("Add songs…", systemImage: "plus") { addingToSet = set }
+        Button("Add a moment after this…", systemImage: "text.bubble") { editingMoment = MomentTarget(setID: set.id, itemID: nil, after: item.id) }
         Divider()
         Button("Remove from set", systemImage: "minus.circle", role: .destructive) {
             if song == "item:" + item.id.uuidString { song = nil }
@@ -400,6 +436,7 @@ struct PlanView: View {
     private func setMenu(_ set: SetList) -> some View {
         Menu {
             Button("Add songs…", systemImage: "text.badge.plus") { addingToSet = set }
+            Button("Add a moment…", systemImage: "text.bubble") { editingMoment = MomentTarget(setID: set.id, itemID: nil) }
             Button("Rename or change date…", systemImage: "pencil") { setDetails = SetDetailsTarget(setID: set.id) }
             if set.planningCenter != nil, pcoAuth.isSignedIn {
                 Button("Sync with Planning Center", systemImage: "arrow.triangle.2.circlepath") {
@@ -448,7 +485,12 @@ struct PlanView: View {
     // MARK: Preview
 
     @ViewBuilder private var preview: some View {
-        if let (file, setID, itemID) = resolvedSong {
+        if let set = editingSet, let s = song, s.hasPrefix("item:"), let id = UUID(uuidString: String(s.dropFirst(5))),
+           let i = set.items.firstIndex(where: { $0.id == id }), let m = set.items[i].moment {
+            let next = i + 1 < set.items.count ? (set.items[i + 1].moment?.title ?? library.song(id: set.items[i + 1].songID)?.song.title) : nil
+            MomentPage(moment: m, position: i + 1, total: set.items.count, next: next.map { "\(i + 2). \($0)" },
+                       onEdit: { editingMoment = MomentTarget(setID: set.id, itemID: id) })
+        } else if let (file, setID, itemID) = resolvedSong {
             Group {
                 if #available(iOS 18, macOS 15, *) {
                     SongView(file: file, setID: setID, itemID: itemID, preview: true)
@@ -471,7 +513,11 @@ struct PlanView: View {
                     .help("Open this song in Perform (loads its set)")
                 }
                 ToolbarItem(placement: Self.setBarPlacement) {
-                    Button { practiceFile = file } label: { HStack(spacing: 6) { Image(systemName: "waveform"); Text("Practice") } }
+                    Button {
+                        let item = setID.flatMap { library.setList(id: $0) }?.items.first { $0.id == itemID }
+                        practiceSemitones = item?.semitones          // nil: the song's own key setting
+                        practiceFile = file
+                    } label: { HStack(spacing: 6) { Image(systemName: "waveform"); Text("Practice") } }
                         .help("Practice tracks: add a recording, split it by instrument, and play along")
                 }
             }
@@ -521,6 +567,43 @@ struct PlanView: View {
 
     private func resendGuitarIfOnStage(_ set: SetList) {
         if session.activeSetRaw == set.id.uuidString { session.resendGuitar() }
+    }
+
+    /// Who leads this song in this set (for the mix assistant): faint until chosen.
+    private func leadPicker(_ set: SetList, _ item: SetItem) -> some View {
+        let assistant = StreamAssistant.shared
+        let usual = library.settings(for: item.songID).leadVocal
+        let chosen = item.leadVocal ?? usual
+        let singers = assistant.singerChannels()
+        func name(_ c: Int) -> String { assistant.channelName(c) ?? "Ch \(c)" }
+        return Menu {
+            Picker("Lead singer", selection: Binding(
+                get: { item.leadVocal },
+                set: { new in
+                    library.updateItem(set: set.id, item: item.id) { $0.leadVocal = new }
+                    if let new { library.update(item.songID) { $0.leadVocal = new } }      // the song's usual leader now
+                })) {
+                Text(usual.map { "Song's usual (\(name($0)))" } ?? "The usual lead vocal").tag(Int?.none)
+                ForEach(singers, id: \.channel) { s in
+                    Text("\(s.name)" + (s.name.hasPrefix("Channel") ? "" : " · Ch \(s.channel)") + (s.usualLead ? " (usual lead)" : "")).tag(Int?.some(s.channel))
+                }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            if let c = chosen {
+                Label(name(c), systemImage: "music.mic")
+                    .font(.caption.weight(.semibold))
+                    .lineLimit(1)
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(Color.purple.opacity(0.16), in: Capsule())
+            } else {
+                Image(systemName: "music.mic").font(.caption).foregroundStyle(.tertiary)
+            }
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Who leads this song in this set: the mix assistant lifts their channel over the band, and mixes the usual lead as a background vocal")
     }
 
     /// The guitar for this song in this set; shown only when it differs from the set's.

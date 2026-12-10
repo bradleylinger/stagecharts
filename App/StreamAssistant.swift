@@ -38,6 +38,9 @@ final class AssistantAudio: @unchecked Sendable {
     private var room: RoomLevelMeter?
     private var roomChannel: Int?
     private var testTimer: DispatchSourceTimer?
+    /// Tells talking from singing on the vocal mics.
+    private var voiceListener: VoiceListener?
+    var voices: VoiceListener? { lock.lock(); defer { lock.unlock() }; return voiceListener }
 
     private(set) var channelCount = 0
     private(set) var sourceName = ""
@@ -130,6 +133,7 @@ final class AssistantAudio: @unchecked Sendable {
         if usb {
             channelCount = chans
             meters = (0..<chans).map { _ in LoudnessMeter(sampleRate: format.sampleRate) }
+            voiceListener = VoiceListener(sampleRate: format.sampleRate)
         }
         if roomFromFirstChannel || (usb && (roomChannel ?? chans) < chans) { room = RoomLevelMeter(sampleRate: format.sampleRate) }
         lock.unlock()
@@ -140,7 +144,9 @@ final class AssistantAudio: @unchecked Sendable {
             self.lock.lock()
             if usb { for c in 0..<min(have, self.meters.count) { _ = self.meters[c].process(UnsafeBufferPointer(start: data[c], count: n)) } }
             if let r = roomIndex, r < have { _ = self.room?.process(UnsafeBufferPointer(start: data[r], count: n)) }
+            let voices = usb ? self.voiceListener : nil
             self.lock.unlock()
+            voices?.feed(data, frames: n, channels: have)
         }
         e.prepare()
         try e.start()
@@ -160,13 +166,14 @@ final class AssistantAudio: @unchecked Sendable {
         #else
         _ = wasRunning
         #endif
-        lock.lock(); meters = []; room = nil; lock.unlock()
+        lock.lock(); meters = []; room = nil; voiceListener?.stop(); voiceListener = nil; lock.unlock()
         channelCount = 0; roomChannel = nil; sourceName = ""; roomName = ""
     }
 
     func levels() -> [Level] {
         lock.lock(); defer { lock.unlock() }
-        return meters.map { Level(momentary: $0.momentary, shortTerm: $0.shortTerm, noiseFloor: $0.noiseFloor, peak: $0.peak) }
+        // The assistant rides faders from the steady short-term loudness (short hits barely move it).
+        return meters.map { Level(momentary: $0.momentary, shortTerm: $0.steady, noiseFloor: $0.noiseFloor, peak: $0.peak) }
     }
 
     /// The room mic's A-weighted level, dBFS (add the calibration for dBA): last second, and the average the limit uses.
@@ -270,7 +277,13 @@ final class StreamAssistant: ObservableObject {
     @Published var problem: String?
     @Published var settings: AutoMixSettings { didSet { save() } }
     @Published var channels: [Int: AssistantChannel] { didSet { save() } }
-    @Published private(set) var live: [Int: Live] = [:]
+    /// Levels and the room reading change ten times a second, so they live in their own object that only the meters and
+    /// readouts watch: the rest of the assistant's screen (with its Role menus) isn't redrawn by every tick.
+    let readouts = AssistantReadouts()
+    private(set) var live: [Int: Live] {
+        get { readouts.live }
+        set { readouts.live = newValue }
+    }
     /// Balance channel faders from the USB channels (off: only the room limit runs).
     @Published var balance: Bool = UserDefaults.standard.object(forKey: "assistant.balance") as? Bool ?? true {
         didSet { UserDefaults.standard.set(balance, forKey: "assistant.balance") }
@@ -288,7 +301,10 @@ final class StreamAssistant: ObservableObject {
         UserDefaults.standard.dictionary(forKey: "assistant.roomCalibration") as? [String: Double] ?? [:] {
         didSet { UserDefaults.standard.set(calibrations, forKey: "assistant.roomCalibration") }
     }
-    @Published private(set) var roomLive: RoomLive?
+    private(set) var roomLive: RoomLive? {
+        get { readouts.room }
+        set { readouts.room = newValue }
+    }
     @Published private(set) var roomName = ""
     #if os(macOS)
     /// The Mac's input to listen to, by name (device ids change between restarts); nil = system input.
@@ -338,13 +354,22 @@ final class StreamAssistant: ObservableObject {
     private let store = MixerStore.shared
     private var timer: Timer?
     private var lastTick = Date()
-    private var moving: Set<Int> = []
-    private var home: [Int: Double] = [:]
+    /// The channel bookkeeping and decisions (shared with the stress test's simulated console).
+    private var core = AssistantCore(settings: AutoMixSettings())
+    /// The console channel leading the song on stage (from the set), if it isn't the usual lead vocal.
+    var leadForCurrentSong: (() -> Int?)?
+    /// The mics a moment on stage (Communion, Announcements…) has someone speaking into (console channels).
+    var speakersNow: (() -> [Int])?
+    /// Those mics now, by USB channel (for the screen).
+    @Published private(set) var momentSpeakers: Set<Int> = []
+    /// The channel leading now, when a song's leader differs from the usual one (for the screen).
+    @Published private(set) var songLead: Int?
+    /// Vocal mics someone is talking into now (mixed as speaking), by USB channel.
+    @Published private(set) var talking: Set<Int> = []
+    private var voiceModes = VoiceModes()
     /// The fader position we last set or saw (to notice someone else moving it).
     private var expected: [Int: Float] = [:]
-    private var heldUntil: [Int: Date] = [:]
     private var silentSince: Date?
-    private var lastSignal: [Int: Date] = [:]
     // The main fader, for the room limit: where you set it, what we last sent / saw, and the level we're steering.
     private var limiter = RoomLimiter(settings: RoomLimitSettings())
     private var mainHome: Double?
@@ -381,6 +406,24 @@ final class StreamAssistant: ObservableObject {
 
     func role(_ input: Int) -> AutoMixRole { channels[input]?.role ?? .ignore }
 
+    /// A console channel's name: from the console when connected, else as last seen (planning devices often aren't).
+    func channelName(_ channel: Int) -> String? {
+        let s = StripID(.channel, channel), n = store.name(s)
+        if n != s.label { return n }
+        return (UserDefaults.standard.dictionary(forKey: "assistant.channelNames") as? [String: String])?[String(channel)]
+    }
+
+    /// The singers' console channels for choosing a song's leader: the vocal channels set up here (the usual lead
+    /// first), or every channel when this device hasn't set up the assistant.
+    func singerChannels() -> [(channel: Int, name: String, usualLead: Bool)] {
+        let vocal = channels.values.filter { $0.role == .leadVocal || $0.role == .vocal }
+            .sorted { ($0.role == .leadVocal ? 0 : 1, $0.channel) < ($1.role == .leadVocal ? 0 : 1, $1.channel) }
+        if !vocal.isEmpty {
+            return vocal.map { ($0.channel, channelName($0.channel) ?? "Channel \($0.channel)", $0.role == .leadVocal) }
+        }
+        return (1...32).map { ($0, channelName($0) ?? "Channel \($0)", false) }
+    }
+
     func strip(_ input: Int) -> StripID { StripID(.channel, channels[input]?.channel ?? input) }
 
     /// Fills in roles for USB channels not set up yet, from the console's channel names.
@@ -397,6 +440,12 @@ final class StreamAssistant: ObservableObject {
                 c[i]?.role = .instrument
             }
         }
+        var names = UserDefaults.standard.dictionary(forKey: "assistant.channelNames") as? [String: String] ?? [:]
+        for i in 1...count {
+            let s = StripID(.channel, i), n = store.name(s)
+            if n != s.label { names[String(i)] = n }
+        }
+        UserDefaults.standard.set(names, forKey: "assistant.channelNames")
         for i in 1...count where c[i] == nil {
             let s = StripID(.channel, i)
             let name = store.name(s)
@@ -488,7 +537,7 @@ final class StreamAssistant: ObservableObject {
             problem = "The room mic is set to USB \(roomChannel), but \(sourceName) has \(channelCount) channels."
         }
         store.panelOpened()
-        home = [:]; expected = [:]; heldUntil = [:]; moving = []; silentSince = nil; lastSignal = [:]
+        core = AssistantCore(settings: settings); expected = [:]; silentSince = nil; voiceModes = VoiceModes(); talking = []
         limiter = RoomLimiter(settings: room)
         mainHome = nil; mainExpected = nil; mainCommanded = nil; mainHeldUntil = nil; roomLive = nil
         running = true
@@ -512,7 +561,7 @@ final class StreamAssistant: ObservableObject {
     /// Puts every fader the assistant moved back where you had it.
     func restoreFaders() {
         guard let a = store.addresses else { return }
-        for (i, h) in home {
+        for (i, h) in core.home {
             let addr = a.fader(strip(i))
             guard let cur = store.float(addr).flatMap(MixerScale.faderDB), abs(Double(cur) - h) > 0.05 else { continue }
             let p = MixerScale.faderPosition(Float(h))
@@ -582,58 +631,65 @@ final class StreamAssistant: ObservableObject {
             }
         } else { silentSince = nil }
 
-        var inputs: [Int: AutoMixChannel] = [:]
-        var newLive: [Int: Live] = [:]
+        var inputs: [Int: AssistantCore.Input] = [:]
+        // A song led by someone else: their channel leads, and the usual lead sings backing.
+        let lead = leadForCurrentSong?()
+        let leading = lead.flatMap { l in channels.first { $0.value.channel == l && $0.value.role != .ignore }?.key }
+        if leading != songLead { songLead = leading }
+        // Someone talking into a vocal mic (the leader between songs, announcements, a communion talk): it mixes as
+        // speaking while they talk, with the music under them.
+        let vocalMics = Set(channels.filter { $0.value.role == .vocal || $0.value.role == .leadVocal }.keys).union(leading.map { [$0] } ?? [])
+        audio.voices?.listen(to: Set(vocalMics.map { $0 - 1 }))
+        for (c, rs) in audio.voices?.take() ?? [:] { for r in rs { voiceModes.add(r, for: c + 1) } }
+        let nowTalking = voiceModes.talking.intersection(vocalMics)
+        if nowTalking != talking { talking = nowTalking }
+        // A moment in the set (Communion, Announcements…) names the mics used for speaking: they mix as speaking.
+        let speakingChannels = Set(speakersNow?() ?? [])
+        let speaking = Set(channels.filter { speakingChannels.contains($0.value.channel) && $0.value.role != .ignore }.keys)
+        if speaking != momentSpeakers { momentSpeakers = speaking }
         for (idx, level) in levels.enumerated() {
             let i = idx + 1
             // The room mic on the console is measured, never mixed.
             let isRoomMic = room.enabled && roomSource == .consoleChannel && i == roomChannel
             let cfg = isRoomMic ? nil : channels[i]
-            let addr = a.fader(strip(i))
-            var l = Live(momentary: level.momentary)
-            guard let pos = store.float(addr) else { l.reason = "no fader"; newLive[i] = l; continue }
-            let db = MixerScale.faderDB(pos).map(Double.init)
-            l.fader = db
-            // Someone moved it (here or on the console): leave it, and work from their setting afterwards.
-            if let e = expected[i], abs(pos - e) > 0.003 {
-                heldUntil[i] = now.addingTimeInterval(settings.holdAfterTouch)
-                if let db { home[i] = db }
-                moving.remove(i)
+            guard let pos = store.float(a.fader(strip(i))) else {
+                inputs[i] = .init(role: cfg?.role, momentary: level.momentary, shortTerm: level.shortTerm,
+                                  noiseFloor: level.noiseFloor, fader: nil, faderKnown: false)
+                continue
             }
+            // Someone moved it (here or on the console): the core leaves it, and works from their setting afterwards.
+            let touched = expected[i].map { abs(pos - $0) > 0.003 } ?? false
             expected[i] = pos
-            if home[i] == nil, let db { home[i] = db }
-            if let until = heldUntil[i], until > now { l.heldFor = Int(until.timeIntervalSince(now).rounded(.up)) }
-            if let db, let h = home[i] { l.moved = db - h }
-            let muted = store.isMuted(strip(i)) ?? false
-            if isRoomMic { l.reason = "room mic" }
-            else if cfg == nil || cfg?.role == .ignore { l.reason = "left alone" }
-            else if muted { l.reason = "muted" }
-            else if let db, db <= -60 { l.reason = "fader down" }
-            // A fader pulled all the way down stays down.
-            if let role = cfg?.role, role != .ignore, let db, db > -60, let h = home[i] {
-                var c = AutoMixChannel(role: role, offset: cfg?.offset ?? 0, momentary: level.momentary, shortTerm: level.shortTerm,
-                                       noiseFloor: level.noiseFloor, muted: muted, fader: db, home: h)
-                if AutoMix.hasSignal(c, settings) { lastSignal[i] = now }
-                c.quietFor = lastSignal[i].map { now.timeIntervalSince($0) } ?? .infinity
-                if !muted, !AutoMix.isPlaying(c, settings) {
-                    l.reason = level.momentary <= settings.gate ? "no signal" : "too quiet"
-                }
-                inputs[i] = c
+            var role = cfg?.role
+            if let leading {
+                if i == leading { role = .leadVocal } else if role == .leadVocal { role = .vocal }
             }
-            newLive[i] = l
+            role = voiceModes.role(role, channel: i)
+            if speaking.contains(i) { role = .speech }
+            inputs[i] = .init(role: role, offset: cfg?.offset ?? 0, momentary: level.momentary, shortTerm: level.shortTerm,
+                              noiseFloor: level.noiseFloor, fader: MixerScale.faderDB(pos).map(Double.init),
+                              muted: store.isMuted(strip(i)) ?? false, touched: touched, isRoomMic: isRoomMic)
         }
-
-        let d = AutoMix.step(inputs, settings: settings, dt: dt, moving: moving)
-        moving = d.moving
-        for i in d.playing { newLive[i]?.playing = true }
-        for (i, t) in d.targets { newLive[i]?.target = t }
-        if !paused {
-            for (i, f) in d.moves where (heldUntil[i] ?? .distantPast) <= now {
-                let p = MixerScale.faderPosition(Float(f))
-                store.set(a.fader(strip(i)), .float(p), force: true)
-                expected[i] = p
-            }
+        core.settings = settings
+        let out = core.tick(now: now.timeIntervalSinceReferenceDate, dt: dt, inputs: inputs, paused: paused)
+        for (i, f) in out.moves {
+            let p = MixerScale.faderPosition(Float(f))
+            store.set(a.fader(strip(i)), .float(p), force: true)
+            expected[i] = p
+        }
+        var newLive: [Int: Live] = [:]
+        for (i, c) in out.states {
+            newLive[i] = Live(momentary: c.momentary, playing: c.playing, target: c.target, fader: c.fader, moved: c.moved,
+                              heldFor: c.heldFor, reason: c.reason)
         }
         if newLive != live { live = newLive }
     }
 }
+
+/// The assistant's live readouts (see `StreamAssistant.readouts`).
+@MainActor
+final class AssistantReadouts: ObservableObject {
+    @Published var live: [Int: StreamAssistant.Live] = [:]
+    @Published var room: StreamAssistant.RoomLive?
+}
+

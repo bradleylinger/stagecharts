@@ -69,6 +69,10 @@ targets:
       - package: ChordProKit
         product: SwitcherKit
       - package: ChordProKit
+        product: MigrationKit
+      - package: ChordProKit
+        product: ProPresenterKit
+      - package: ChordProKit
         product: AbletonLink
         destinationFilters: [macOS]
       - framework: Vendor/LinkKit/LinkKit.xcframework

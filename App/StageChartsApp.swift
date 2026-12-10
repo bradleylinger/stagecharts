@@ -30,7 +30,11 @@ struct StageChartsApp: App {
         _midi = StateObject(wrappedValue: m)
         _band = StateObject(wrappedValue: b)
         if #available(iOS 18, macOS 14, *) {
-            _sessionBox = StateObject(wrappedValue: SessionBox(PerformSession(library: lib, midi: m, band: b)))
+            let session = PerformSession(library: lib, midi: m, band: b)
+            _sessionBox = StateObject(wrappedValue: SessionBox(session))
+            // The mix assistant follows who leads the song on stage (here, or the leader's song when following).
+            StreamAssistant.shared.leadForCurrentSong = { [weak session] in session?.currentLeadVocal }
+            StreamAssistant.shared.speakersNow = { [weak session] in session?.currentSpeakers ?? [] }
         } else {
             _sessionBox = StateObject(wrappedValue: SessionBox(nil))
         }
@@ -86,6 +90,13 @@ struct StageChartsApp: App {
                     }
                 }
                 .task { if CommandLine.arguments.contains("-pcoSelfTest") { try? await Task.sleep(nanoseconds: 2_000_000_000); await pco.selfTest() } }
+                .task { if CommandLine.arguments.contains("-proPresenterTest") { try? await Task.sleep(nanoseconds: 2_000_000_000); await ProPresenterStore.shared.selfTest(midi: midi) } }
+                .task { if CommandLine.arguments.contains("-proPresenterLeadTest") { try? await Task.sleep(nanoseconds: 2_000_000_000); await ProPresenterFollow.shared.leadSelfTest() } }
+                .task { if CommandLine.arguments.contains("-proPresenterFollowTest") { try? await Task.sleep(nanoseconds: 2_000_000_000); await ProPresenterFollow.shared.selfTest() } }
+                .task { if CommandLine.arguments.contains("-typeTest") { try? await Task.sleep(nanoseconds: 2_000_000_000); await MixerRemote.shared.typeTest(midi: midi) } }
+                .task { if CommandLine.arguments.contains("-conflictTest") { try? await Task.sleep(nanoseconds: 2_000_000_000); await MixerRemote.shared.conflictTest(midi: midi) } }
+                .task { if CommandLine.arguments.contains("-reconnectTest") { try? await Task.sleep(nanoseconds: 2_000_000_000); await MixerRemote.shared.reconnectTest(midi: midi) } }
+                .task { if CommandLine.arguments.contains("-footswitchTest") { try? await Task.sleep(nanoseconds: 2_000_000_000); await MixerRemote.shared.selfTest(midi: midi) } }
                 .task { if CommandLine.arguments.contains("-switcherRuleTest") { try? await Task.sleep(nanoseconds: 2_000_000_000); await SwitcherStore.shared.ruleTest(midi: midi) } }
                 .task { if CommandLine.arguments.contains("-switcherSelfTest") { try? await Task.sleep(nanoseconds: 2_000_000_000); await SwitcherStore.shared.selfTest() } }
                 #endif
@@ -96,7 +107,9 @@ struct StageChartsApp: App {
                 Button("Check for Updates…") { updater.controller.checkForUpdates(nil) }
             }
             CommandGroup(after: .importExport) {
-                Button("Import OnSong Backup…") { importOnSongBackup() }
+                ForEach(Migrations.all, id: \.id) { m in
+                    Button("Move from \(m.name)…") { workspace.migration = MigrationRequest(source: m.id) }
+                }
             }
         }
         #endif
@@ -146,27 +159,6 @@ struct StageChartsApp: App {
             ViewerRootView()
         }
     }
-
-    #if os(macOS)
-    /// File › Import OnSong Backup…: pick a .backup file, import, then show the summary.
-    private func importOnSongBackup() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.data]
-        panel.allowsOtherFileTypes = true
-        panel.message = "Choose an OnSong backup (OnSong › Utilities › Backup & Restore › Back Up Library)"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        let alert = NSAlert()
-        do {
-            let report = try OnSongImporter.importBackup(url, into: library)
-            alert.messageText = "OnSong import finished"
-            alert.informativeText = report.summary
-        } catch {
-            alert.messageText = "OnSong import failed"
-            alert.informativeText = error.localizedDescription
-        }
-        alert.runModal()
-    }
-    #endif
 
     /// Developer hook: STAGECHARTS_EXPORT_PDF=/path.pdf exports the active set as a PDF, then quits.
     private func exportForTesting() {
@@ -244,17 +236,6 @@ struct StageChartsApp: App {
             }
         }
         #endif
-        #if os(macOS)
-        if let backup = ProcessInfo.processInfo.environment["STAGECHARTS_IMPORT_ONSONG"] {
-            do {
-                let r = try OnSongImporter.importBackup(URL(fileURLWithPath: backup), into: library)
-                print("ONSONG RESULT:\n" + r.summary)
-                print("ONSONG LISTS: pdfOnly=\(r.pdfOnly) documents=\(r.documents) failed=\(r.failed)")
-            } catch { print("ONSONG ERROR:", error.localizedDescription) }
-            UserDefaults.standard.synchronize()
-            exit(0)
-        }
-        #endif
         if let files = ProcessInfo.processInfo.environment["STAGECHARTS_IMPORT"] {
             library.importFiles(files.split(separator: "|").map { URL(fileURLWithPath: String($0)) })
             print("IMPORT RESULT:", library.lastError ?? "ok")
@@ -309,6 +290,8 @@ struct StageChartsApp: App {
         // A page turn goes to followers as a page turn, so each turns a whole page of its own screen.
         band.onTurn = { [midi] down in midi.send(down ? .pageDown : .pageUp) }
         midi.onPageTurn = { [band] down in band.sendTurn(down: down) }
+        // Following ProPresenter (off unless turned on): wired here for the same reason.
+        ProPresenterFollow.shared.attach(library: library, midi: midi)
     }
 }
 

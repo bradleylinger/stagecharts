@@ -1,5 +1,7 @@
 import SwiftUI
 import StageMIDI
+import ProPresenterKit
+import MixerKit
 
 // MARK: - The rig's MIDI map
 
@@ -48,7 +50,7 @@ struct MIDIMapLine: Identifiable {
 
 // MARK: - Page
 
-/// Settings → MIDI map.
+/// Rig → MIDI overview.
 @available(iOS 16, macOS 13, *)
 struct MIDIMapPage: View {
     @ObservedObject var midi: MIDIController
@@ -73,7 +75,7 @@ struct MIDIMapPage: View {
             } header: {
                 Text("StageCharts listens for")
             } footer: {
-                Text("From its MIDI inputs and the network session. Change these in Connections.")
+                Text("From its MIDI inputs and the network session, including the controls it passes on to mixers and switchers. Change these in MIDI mapping.")
             }
             Section {
                 let sends = stageChartsSends
@@ -82,7 +84,7 @@ struct MIDIMapPage: View {
             } header: {
                 Text("StageCharts sends")
             } footer: {
-                Text("On its “StageCharts” MIDI output and the network session; routes go where each one says. Change these in Connections, Helix and MIDI ports & routes.")
+                Text("On its “StageCharts” MIDI output and the network session; routes go where each one says. Change these in When a song opens, Helix and MIDI ports & routes.")
             }
             ForEach(map.apps) { app in appSection(app) }
             Section {
@@ -222,10 +224,25 @@ struct MIDIMapPage: View {
         let own = midi.songTriggers()
         if !own.isEmpty {
             out.append(.init(channel: listenChannel, message: "\(own.count) message\(own.count == 1 ? "" : "s")",
-                             target: "Songs with their own MIDI message", detail: "Set per song in Connections"))
+                             target: "Songs with their own MIDI message", detail: "Set per song in MIDI mapping"))
         }
         if m.programChangeSelectsSong {
             out.append(.init(channel: listenChannel, message: "Program 1–128", target: "Song by list position"))
+        }
+        // Controls passed on to mixers and switchers (this device's; on their trigger's own channel).
+        let rig = DeviceMappingStore.shared
+        for b in rig.mixerButtons {
+            guard let t = b.trigger else { continue }
+            out.append(.init(channel: t.channel, message: message(t), target: "\(b.mixer) · " + b.action.summary { MixerRemote.shared.name($0, on: b.mixer) },
+                             detail: b.name))
+        }
+        for b in rig.switcherButtons {
+            guard let t = b.trigger else { continue }
+            out.append(.init(channel: t.channel, message: message(t), target: "\(b.switcher) · " + b.action.summary, detail: b.name))
+        }
+        for b in rig.proPresenterButtons {
+            guard let t = b.trigger else { continue }
+            out.append(.init(channel: t.channel, message: message(t), target: "\(b.computer) · " + b.command.summary, detail: b.name))
         }
         return out
     }

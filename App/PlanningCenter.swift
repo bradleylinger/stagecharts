@@ -221,6 +221,7 @@ final class PlanningCenterSync: ObservableObject {
             note("import: \(status ?? "")")
             func dump() {
                 for i in library.setList(id: id)?.items ?? [] {
+                    if let m = i.moment { note("  moment \(m.title) pco \(m.planningCenterItemID ?? "-")"); continue }
                     let f = library.song(id: i.songID)
                     note("  \(f?.song.title ?? i.songID) key \(f?.song.key?.description ?? "-") semis \(i.semitones.map(String.init) ?? "nil") pco \(i.planningCenter?.itemID ?? "-")/\(i.planningCenter?.key ?? "-")")
                 }
@@ -228,9 +229,11 @@ final class PlanningCenterSync: ObservableObject {
             dump()
             // Up 2 on the second song, and move it to the front.
             library.updateSet(id) { s in
-                guard s.items.count > 1 else { return }
-                s.items[1].semitones = (s.items[1].semitones ?? 0) + 2
-                s.items.insert(s.items.remove(at: 1), at: 0)
+                let songs = s.items.indices.filter { !s.items[$0].isMoment }
+                guard songs.count > 1 else { return }
+                let k = songs[1]
+                s.items[k].semitones = (s.items[k].semitones ?? 0) + 2
+                s.items.insert(s.items.remove(at: k), at: 0)
             }
             try await Task.sleep(nanoseconds: 6_000_000_000)
             note("after push: \(status ?? "")")
@@ -295,7 +298,8 @@ final class PlanningCenterSync: ObservableObject {
             let items = try await client.items(serviceType: plan.serviceTypeID, plan: plan.id)
             var report = Report()
             var setItems: [SetItem] = []
-            for it in items where it.isSong {
+            for it in items where it.isSong || it.isMoment {
+                if it.isMoment { setItems.append(Self.moment(it)); continue }
                 if let si = await resolve(it, report: &report) { setItems.append(si) }
             }
             let day = (plan.sortDate ?? Date()).formatted(.dateTime.month(.abbreviated).day())
@@ -304,7 +308,7 @@ final class PlanningCenterSync: ObservableObject {
                                               songOrder: items.filter(\.isSong).map(\.id), lastSynced: Date())
             let set = SetList(name: name, date: plan.sortDate ?? Date(), items: setItems, planningCenter: link)
             library.replaceOrAddSet(set)
-            report.songs = setItems.count
+            report.songs = setItems.filter { !$0.isMoment }.count
             status = "Imported “\(name)”: " + describe(report)
             notice = status
             return set.id
@@ -316,6 +320,11 @@ final class PlanningCenterSync: ObservableObject {
     }
 
     /// The library song for a plan item, bringing the chart in from Planning Center when allowed.
+    /// A plan item that isn't a song, as a moment in the set.
+    static func moment(_ it: PCOItem) -> SetItem {
+        SetItem(moment: SetMoment(title: it.title.isEmpty ? "Moment" : it.title, notes: it.description ?? "", planningCenterItemID: it.id))
+    }
+
     private func resolve(_ item: PCOItem, report: inout Report) async -> SetItem? {
         guard let song = item.song else { report.missing.append(item.title); return nil }
         var fileID = match(song)
@@ -466,11 +475,25 @@ final class PlanningCenterSync: ObservableObject {
         }
         let placed = Set(result.map(\.id))
         result += current.items.filter { $0.planningCenter == nil && !placed.contains($0.id) }
+        // The plan's moments (Welcome, Communion…): renamed as the plan renames them, gone when it drops them, and new
+        // ones placed after the plan item before them.
+        let planMoments = items.filter(\.isMoment)
+        result.removeAll { i in i.moment?.planningCenterItemID.map { id in !planMoments.contains { $0.id == id } } ?? false }
+        for (n, it) in items.enumerated() where it.isMoment {
+            if let k = result.firstIndex(where: { $0.moment?.planningCenterItemID == it.id }) {
+                if result[k].moment?.title != it.title, !it.title.isEmpty { result[k].moment?.title = it.title }
+                if result[k].moment?.notes.isEmpty == true, let d = it.description, !d.isEmpty { result[k].moment?.notes = d }
+                continue
+            }
+            let before = items[..<n].last { $0.isSong || $0.isMoment }
+            let at = before.flatMap { b in result.firstIndex { $0.planningCenter?.itemID == b.id || $0.moment?.planningCenterItemID == b.id } }
+            result.insert(Self.moment(it), at: at.map { $0 + 1 } ?? 0)
+        }
         report.removed = current.items.filter { i in i.planningCenter.map { l in !songs.contains { $0.id == l.itemID } } ?? false }.count
         let oldOrder = current.items.compactMap { $0.planningCenter?.itemID }
         let newOrder = result.compactMap { $0.planningCenter?.itemID }
         if oldOrder.filter(newOrder.contains) != newOrder.filter(oldOrder.contains) { report.reordered = true }
-        report.songs = result.count
+        report.songs = result.filter { !$0.isMoment }.count
         library.updateSet(setID) { s in
             s.items = result
             s.planningCenter?.songOrder = songs.map(\.id)

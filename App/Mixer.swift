@@ -24,6 +24,18 @@ enum MixerLayer: Hashable {
     case bus(Int)
 }
 
+/// The console's values (see `MixerStore.live`).
+@MainActor
+final class MixerLive: ObservableObject {
+    @Published var values: [String: OSCValue] = [:]
+}
+
+/// Changes when the console's channel names do (see `MixerStore.names`).
+@MainActor
+final class MixerNames: ObservableObject {
+    @Published var revision = 0
+}
+
 /// Input meters, kept apart from the rest so 20 updates a second only redraw the meters.
 @MainActor
 final class MixerMeters: ObservableObject {
@@ -39,7 +51,15 @@ final class MixerStore: ObservableObject {
     @Published private(set) var activeID: UUID?
     /// nil while not connected (no panel open, or no mixer chosen).
     @Published private(set) var status: MixerClient.Status?
-    @Published private(set) var values: [String: OSCValue] = [:]
+    /// Everything the console has told us, by address. It changes many times a second while faders move, so it lives
+    /// in its own object that only the strips watch: screens with menus and pickers aren't redrawn by every move.
+    let live = MixerLive()
+    private(set) var values: [String: OSCValue] {
+        get { live.values }
+        set { live.values = newValue }
+    }
+    /// Bumped when channel names change (for screens that show names but not levels).
+    let names = MixerNames()
     /// Which preamp feeds a channel / aux strip (X32: -1 when none, e.g. a USB source).
     @Published private(set) var headamps: [StripID: Int] = [:]
     @Published var layer: MixerLayer = .main { didSet { if layer != oldValue { queryLayer() } } }
@@ -165,6 +185,7 @@ final class MixerStore: ObservableObject {
         client = nil
         status = nil
         values = [:]
+        names.revision += 1
         headamps = [:]
         meters.levels = []
         hasLoaded = false
@@ -195,7 +216,11 @@ final class MixerStore: ObservableObject {
             }
             #endif
         }
-        if case .noReply = s { hasLoaded = false }      // reload everything when it answers again
+        // Reload everything when it answers again: it may have changed while we couldn't hear it.
+        switch s {
+        case .noReply, .failed: hasLoaded = false
+        default: break
+        }
     }
 
     /// Names, colours, faders, mutes and preamps for every strip, then the current bus's sends.
@@ -229,7 +254,10 @@ final class MixerStore: ObservableObject {
                 if i >= 0 { client?.query([OSCMessage(a.headampGain(i))]) }
                 else { client?.query([OSCMessage(a.trim(s))]) }
             } else if let v = msg.arguments.first, pending[msg.address] == nil {
-                if values[msg.address] != v { values[msg.address] = v }
+                if values[msg.address] != v {
+                    values[msg.address] = v
+                    if msg.address.hasSuffix("/config/name") { names.revision += 1 }
+                }
             }
         }
     }

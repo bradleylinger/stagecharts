@@ -940,7 +940,6 @@ struct MC8Section: View {
     @EnvironmentObject var midi: MIDIController
     @ObservedObject private var mc8 = MC8Link.shared
     @ObservedObject private var rig = RigStore.shared
-    @AppStorage(MC8Link.outputKey) private var output = 0
     private var bank: String { rig.profile.morningstar.bankName }
     private var enabled: Bool { rig.labelsEnabled }
 
@@ -950,10 +949,6 @@ struct MC8Section: View {
                 rig.setEnabled(on, where: { $0.action == .switchLabels }, otherwise: { SongRuleTemplates.morningstarLabels() })
             }))
             if enabled {
-                Picker("Controller is on", selection: $output) {
-                    Text("Choose…").tag(0)
-                    ForEach(midi.outputs) { o in Text(o.name).tag(Int(o.id)) }
-                }
                 TextField("Bank name", text: $rig.profile.morningstar.bankName)
                 HStack { Text("Status"); Spacer(); Text(mc8.status).foregroundColor(.secondary).multilineTextAlignment(.trailing) }
                 Button("Check the connection") { mc8.check() }
@@ -961,7 +956,7 @@ struct MC8Section: View {
         } header: {
             Text("Switch names")
         } footer: {
-            Text("When a song opens, StageCharts names the presets you chose for the Helix switches (Rig → Morningstar) after the effects the song's Helix preset put on them, with OFF / ON showing the switch's position (e.g. “Scream OFF”, “Scream ON”). Names are only sent while the controller is on the “\(bank)” bank, and aren't saved, so other banks are never changed. Close the Morningstar Editor while playing – it can undo the names.")
+            Text("When a song opens, StageCharts names the presets you choose below for the Helix switches after the effects the song's Helix preset put on them, with OFF / ON showing the switch's position (e.g. “Scream OFF”, “Scream ON”). Names are only sent while the controller is on the “\(bank)” bank, and aren't saved, so other banks are never changed. Close the Morningstar Editor while playing – it can undo the names.")
         }
     }
 }

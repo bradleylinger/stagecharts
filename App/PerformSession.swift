@@ -92,6 +92,29 @@ final class PerformSession: ObservableObject {
 
     // MARK: Selection
 
+    /// The moment on stage (a part of the service between songs), with its place in the set.
+    var currentMoment: (moment: SetMoment, position: Int, total: Int, next: String?)? {
+        guard let id = openItemID, let set = activeSet, let i = set.items.firstIndex(where: { $0.id == id }),
+              let m = set.items[i].moment else { return nil }
+        var next: String?
+        if i + 1 < set.items.count {
+            let n = set.items[i + 1]
+            next = n.moment.map { "\(i + 2). \($0.title)" } ?? library.song(id: n.songID).map { "\(i + 2). \($0.song.title)" }
+        }
+        return (m, i + 1, set.items.count, next)
+    }
+
+    /// The mics someone's speaking into for the moment on stage, for the mix assistant (console channels).
+    var currentSpeakers: [Int] { currentMoment?.moment.speakers ?? [] }
+
+    /// The console channel leading the song on stage (this set's choice, else the song's usual leader), for the mix
+    /// assistant; nil = the assistant's own lead vocal.
+    var currentLeadVocal: Int? {
+        guard let (file, setID, itemID) = resolveSelection() else { return nil }
+        let item = setID.flatMap { library.setList(id: $0) }?.items.first { $0.id == itemID }
+        return item?.leadVocal ?? library.settings(for: file.id).leadVocal
+    }
+
     func resolveSelection() -> (SongFile, UUID?, UUID?)? {
         guard let selection else { return nil }
         if selection.hasPrefix("item:"), let set = activeSet,
@@ -160,11 +183,12 @@ final class PerformSession: ObservableObject {
 
     private func selectionChanged() {
         leadSendSelection()
+        if let (file, _, _) = resolveSelection() { ProPresenterFollow.shared.songOpened(file.id) }
         #if DEBUG
         Self.debugLog("selected \(selection ?? "nil")")
         #endif
         guard let new = selection, let set = activeSet,
-              let i = set.items.firstIndex(where: { "item:" + $0.id.uuidString == new }) else { return }
+              let i = set.items.firstIndex(where: { "item:" + $0.id.uuidString == new }), !set.items[i].isMoment else { return }
         // "When a song opens" rules: Helix snapshot and guitar EQ, Morningstar names, backing tracks…
         let guitars = GuitarStore.shared
         let g = guitars.guitar(for: set.items[i], in: set)
@@ -186,6 +210,10 @@ final class PerformSession: ObservableObject {
     // MARK: Band follow mode
 
     private var currentSelectMessage: BandMessage? {
+        // A moment: its place in the set (followers find it by position; it has no song).
+        if let id = openItemID, let set = activeSet, let i = set.items.firstIndex(where: { $0.id == id }), set.items[i].isMoment {
+            return .select(position: i + 1, songID: "")
+        }
         guard selection != nil, let (file, _, itemID) = resolveSelection() else { return nil }
         let pos = activeSet?.items.firstIndex { $0.id == itemID }.map { $0 + 1 }
         return .select(position: pos, songID: file.id)

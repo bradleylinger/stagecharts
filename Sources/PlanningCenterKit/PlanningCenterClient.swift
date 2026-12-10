@@ -65,8 +65,12 @@ public struct PCOItem: Identifiable, Hashable, Sendable {
     public var song: PCOSong?
     public var arrangement: PCOArrangement?
     public var key: PCOKey?
+    /// The item's description in the plan (notes for a non-song item).
+    public var description: String? = nil
 
     public var isSong: Bool { itemType == "song" }
+    /// A part of the service that isn't a song (not a header): Welcome, Communion, Announcements, a video…
+    public var isMoment: Bool { itemType == "item" || itemType == "media" }
     /// The key this plan has the song in: the chosen arrangement key, else the item's key name.
     public var plannedKey: Key? { key?.key ?? keyName.flatMap(Key.init) }
 }
@@ -150,7 +154,7 @@ public final class PlanningCenterClient: @unchecked Sendable {
             let key = doc.included("Key", r.related("key")).map(Self.key)
             return PCOItem(id: r.id, itemType: r.string("item_type") ?? "item", title: r.string("title") ?? "",
                            sequence: r["sequence"]?.double.map { Int($0) } ?? 0, keyName: r.string("key_name"),
-                           song: song, arrangement: arrangement, key: key)
+                           song: song, arrangement: arrangement, key: key, description: r.string("description"))
         }.sorted { $0.sequence < $1.sequence }
     }
 

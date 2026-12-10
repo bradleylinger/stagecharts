@@ -70,6 +70,8 @@ public enum AutoMix {
         public var moves: [Int: Double] = [:]
         /// Where each playing channel is heading (dB), for display.
         public var targets: [Int: Double] = [:]
+        /// Where each would go without the range limit (dB): for the stress test's scoring.
+        public var desired: [Int: Double] = [:]
         /// Channels considered playing.
         public var playing: Set<Int> = []
         /// Channels still on their way to a target (pass back in next step).
@@ -113,6 +115,7 @@ public enum AutoMix {
             guard let c = playing[i], hasSignal(c, s) else { continue }      // in a pause: hold its fader
             let want = base + w                                    // loudness in the mix
             var fader = want - c.shortTerm                         // input loudness + fader = loudness in the mix
+            d.desired[i] = fader
             fader = min(max(fader, c.home - s.range), c.home + s.range)
             fader = min(fader, 10)
             d.targets[i] = fader

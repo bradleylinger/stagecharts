@@ -169,9 +169,9 @@ struct CustomDeviceView: View {
                     }
                 }
             } header: {
-                Text(d.profile.name + (d.profile.maker.map { " · \($0)" } ?? ""))
+                Text("Connection")
             } footer: {
-                Text("\(d.profile.kind.title). Made from a profile: what it understands and sends is listed below."
+                Text("\(d.profile.kind.title): \(d.profile.name + (d.profile.maker.map { " · \($0)" } ?? "")). Made from a profile: what it understands and sends is listed below."
                      + (d.profile.verified.map { " Source: \($0.source)." } ?? "")
                      + (d.profile.verified?.checkedOn.map { " Checked \($0)." } ?? ""))
             }
@@ -222,7 +222,7 @@ struct CustomDeviceView: View {
                 } header: {
                     Text("Its controls")
                 } footer: {
-                    Text("Name a learned control after one of these in Connections → Learn a button or pedal.")
+                    Text("Name a learned control after one of these in Rig → MIDI mapping.")
                 }
             }
             SongRulesSection(custom: d.id)
@@ -323,7 +323,7 @@ struct DeviceProfileEditor: View {
                 } header: {
                     Text("Its controls (for controllers)")
                 } footer: {
-                    Text("Switches and pedals it has, e.g. Switch × 8 or Switch with letters ABCDEFGH. What each one sends is learned in Connections.")
+                    Text("Switches and pedals it has, e.g. Switch × 8 or Switch with letters ABCDEFGH. What each one sends is learned in MIDI mapping.")
                 }
             }
             .formStyle(.grouped)

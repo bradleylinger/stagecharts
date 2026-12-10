@@ -165,6 +165,41 @@ public enum SwitcherAction: Codable, Equatable, Hashable {
     case upstreamKey(me: Int, key: Int, on: Bool?)
     /// Mixes on or off at the key's own rate; on nil: toggle.
     case downstreamKey(key: Int, on: Bool?)
+    /// Cuts a downstream key on or off straight away; on nil: toggle.
+    case downstreamKeyCut(key: Int, on: Bool?)
+    case stopMacro
+    case continueMacro
+    /// The switcher's own stream / recording (ATEM Mini Pro and newer); on nil: toggle.
+    case streaming(on: Bool?)
+    case recording(on: Bool?)
+    /// An expression pedal works the T-bar (heel = one end, toe = the other).
+    case tBar(me: Int)
+    /// Puts an input on an aux output (1-based).
+    case aux(output: Int, input: Int)
+    /// The next transition's style: 0 mix, 1 dip, 2 wipe, 3 DVE, 4 stinger.
+    case transitionStyle(me: Int, style: Int)
+
+    public static let styleNames = ["Mix", "Dip", "Wipe", "DVE", "Stinger"]
+
+    /// On or off, with on nil meaning toggle: these can follow a switch that sends on and off itself.
+    public var isOnOff: Bool {
+        switch self {
+        case .upstreamKey, .downstreamKey, .downstreamKeyCut, .streaming, .recording: return true
+        default: return false
+        }
+    }
+
+    /// The same action, turning on or off (for a switch it follows).
+    public func turning(_ on: Bool) -> SwitcherAction {
+        switch self {
+        case .upstreamKey(let m, let k, _): return .upstreamKey(me: m, key: k, on: on)
+        case .downstreamKey(let k, _): return .downstreamKey(key: k, on: on)
+        case .downstreamKeyCut(let k, _): return .downstreamKeyCut(key: k, on: on)
+        case .streaming: return .streaming(on: on)
+        case .recording: return .recording(on: on)
+        default: return self
+        }
+    }
 
     public var summary: String {
         func me(_ n: Int) -> String { n == 1 ? "" : " (M/E \(n))" }
@@ -178,6 +213,14 @@ public enum SwitcherAction: Codable, Equatable, Hashable {
         case .fadeToBlack(let m): return "fade to black / back" + me(m)
         case .upstreamKey(let m, let k, let on): return "key \(k) \(onOff(on))" + me(m)
         case .downstreamKey(let k, let on): return "DSK \(k) \(onOff(on))"
+        case .downstreamKeyCut(let k, let on): return "DSK \(k) \(onOff(on)) (cut)"
+        case .stopMacro: return "stop the macro"
+        case .continueMacro: return "continue the macro"
+        case .streaming(let on): return "stream \(on.map { $0 ? "start" : "stop" } ?? "start / stop")"
+        case .recording(let on): return "recording \(on.map { $0 ? "start" : "stop" } ?? "start / stop")"
+        case .tBar(let m): return "T-bar with a pedal" + me(m)
+        case .aux(let o, let i): return "input \(i) to aux \(o)"
+        case .transitionStyle(let m, let st): return "next transition: \(st < Self.styleNames.count ? Self.styleNames[st] : "style \(st)")" + me(m)
         }
     }
 }
@@ -189,8 +232,21 @@ public struct SwitcherButton: Codable, Identifiable, Equatable {
     public var trigger: MIDITrigger?
     public var switcher: String
     public var action: SwitcherAction
-    public init(id: UUID = UUID(), name: String = "", trigger: MIDITrigger? = nil, switcher: String, action: SwitcherAction) {
-        self.id = id; self.name = name; self.trigger = trigger; self.switcher = switcher; self.action = action
+    /// On while the switch is on, off when it sends 0 (an on / off action and a switch that sends both).
+    public var follow: Bool?
+    public init(id: UUID = UUID(), name: String = "", trigger: MIDITrigger? = nil, switcher: String, action: SwitcherAction, follow: Bool? = nil) {
+        self.id = id; self.name = name; self.trigger = trigger; self.switcher = switcher; self.action = action; self.follow = follow
+    }
+
+    /// Uses the controller's value (a pedal, or a switch it follows), so every value, 0 included, counts.
+    public var usesValue: Bool {
+        if case .tBar = action { return true }
+        return follow == true && action.isOnOff
+    }
+
+    /// What to do for a controller value (0–127; nil = pressed).
+    public func action(for value: Int?) -> SwitcherAction {
+        follow == true && action.isOnOff ? action.turning((value ?? 127) >= 64) : action
     }
 }
 

@@ -103,12 +103,17 @@ struct DeviceNumbersSection: View {
     let kind: DeviceKind
     var showsChannel = true
     var footer: String? = nil
+    /// A name field first (Playback: which app).
+    var name: (label: String, text: Binding<String>)? = nil
     @ObservedObject private var rig = RigStore.shared
 
     var body: some View {
         if let profile = rig.profile.deviceProfile(kind) {
             let values = rig.profile.settingValues(kind)
             Section {
+                if let name {
+                    LabeledContent(name.label) { TextField(name.label, text: name.text).multilineTextAlignment(.trailing) }
+                }
                 if showsChannel {
                     Stepper("Channel: \(rig.profile.channel(kind))", value: Binding(get: { rig.profile.channel(kind) },
                             set: { c in var p = rig.profile; p.setChannel(c, for: kind); rig.profile = p }), in: 1...16)
@@ -120,7 +125,7 @@ struct DeviceNumbersSection: View {
                     }), in: s.lo...s.hi)
                 }
             } header: {
-                Text("MIDI")
+                Text("Connection")
             } footer: {
                 Text(footer ?? "The numbers your \(profile.name) is mapped to.")
             }

@@ -36,7 +36,7 @@ final class SwitcherStore: ObservableObject {
     private var standbyIDs: Set<UUID> = []
     private var standbyNames: Set<String> = []
     /// Actions waiting for a switcher's state to load (a rule that fired just as it connected).
-    private var waiting: [UUID: [(action: SwitcherAction, label: String, until: Date)]] = [:]
+    private var waiting: [UUID: [(action: SwitcherAction, value: Int?, label: String, until: Date)]] = [:]
 
     private static let savedKey = "switcher.saved"
     private static let selectedKey = "switcher.selected"
@@ -223,15 +223,15 @@ final class SwitcherStore: ObservableObject {
 
     /// Does `action` on the switcher saved as `name`. `manual` (a footswitch) is blocked by Lock; song and section
     /// rules aren't (they have their own on/off switches). Connects if needed, and sends once the state has loaded.
-    func perform(_ action: SwitcherAction, on name: String, manual: Bool, label: String) {
+    func perform(_ action: SwitcherAction, on name: String, manual: Bool, label: String, value: Int? = nil) {
         guard let s = switcher(named: name) else { return note("\(label): no switcher named “\(name)”") }
         if manual && locked { return note("\(label): not sent, the switcher panel is locked") }
         standbyIDs.insert(s.id)
         if clients[s.id] == nil { connect(s) }
         if isConnected(s.id) {
-            run(action, on: s.id, label: label)
+            run(action, on: s.id, label: label, value: value)
         } else {
-            waiting[s.id, default: []].append((action, label, Date().addingTimeInterval(5)))
+            waiting[s.id, default: []].append((action, value, label, Date().addingTimeInterval(5)))
             Task { [weak self] in
                 try? await Task.sleep(nanoseconds: 5_200_000_000)
                 self?.expireWaiting(s.id)
@@ -241,7 +241,7 @@ final class SwitcherStore: ObservableObject {
 
     private func flushWaiting(_ id: UUID) {
         guard isConnected(id), let list = waiting.removeValue(forKey: id) else { return }
-        for w in list where w.until > Date() { run(w.action, on: id, label: w.label) }
+        for w in list where w.until > Date() { run(w.action, on: id, label: w.label, value: w.value) }
     }
 
     private func expireWaiting(_ id: UUID) {
@@ -251,16 +251,18 @@ final class SwitcherStore: ObservableObject {
         for w in late { note("\(w.label): not sent, \(switchers.first { $0.id == id }?.name ?? "the switcher") didn't connect (\(statusText(id)))") }
     }
 
-    private func run(_ action: SwitcherAction, on id: UUID, label: String) {
+    private func run(_ action: SwitcherAction, on id: UUID, label: String, value: Int? = nil) {
         guard let st = states[id] else { return }
-        let commands = Self.commands(for: action, state: st)
+        let commands = Self.commands(for: action, state: st, value: value)
         if commands.isEmpty { return note("\(label): nothing to do (already so)") }
         clients[id]?.send(commands)
+        // A pedal sends a stream of values: note it once, not every step.
+        if case .tBar = action, recent.first?.hasSuffix(action.summary) == true { return }
         note("\(label) → \(switchers.first { $0.id == id }?.name ?? ""): \(action.summary)")
     }
 
     /// The commands for an action, given what the switcher is doing (a key already on isn't switched again).
-    static func commands(for action: SwitcherAction, state st: ATEMState) -> [ATEMCommand] {
+    static func commands(for action: SwitcherAction, state st: ATEMState, value: Int? = nil) -> [ATEMCommand] {
         switch action {
         case .runMacro(let n): return n >= 1 ? [ATEMCommands.runMacro(n - 1)] : []
         case .preview(let me, let input): return [ATEMCommands.preview(me: me - 1, source: input)]
@@ -276,6 +278,25 @@ final class SwitcherStore: ObservableObject {
             let now = st.downstreamKeys[key - 1]?.onAir ?? false
             if let on, on == now { return [] }
             return [ATEMCommands.downstreamKeyAuto(key - 1, protocolVersion: st.protocolVersion)]
+        case .downstreamKeyCut(let key, let on):
+            let now = st.downstreamKeys[key - 1]?.onAir ?? false
+            if let on, on == now { return [] }
+            return [ATEMCommands.downstreamKey(key - 1, onAir: !now)]
+        case .stopMacro: return [ATEMCommands.stopMacro()]
+        case .continueMacro: return [ATEMCommands.continueMacro()]
+        case .streaming(let on):
+            let now = st.streaming == .streaming || st.streaming == .connecting
+            if let on, on == now { return [] }
+            return [ATEMCommands.streaming(!now)]
+        case .recording(let on):
+            let now = st.recording == .recording
+            if let on, on == now { return [] }
+            return [ATEMCommands.recording(!now)]
+        case .tBar(let me):
+            let v = max(0, min(127, value ?? 0))
+            return [ATEMCommands.transitionPosition(me: me - 1, v * 10000 / 127)]
+        case .aux(let output, let input): return output >= 1 ? [ATEMCommands.aux(output - 1, source: input)] : []
+        case .transitionStyle(let me, let style): return [ATEMCommands.transitionStyle(me: me - 1, style: style)]
         }
     }
 
@@ -366,8 +387,9 @@ final class SwitcherStore: ObservableObject {
             SongRule(name: "Verse: lyrics off", action: .switcher(name: main.name, action: .downstreamKey(key: 1, on: false)), section: "Verse"),
             SongRule(name: "Off rule", enabled: false, action: .switcher(name: main.name, action: .runMacro(3))),
         ]
-        p.switcherButtons = [SwitcherButton(name: "Wide shot", trigger: MIDITrigger(.controlChange, 80, channel: 4), switcher: main.name, action: .runMacro(1))]
         rig.profile = p
+        let maps = DeviceMappingStore.shared, savedMaps = maps.all
+        maps.switcherButtons = [SwitcherButton(name: "Wide shot", trigger: MIDITrigger(.controlChange, 80, channel: 4), switcher: main.name, action: .runMacro(1))]
         try? await Task.sleep(nanoseconds: 100_000_000)
         note(clients[main.id] != nil ? "✓ standby: rules' switcher connecting without a panel" : "✗ rules' switcher not connected")
         let wasSending = rig.sendsHere
@@ -407,7 +429,7 @@ final class SwitcherStore: ObservableObject {
         // Unknown switcher name.
         perform(.cut(me: 1), on: "Nowhere", manual: false, label: "Bad name")
 
-        if !ProcessInfo.processInfo.arguments.contains("-switcherKeepRules") { rig.profile = saved }   // screenshots keep them
+        if !ProcessInfo.processInfo.arguments.contains("-switcherKeepRules") { rig.profile = saved; maps.all = savedMaps }   // screenshots keep them
         rig.sendsHere = wasSending
         note("recent:")
         log += recent.map { "  " + $0 }

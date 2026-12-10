@@ -5,6 +5,9 @@ import Foundation
 public struct LoudnessMeter: Sendable {
     public private(set) var momentary: Double = -120
     public private(set) var shortTerm: Double = -120
+    /// Short-term loudness that a short loud hit (a drum fill, a bumped mic) barely moves: each 100 ms block counts
+    /// as at most 6 dB over the typical block of the last 3 s. What the mix assistant rides faders from.
+    public private(set) var steady: Double = -120
     /// Peak sample level of the last block, dBFS.
     public private(set) var peak: Double = -120
     /// The quietest the channel gets (drops at once, creeps up 3 dB a minute): what it sounds like with nobody
@@ -44,6 +47,9 @@ public struct LoudnessMeter: Sendable {
         if blocks.count > 30 { blocks.removeFirst(blocks.count - 30) }
         momentary = Self.lufs(blocks.suffix(4))
         shortTerm = Self.lufs(blocks[...])
+        let typical = blocks.sorted()[blocks.count / 2]
+        let cap = typical * 3.981                        // +6 dB
+        steady = Self.lufs(blocks.map { min($0, cap) })
         peak = blockPeak > 0 ? 20 * log10(Double(blockPeak)) : -120
         if momentary < noiseFloor { noiseFloor = max(momentary, -120) } else { noiseFloor += 0.005 }   // 0.05 dB/s
         blockSum = 0; blockCount = 0; blockPeak = 0

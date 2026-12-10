@@ -71,9 +71,14 @@ final class WorkspaceModel: ObservableObject {
     @Published var planTarget: String? = "library"
     /// File › Import (⌘O) from anywhere.
     @Published var importingSongs = false
+    /// Move from another app (OnSong…): shows its sheet over whatever is open.
+    @Published var migration: MigrationRequest?
 
     init() {
         let a = ProcessInfo.processInfo.arguments
+        #if DEBUG
+        if a.contains("-migrateFile") || a.contains("-migrateSheet") { migration = MigrationRequest(source: "onsong") }     // testing
+        #endif
         if let i = a.firstIndex(of: "-workspace"), i + 1 < a.count, let w = Workspace(rawValue: a[i + 1]) {   // testing
             current = w
         } else if a.contains("-openSettings") {
@@ -202,8 +207,14 @@ struct RootView: View {
                 Button("OK", role: .cancel) {}
             } message: { Text(library.lastError ?? "") }
             .fileImporter(isPresented: $model.importingSongs, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
-                if case .success(let urls) = result { library.importFiles(urls) }
+                guard case .success(let urls) = result else { return }
+                // Another app's backup (an OnSong .backup) goes to its migration; the rest are songs.
+                let backups = urls.filter { Migrations.source(for: $0) != nil }
+                if let b = backups.first, let m = Migrations.source(for: b) { model.migration = MigrationRequest(source: m.id, file: b) }
+                let songs = urls.filter { !backups.contains($0) }
+                if !songs.isEmpty { library.importFiles(songs) }
             }
+            .sheet(item: $model.migration) { MigrationSheet(request: $0) }
             .background {
                 Button("Import…") { model.importingSongs = true }
                     .keyboardShortcut("o", modifiers: .command)
@@ -211,6 +222,7 @@ struct RootView: View {
                     .accessibilityHidden(true)
             }
             .onOpenURL { url in openReceived(url) }
+            .task { ProPresenterStore.shared.startAll() }      // stays connected; reconnects by itself
             .onReceive(library.$songs) { SongSearchIndex.shared.update($0) }   // read new PDFs' text for search
             #if DEBUG
             .task {   // testing: -switchTo <workspace> a few seconds after launch (switching, not launching into it)
@@ -298,6 +310,8 @@ struct RootView: View {
             } catch {
                 library.lastError = "Couldn't open set list: \(error.localizedDescription)"
             }
+        } else if let m = Migrations.source(for: url) {
+            model.migration = MigrationRequest(source: m.id, file: url)
         } else {
             library.importFiles([url])
         }
@@ -441,8 +455,13 @@ struct ProductionView: View {
 
     @ViewBuilder private var setup: some View {
         let form = Form {
-            MixerSettingsSections()
-            SwitcherSettingsSections()
+            // The same pages as Rig → Mixers and Video switchers: each device list with its MIDI mappings, then adding more.
+            MixerSettingsSections(part: .devices)
+            SwitcherSettingsSections(part: .devices)
+            ProPresenterSettingsSections(part: .devices)
+            MixerSettingsSections(part: .adding)
+            SwitcherSettingsSections(part: .adding)
+            ProPresenterSettingsSections(part: .adding)
         }
         .formStyle(.grouped)
         #if os(iOS)
@@ -481,7 +500,7 @@ struct RigStatusStrip: View {
                 if !mixer.mixers.isEmpty {
                     Image(systemName: "slider.vertical.3").foregroundStyle(mixerColor)
                 }
-                if let r = assistant.roomLive {
+                AssistantRoomReading { r in
                     Text("\(Int(r.average.rounded())) dBA")
                         .font(.caption.monospacedDigit().weight(.semibold))
                         .foregroundStyle(r.state == .under ? Color.secondary : Color.orange)
@@ -530,7 +549,7 @@ struct RigStatusStrip: View {
                      assistant.running ? (assistant.paused ? "assistant paused" : "assistant on") : nil]
                         .compactMap { $0 }.joined(separator: " · "))
             }
-            if let r = assistant.roomLive {
+            AssistantRoomReading { r in
                 row("ear", r.state == .under ? .secondary : .orange, "Room",
                     "\(Int(r.average.rounded())) dBA" + (r.cut > 0.05 ? String(format: " · main down %.1f dB", r.cut) : ""))
             }

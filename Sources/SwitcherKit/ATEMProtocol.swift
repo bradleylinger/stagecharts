@@ -149,6 +149,23 @@ public enum ATEMCommands {
         ATEMCommand("CKOn", [UInt8(me), UInt8(key), onAir ? 1 : 0, 0])
     }
 
+    /// The T-bar's position, 0…10000 (a full transition at either end).
+    public static func transitionPosition(me: Int, _ position: Int) -> ATEMCommand {
+        var b: [UInt8] = [UInt8(me), 0, 0, 0]
+        b.put16(UInt16(max(0, min(10000, position))), at: 2)
+        return ATEMCommand("CTPs", b)
+    }
+    /// An aux output's source (0-based output).
+    public static func aux(_ output: Int, source: Int) -> ATEMCommand {
+        var b: [UInt8] = [1, UInt8(output), 0, 0]
+        b.put16(UInt16(source), at: 2)
+        return ATEMCommand("CAuS", b)
+    }
+    /// The next transition's style (0 mix, 1 dip, 2 wipe, 3 DVE, 4 stinger).
+    public static func transitionStyle(me: Int, style: Int) -> ATEMCommand {
+        ATEMCommand("CTTp", [1, UInt8(me), UInt8(style), 0])
+    }
+
     /// Macro numbers are 0-based here (Macro 1 = 0).
     public static func runMacro(_ index: Int) -> ATEMCommand {
         var b: [UInt8] = [0, 0, 0, 0]

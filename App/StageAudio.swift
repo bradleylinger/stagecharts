@@ -107,9 +107,18 @@ final class StageAudio: ObservableObject {
 
     @Published private(set) var running = false
     /// The beat in the bar now sounding (1-based), while the click runs.
-    @Published private(set) var beatInBar = 0
+    /// The beat changes on every click, so it lives in its own object that only the flashing click button watches:
+    /// menus and pickers elsewhere (the pad's toolbar menu, Settings → Click & pad) aren't redrawn on every beat.
+    let beat = ClickBeat()
+    private(set) var beatInBar: Int {
+        get { beat.inBar }
+        set { beat.inBar = newValue }
+    }
     /// Bumps on every click (the screen flashes on it).
-    @Published private(set) var clickCount = 0
+    private(set) var clickCount: Int {
+        get { beat.count }
+        set { beat.count = newValue }
+    }
     /// The tempo the click is at (the song's, tapped, or Link's).
     @Published private(set) var bpm: Double = 120
     @Published private(set) var beatsPerBar = 4
@@ -731,3 +740,10 @@ enum AudioDevices {
     }
 }
 #endif
+
+/// The click's current beat (see `StageAudio.beat`).
+@MainActor
+final class ClickBeat: ObservableObject {
+    @Published var inBar = 0
+    @Published var count = 0
+}

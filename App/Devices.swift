@@ -87,13 +87,15 @@ struct RigProfile: Codable, Equatable {
     var controlNames: [String: String] = [:]
     /// Devices made from any profile (the player's own, or a shared .stagedevice file).
     var customDevices: [CustomDevice] = []
-    /// MIDI messages (footswitches) that work a video switcher.
+    /// Old: mixer and switcher MIDI mappings, from when the rig shared them. They're per device now
+    /// (`DeviceMappingStore`); each device takes these once, and they stay in the file for older versions.
     var switcherButtons: [SwitcherButton] = []
+    var mixerButtons: [MixerButton] = []
 
     init() {}
 
     // Tolerant decoding: files from other versions may lack keys.
-    enum CodingKeys: String, CodingKey { case version, devices, helix, morningstar, backingTracks, rules, controlNames, customDevices, switcherButtons }
+    enum CodingKeys: String, CodingKey { case version, devices, helix, morningstar, backingTracks, rules, controlNames, customDevices, switcherButtons, mixerButtons }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         version = try c.decodeIfPresent(Int.self, forKey: .version) ?? 1
@@ -104,15 +106,17 @@ struct RigProfile: Codable, Equatable {
         rules = (try? c.decodeIfPresent(LossyRules.self, forKey: .rules))?.rules ?? []
         controlNames = (try? c.decodeIfPresent([String: String].self, forKey: .controlNames)) ?? [:]
         customDevices = (try? c.decodeIfPresent([CustomDevice].self, forKey: .customDevices)) ?? []
-        switcherButtons = (try? c.decodeIfPresent([SwitcherButton].self, forKey: .switcherButtons)) ?? []
+        // Skips any a newer version made that this one doesn't understand, rather than losing them all.
+        switcherButtons = (try? c.decodeIfPresent(LossyList<SwitcherButton>.self, forKey: .switcherButtons))?.items ?? []
+        mixerButtons = (try? c.decodeIfPresent(LossyList<MixerButton>.self, forKey: .mixerButtons))?.items ?? []
     }
 
-    /// The switchers (by saved name) that rules and footswitches use.
-    var switcherNames: Set<String> {
+    /// The switchers (by saved name) that song rules use.
+    var ruleSwitcherNames: Set<String> {
         Set(rules.compactMap { r -> String? in
             if r.enabled, case .switcher(let name, _) = r.action { return name }
             return nil
-        } + switcherButtons.filter { $0.trigger != nil }.map(\.switcher))
+        })
     }
 
     static let fileName = "rig.json"
@@ -170,6 +174,8 @@ struct RigBundle: Codable {
     var mapping: MIDIMapping?
     var routes: [MIDIRoute]?
     var map: RigMIDIMap?
+    /// This device's mixer and switcher mappings (older exports have them in `rig`).
+    var deviceMappings: DeviceMappings?
 }
 
 // MARK: - Store
@@ -181,7 +187,7 @@ final class RigStore: ObservableObject {
     @Published var profile = RigProfile() {
         didSet {
             if profile != oldValue { mirror(); save() }
-            if profile.switcherNames != oldValue.switcherNames { SwitcherStore.shared.standby(names: profile.switcherNames) }
+            if profile.ruleSwitcherNames != oldValue.ruleSwitcherNames { DeviceMappingStore.shared.refreshStandby() }
         }
     }
     /// True after first launch found nothing set up: offer "What's in your rig?".
@@ -259,6 +265,8 @@ final class RigStore: ObservableObject {
         }
         UserDefaults.standard.set(true, forKey: "rigMigrated")
         mirror()
+        DeviceMappingStore.shared.adoptShared(from: profile)
+        DeviceMappingStore.shared.refreshStandby()
     }
 
     /// Reads rig.json again (another device changed it, e.g. through Google Drive sync).
@@ -437,5 +445,17 @@ extension RigStore {
                                       shownFrom: input.value?.shownFrom ?? (input.message == .programChange ? 1 : 0)))
         }
         return out
+    }
+}
+
+/// Decodes a list, skipping items this version can't read.
+struct LossyList<T: Decodable>: Decodable {
+    var items: [T] = []
+    private struct Skip: Decodable {}
+    init(from decoder: Decoder) throws {
+        var c = try decoder.unkeyedContainer()
+        while !c.isAtEnd {
+            if let x = try? c.decode(T.self) { items.append(x) } else { _ = try? c.decode(Skip.self) }
+        }
     }
 }

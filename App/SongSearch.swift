@@ -113,6 +113,11 @@ final class SongSearchIndex: ObservableObject {
             .compactMap { $0.topCandidates(1).first?.string }
     }
 
+    /// The text of a PDF-only song's document, if it's been read.
+    func documentLines(for file: SongFile) -> [String]? {
+        file.pdfURL.flatMap { documents[$0.lastPathComponent]?.lines }
+    }
+
     // MARK: Matching
 
     enum Match {

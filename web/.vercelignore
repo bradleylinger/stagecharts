@@ -1,0 +1,6 @@
+# Never upload local secrets; set them in Vercel project settings instead.
+.env*
+!.env.example
+.vercel
+.next
+node_modules

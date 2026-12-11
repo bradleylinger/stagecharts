@@ -1,0 +1,20 @@
+/* The stage plot's "this just changed" glow: one orchestrated moment, staggered by station. */
+@keyframes cue {
+  0% { background-color: rgb(242 182 97 / 0.28); box-shadow: 0 0 0 1px rgb(242 182 97 / 0.9), 0 0 40px -6px rgb(242 182 97 / 0.7); }
+  100% { background-color: rgb(255 255 255 / 0.03); box-shadow: 0 0 0 1px rgb(255 255 255 / 0.08); }
+}
+
+.fired {
+  animation: cue 1.6s ease-out both;
+}
+
+.spotlight {
+  background:
+    radial-gradient(60% 55% at 72% 0%, rgb(242 182 97 / 0.22), transparent 70%),
+    radial-gradient(50% 40% at 70% 100%, rgb(242 182 97 / 0.10), transparent 70%),
+    #0E1530;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fired { animation: none; }
+}

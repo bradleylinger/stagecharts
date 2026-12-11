@@ -5,22 +5,28 @@
   "scripts": {
     "predev": "node scripts/help.mjs",
     "dev": "next dev",
-    "prebuild": "node scripts/help.mjs",
+    "prebuild": "node scripts/help.mjs && node scripts/migrate.mjs",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
+    "@clerk/nextjs": "^7.14.0",
+    "@neondatabase/serverless": "^1.2.2",
+    "drizzle-orm": "^0.45.4",
     "next": "16.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "server-only": "^0.0.1"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "drizzle-kit": "^0.31.11",
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
     "tailwindcss": "4.3.3",

@@ -43,3 +43,6 @@ next-env.d.ts
 
 # made from App/Resources/Help.md by scripts/help.mjs
 /src/generated/
+
+# local database for next dev (PGlite)
+/.pglite/

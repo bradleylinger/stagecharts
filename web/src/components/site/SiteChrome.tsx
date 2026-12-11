@@ -14,7 +14,7 @@ const links = [
 
 export function SiteNav({ current }: { current?: string }) {
   return (
-    <nav className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-6" aria-label="Main">
+    <nav className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-6 py-6" aria-label="Main">
       <Link href="/" className={`text-2xl font-extrabold tracking-tight ${focus}`}>
         {brand.name}
       </Link>

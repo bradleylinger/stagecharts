@@ -46,6 +46,7 @@ export function SiteFooter() {
         <span className="flex gap-6">
           <Link href="/features" className="hover:text-[#13203B]">Features</Link>
           <Link href="/help" className="hover:text-[#13203B]">Help</Link>
+          <Link href="/account" className="hover:text-[#13203B]">Account</Link>
           <a href={`mailto:${brand.supportEmail}`} className="hover:text-[#13203B]">Contact</a>
         </span>
       </div>

@@ -12,7 +12,7 @@ export default function SignInPage() {
   return (
     <div className="flex flex-col items-center">
       <h1 className="sr-only">Sign in to {brand.name}</h1>
-      <SignIn routing="hash" withSignUp fallbackRedirectUrl="/account" />
+      <SignIn routing="hash" withSignUp fallbackRedirectUrl="/account" signUpFallbackRedirectUrl="/account" />
     </div>
   );
 }

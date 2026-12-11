@@ -9,6 +9,7 @@ const links = [
   { href: "/#booth", label: "The booth" },
   { href: "/features", label: "Features" },
   { href: "/#pricing", label: "Pricing" },
+  { href: "/help", label: "Help" },
 ];
 
 export function SiteNav({ current }: { current?: string }) {
@@ -44,6 +45,7 @@ export function SiteFooter() {
         <span>{brand.name}, the service assistant for worship teams and the people behind them.</span>
         <span className="flex gap-6">
           <Link href="/features" className="hover:text-[#13203B]">Features</Link>
+          <Link href="/help" className="hover:text-[#13203B]">Help</Link>
           <a href={`mailto:${brand.supportEmail}`} className="hover:text-[#13203B]">Contact</a>
         </span>
       </div>

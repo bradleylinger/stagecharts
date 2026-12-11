@@ -40,3 +40,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# made from App/Resources/Help.md by scripts/help.mjs
+/src/generated/

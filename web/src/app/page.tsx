@@ -4,6 +4,7 @@ import { ChartLines } from "@/components/chart/ChartLines";
 import { ChordHeadline } from "@/components/home/ChordHeadline";
 import { CueMap } from "@/components/home/CueMap";
 import { MixDemo } from "@/components/home/MixDemo";
+import { BetaSignup } from "@/components/site/BetaSignup";
 import { SiteFooter, SiteNav, focus } from "@/components/site/SiteChrome";
 import { brand, plans } from "@/lib/brand";
 import { amazingGrace, demoSet } from "@/lib/demo-songs";
@@ -355,6 +356,17 @@ export default function Home() {
             </div>
           </div>
         </section>
+
+        {/* Beta list: for people not ready to install yet. Shown once Resend is set up on the server. */}
+        {process.env.RESEND_API_KEY && (
+        <section id="updates" className="mx-auto max-w-6xl scroll-mt-4 px-6 py-24">
+          <h2 className="text-4xl leading-tight font-extrabold tracking-tight">Not ready to install yet?</h2>
+          <p className="mt-3 mb-8 max-w-2xl text-xl leading-relaxed text-[#4A5878]">
+            Get the beta links by email, and news as {brand.name} grows.
+          </p>
+          <BetaSignup />
+        </section>
+        )}
       </main>
 
       <SiteFooter />

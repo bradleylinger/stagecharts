@@ -36,8 +36,8 @@ export function failure(e: unknown): Response {
 // /api/v1/tickets is the real limit).
 const recent = new Map<string, number[]>();
 
-export function tooMany(req: Request, perHour: number): boolean {
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+export function tooMany(req: Request, perHour: number, bucket = "tickets"): boolean {
+  const ip = `${bucket}:${req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown"}`;
   const now = Date.now();
   const times = (recent.get(ip) ?? []).filter((t) => now - t < 3_600_000);
   if (times.length >= perHour) return true;

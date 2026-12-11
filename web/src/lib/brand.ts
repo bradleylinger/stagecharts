@@ -3,7 +3,7 @@ export const brand = {
   name: "Cues",
   tagline: "The service assistant that's connected to all your gear.",
   siteURL: "https://usecues.app",
-  supportEmail: "support@cues.band", // placeholder until the domain is registered
+  supportEmail: "support@usecues.app",
   testFlightURL: "https://testflight.apple.com/join/auRsNUqY",
   macDownloadURL: "https://github.com/bradleylinger/stagecharts/releases/latest",
   requirements: { ios: "iOS and iPadOS 17", mac: "macOS 14" },

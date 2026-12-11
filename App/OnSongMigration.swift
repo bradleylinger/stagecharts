@@ -162,7 +162,7 @@ struct OnSongMigration: MigrationSource {
         }
         progress(MigrationProgress(step: "Saving songs…", done: songs.count, total: songs.count))
         library.reload()
-        library.updateMany(settingsChanges)
+        library.changing(.onSong) { library.updateMany(settingsChanges) }
 
         // 4. Set lists (named by date when OnSong's has no name).
         progress(MigrationProgress(step: "Bringing in set lists…"))
@@ -185,6 +185,7 @@ struct OnSongMigration: MigrationSource {
                     if semis != 0 { item.semitones = semis }
                 }
                 if it.capo > 0 { item.capo = it.capo }
+                if item.semitones != nil || item.capo != nil { item.keySet = library.stamp(.onSong) }
                 setItems.append(item)
             }
             guard !setItems.isEmpty else { continue }
@@ -202,6 +203,10 @@ struct OnSongMigration: MigrationSource {
         var headline = "Brought in \(added) song\(added == 1 ? "" : "s") and \(newSetCount) set list\(newSetCount == 1 ? "" : "s") from OnSong."
         if updatedSets > 0 { headline += " Updated \(updatedSets) set list\(updatedSets == 1 ? "" : "s") brought in before." }
         var r = MigrationReport(headline: headline)
+        // Every song OnSong listed is accounted for: brought in, already here, or listed below as missing or failed.
+        let accounted = added + alreadyHad.count + missing.count + failed.count
+        let here = songs.filter { fileFor[$0.id].map { library.song(id: $0) != nil } ?? false }.count
+        r.groups.append(.init(title: "Checked", detail: "OnSong's backup lists \(songs.count) song\(songs.count == 1 ? "" : "s"): \(added) brought in, \(alreadyHad.count) already here, \(missing.count + failed.count) couldn't come across\(accounted == songs.count ? "" : " (\(songs.count - accounted) not accounted for)"). \(here) of them are in your library now. OnSong and its backup file weren't changed, and your library was backed up first (Settings → Library & sync).", tone: accounted == songs.count && here == added + alreadyHad.count ? .done : .problem))
         func group(_ title: String, _ items: [String], _ detail: String? = nil, _ tone: MigrationReport.Group.Tone = .done) {
             if !items.isEmpty { r.groups.append(.init(title: "\(title) (\(items.count))", detail: detail, items: items, tone: tone)) }
         }

@@ -4,14 +4,22 @@ import SwiftUI
 enum ChartStyle: String, CaseIterable, Identifiable {
     case classic    // SongSelect look: black on white
     case stage      // classic inverted: white on black
+    case sunlight   // outdoors: black on white, heavier text, darker notes
 
     var id: String { rawValue }
-    var title: String { self == .classic ? "Classic (black on white)" : "Dark (white on black)" }
-    var colorScheme: ColorScheme { self == .classic ? .light : .dark }
-    var background: Color { self == .classic ? .white : .black }
-    var text: Color { self == .classic ? .black : .white }
-    var chord: Color { self == .classic ? .black : .white }
-    var secondary: Color { self == .classic ? Color(white: 0.3) : Color(white: 0.65) }
+    var title: String {
+        switch self {
+        case .classic: return "Classic (black on white)"
+        case .stage: return "Dark (white on black)"
+        case .sunlight: return "Sunlight (bold, high contrast)"
+        }
+    }
+    var isDark: Bool { self == .stage }
+    var colorScheme: ColorScheme { isDark ? .dark : .light }
+    var background: Color { isDark ? .black : .white }
+    var text: Color { isDark ? .white : .black }
+    var chord: Color { isDark ? .white : .black }
+    var secondary: Color { self == .sunlight ? Color(white: 0.12) : isDark ? Color(white: 0.65) : Color(white: 0.3) }
 }
 
 /// Column setting: auto picks two columns when the chart area is wide enough.
@@ -33,8 +41,10 @@ enum ChartColumns: String, CaseIterable, Identifiable {
 enum ChartFonts {
     /// SongSelect titles/headings use Verdana Bold; fall back to the system font if missing.
     static func heading(_ size: CGFloat) -> Font { .custom("Verdana-Bold", size: size) }
-    static func lyric(_ size: CGFloat) -> Font { .system(size: size) }
-    static func chord(_ size: CGFloat) -> Font { .system(size: size, weight: .bold) }
+    /// Sunlight style: everything heavier, to read on a bright stage.
+    static var heavy: Bool { UserDefaults.standard.string(forKey: "chartStyle") == ChartStyle.sunlight.rawValue }
+    static func lyric(_ size: CGFloat) -> Font { .system(size: size, weight: heavy ? .semibold : .regular) }
+    static func chord(_ size: CGFloat) -> Font { .system(size: size, weight: heavy ? .black : .bold) }
 }
 
 /// Formats a chord SongSelect-style: root (+ "m") on the line, extensions raised and smaller,

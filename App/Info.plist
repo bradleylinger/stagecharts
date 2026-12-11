@@ -76,6 +76,23 @@
 	<string>647215029653-gkhrq68kcvtkqu768atsmf1bvt3p3enj.apps.googleusercontent.com</string>
 	<key>StageChartsPlanningCenterClientID</key>
 	<string>ab8f39a470eecff36bf5d02648200b12b8c2b55db6819d1293a7769eb058f9e2</string>
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<true/>
+		<key>UISceneConfigurations</key>
+		<dict>
+			<key>UIWindowSceneSessionRoleExternalDisplayNonInteractive</key>
+			<array>
+				<dict>
+					<key>UISceneConfigurationName</key>
+					<string>Stage display</string>
+					<key>UISceneDelegateClassName</key>
+					<string>$(PRODUCT_MODULE_NAME).StageDisplaySceneDelegate</string>
+				</dict>
+			</array>
+		</dict>
+	</dict>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

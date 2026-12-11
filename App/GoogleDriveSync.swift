@@ -450,6 +450,13 @@ final class GoogleDriveSync: ObservableObject {
 
             let paths = Set(remote.keys).union(local.keys)
             var done = 0, changedLocally = false
+            // Another device's changes are about to come in: back up first (at most every half hour).
+            var backedUp = false
+            func beforeLocalChange() {
+                guard !backedUp else { return }
+                backedUp = true
+                LibraryBackups.shared.backUpIfOlder(than: 1800, reason: "Before bringing in changes from your other devices")
+            }
             for path in paths.sorted() {
                 done += 1
                 if done % 10 == 0 { status = "Syncing \(done)/\(paths.count)…" }
@@ -482,10 +489,12 @@ final class GoogleDriveSync: ObservableObject {
                     if let r = remote[path] {
                         let data = try await api.download(r.id)
                         try fm.createDirectory(at: localURL(path).deletingLastPathComponent(), withIntermediateDirectories: true)
+                        if !isAudio { beforeLocalChange() }
                         SongLibrary.coordinatedWrite(data, to: localURL(path))
                         state.base[path] = r.md5Checksum; state.ids[path] = r.id; changedLocally = true
                         remember(path)
                     } else {
+                        if !isAudio { beforeLocalChange() }
                         try? fm.removeItem(at: localURL(path)); state.base[path] = nil; changedLocally = true; audio[path] = nil
                     }
                 } else if isAudio {                                 // both changed: the newer recording wins
@@ -493,6 +502,7 @@ final class GoogleDriveSync: ObservableObject {
                     if let r = remote[path], remoteNewer || local[path] == nil {
                         let data = try await api.download(r.id)
                         try fm.createDirectory(at: localURL(path).deletingLastPathComponent(), withIntermediateDirectories: true)
+                        if !isAudio { beforeLocalChange() }
                         SongLibrary.coordinatedWrite(data, to: localURL(path))
                         state.base[path] = r.md5Checksum; state.ids[path] = r.id; changedLocally = true
                         remember(path)
@@ -507,6 +517,7 @@ final class GoogleDriveSync: ObservableObject {
                     let merged = Self.merge(path: path, local: lData, remote: rData,
                                             remoteNewer: Self.isRemoteNewer(remote[path], than: local[path]))
                     if merged != lData {
+                        beforeLocalChange()
                         try fm.createDirectory(at: localURL(path).deletingLastPathComponent(), withIntermediateDirectories: true)
                         SongLibrary.coordinatedWrite(merged, to: localURL(path)); changedLocally = true
                     }

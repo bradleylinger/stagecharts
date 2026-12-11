@@ -11,8 +11,13 @@ final class PerformSession: ObservableObject {
 
     /// Song id (library) or "item:<uuid>" (set). Setting it runs the song-open rules and tells the band.
     @Published var selection: String? {
-        didSet { if selection != oldValue { selectionChanged() } }
+        didSet {
+            if let s = selection, s.hasPrefix("item:") { lastSetSelection = s }
+            if selection != oldValue { selectionChanged() }
+        }
     }
+    /// The last song opened from the loaded set.
+    private var lastSetSelection: String?
     /// The loaded set's id, "" = the library. Same value as the "activeSetID" default (other code reads that).
     @Published private(set) var activeSetRaw: String
     /// Direction of the last next/previous move: the new song slides in from that side (0 = crossfade).
@@ -170,7 +175,8 @@ final class PerformSession: ObservableObject {
     func step(_ delta: Int, remote: Bool = false) {
         let list = orderedSelections
         guard !list.isEmpty else { return }
-        let current = list.firstIndex(of: selection ?? "") ?? -delta
+        // A song opened from outside the set (Find a song): Next / Previous carry on from where the set was.
+        let current = list.firstIndex(of: selection ?? "") ?? lastSetSelection.flatMap { list.firstIndex(of: $0) } ?? -delta
         let target = list[max(0, min(list.count - 1, current + delta))]
         guard target != selection else { return }
         // Set the direction first (so the outgoing song gets the matching exit), then switch.

@@ -26,6 +26,7 @@ struct StageChartsApp: App {
 
     init() {
         let lib = SongLibrary(), auth = GoogleAuth(), pAuth = PlanningCenterAuth()
+        OnStage.shared.library = lib
         let m = MIDIController(), b = BandSync()
         _midi = StateObject(wrappedValue: m)
         _band = StateObject(wrappedValue: b)
@@ -70,16 +71,38 @@ struct StageChartsApp: App {
                 #if os(iOS)
                 .onAppear { UIApplication.shared.isIdleTimerDisabled = true }   // keep screen on stage
                 #endif
+                #if os(macOS)
+                .overlay(alignment: .top) { OSUpdateBanner() }
+                #endif
+                .task { await OSUpdates.shared.refresh() }
                 .preferredColorScheme((ChartStyle(rawValue: styleRaw) ?? .classic).colorScheme)
                 .onAppear { wireLearning(); exportForTesting() }
                 .handlesExternalEvents(preferring: ["*"], allowing: ["*"])   // open files in this window
+                #if os(iOS)
+                // A Bluetooth MIDI pedal that drops out mid-set says so (and is looked for again).
+                .onReceive(midi.$sourceNames) { BluetoothPedals.shared.sourcesChanged($0) }
+                .overlay(alignment: .top) {
+                    VStack(spacing: 6) { BluetoothPedalBanner(midi: midi); OSUpdateBanner() }
+                }
+                .onAppear { BluetoothPedals.shared.lookForMissing() }
+                #endif
                 .onChange(of: scenePhase) { phase in
                     guard phase == .active else { return }
                     if library.usesCustomFolder { library.reloadAll() }   // pick up synced changes
+                    else { library.reloadIfChangedOnDisk() }               // e.g. Claude changed it through the MCP server
+                    LibraryBackups.shared.dailyIfNeeded()
+                    WebViewer.shared.startIfEnabled()
+                    importSharedCharts()
                     drive.scheduleSync(after: 0)
                     Task { await pco.syncAll() }
                 }
-                .onAppear { drive.scheduleSync(after: 0); Task { await pco.syncAll() } }
+                .onAppear {
+                    LibraryBackups.shared.attach(library)
+                    LibraryBackups.shared.dailyIfNeeded()
+                    WebViewer.shared.startIfEnabled()
+                    importSharedCharts()
+                    drive.scheduleSync(after: 0); Task { await pco.syncAll() }
+                }
                 #if DEBUG
                 .task {
                     if CommandLine.arguments.contains("-assistantRoomTest") {
@@ -89,6 +112,13 @@ struct StageChartsApp: App {
                         try? await Task.sleep(nanoseconds: 3_000_000_000); await StreamAssistant.shared.selfTest()
                     }
                 }
+                .task {   // -stageDemo: the stage display's preview shows the first set's first song, section 1
+                    guard CommandLine.arguments.contains("-stageDemo"), let set = library.setLists.first,
+                          let item = set.items.first(where: { !$0.isMoment }) else { return }
+                    OnStage.shared.show(songID: item.songID, semitones: 0, capo: 0, setID: set.id, itemID: item.id)
+                    OnStage.shared.sectionChanged(0)
+                }
+                .task { if CommandLine.arguments.contains("-safetySelfTest") { try? await Task.sleep(nanoseconds: 2_000_000_000); await SafetySelfTest.run(library: library, midi: midi) } }
                 .task { if CommandLine.arguments.contains("-pcoSelfTest") { try? await Task.sleep(nanoseconds: 2_000_000_000); await pco.selfTest() } }
                 .task { if CommandLine.arguments.contains("-proPresenterTest") { try? await Task.sleep(nanoseconds: 2_000_000_000); await ProPresenterStore.shared.selfTest(midi: midi) } }
                 .task { if CommandLine.arguments.contains("-proPresenterLeadTest") { try? await Task.sleep(nanoseconds: 2_000_000_000); await ProPresenterFollow.shared.leadSelfTest() } }
@@ -117,6 +147,10 @@ struct StageChartsApp: App {
         Window("Mixer", id: "mixer") {
             MixerPanel(showsDone: false)
         }
+        Window("Stage display", id: "stage-display") {
+            StageDisplayView()
+        }
+        .defaultSize(width: 1280, height: 720)
         .defaultSize(width: 900, height: 520)
         Window("Video switchers", id: "switcher") {
             SwitcherPanel(showsDone: false)
@@ -292,6 +326,25 @@ struct StageChartsApp: App {
         midi.onPageTurn = { [band] down in band.sendTurn(down: down) }
         // Following ProPresenter (off unless turned on): wired here for the same reason.
         ProPresenterFollow.shared.attach(library: library, midi: midi)
+    }
+
+    /// Charts shared to StageCharts from other apps ("Add to StageCharts" in the share sheet) come in here.
+    private func importSharedCharts() {
+        #if os(iOS)
+        let files = SharedInbox.pending()
+        guard !files.isEmpty else { return }
+        // An OnSong backup goes to Move from OnSong (copied out first: the inbox is emptied now).
+        for b in files where Migrations.source(for: b) != nil {
+            let copy = FileManager.default.temporaryDirectory.appendingPathComponent(b.lastPathComponent)
+            try? FileManager.default.removeItem(at: copy)
+            if (try? FileManager.default.copyItem(at: b, to: copy)) != nil, let m = Migrations.source(for: copy) {
+                workspace.migration = MigrationRequest(source: m.id, file: copy)
+            }
+        }
+        let charts = files.filter { Migrations.source(for: $0) == nil }
+        if !charts.isEmpty { library.importFiles(charts, announceAdded: true) }
+        SharedInbox.remove(files)
+        #endif
     }
 }
 

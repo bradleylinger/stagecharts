@@ -156,10 +156,12 @@ struct PerformView: View {
     }
 
     private var libraryView: some View {
+        WithAlphabetIndex(songs: filtered, searching: !search.isEmpty) { _ in
         List(selection: $session.selection) {
             ForEach(filtered) { file in
                 SongRowLabel(file: file, search: search)
                     .tag(file.id)
+                    .id(file.id)
                     .contextMenu {
                         ForEach(library.setLists) { set in
                             Button("Add to “\(set.name)”") {
@@ -169,7 +171,8 @@ struct PerformView: View {
                     }
             }
         }
-        .searchable(text: $search, prompt: "Title, author, CCLI # or words")
+        }
+        .searchable(text: $search, prompt: "Title, author, keyword, CCLI # or words")
         .overlay {
             if library.songs.isEmpty {
                 ContentUnavailableView("No songs yet", systemImage: "music.note.list",

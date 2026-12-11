@@ -234,7 +234,11 @@ struct SongRowLabel: View {
             Text(file.song.title).font(.headline)
             HStack(spacing: 8) {
                 if let key = keyText { Text(key).foregroundStyle(key.contains("Capo") ? Color.red : Color.orange) }
+                if item != nil, let len = SongLength.seconds(file, settings: library.settings(for: file.id)) {
+                    Text(BackingTrack.time(len)).monospacedDigit()
+                }
                 if let a = file.song.artists.first { Text(a).lineLimit(1) }
+                if item == nil, search.isEmpty, let played = library.playedText(file.id) { Text(played).lineLimit(1) }
             }
             .font(.caption)
             .foregroundStyle(.secondary)
@@ -263,6 +267,7 @@ struct SetDateHeader: View {
         HStack {
             Text(set.dateText ?? "No date")
             Spacer()
+            SetTotal(set: set)
             Button(action: edit) {
                 Label("Rename or change date", systemImage: "pencil").labelStyle(.iconOnly)
             }
@@ -280,5 +285,21 @@ struct MatchedLine: View {
             .font(.caption)
             .foregroundStyle(.secondary)
             .labelStyle(.titleAndIcon)
+    }
+}
+
+
+/// A set's running time in its header ("≈ 42 min" when some songs have no length yet).
+struct SetTotal: View {
+    let set: SetList
+    @EnvironmentObject private var library: SongLibrary
+
+    var body: some View {
+        let t = SongLength.total(set, library: library)
+        if t.seconds > 0 {
+            Text((t.guessed > 0 ? "≈ " : "") + SongLength.text(t.seconds))
+                .monospacedDigit()
+                .help(t.guessed > 0 ? "\(t.guessed) song\(t.guessed == 1 ? " has" : "s have") no length yet (counted as 3½ min): set it in a song's tempo settings, Song length." : "The songs' lengths added up")
+        }
     }
 }

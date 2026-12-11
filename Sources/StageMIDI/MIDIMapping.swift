@@ -38,7 +38,7 @@ public enum MIDIMessage: Equatable, CustomStringConvertible {
 /// App actions that can be bound to a MIDI message.
 public enum StageAction: String, Codable, CaseIterable, Identifiable {
     case pageDown, pageUp, nextSection, previousSection, nextSong, previousSong, keyUp, keyDown, scrollPosition, scrollKnob, goToSection,
-         clickStartStop, tapTempo, padOnOff, padEngage
+         clickStartStop, tapTempo, padOnOff, padEngage, autoscroll, trackStartStop
 
     public var id: String { rawValue }
 
@@ -59,6 +59,8 @@ public enum StageAction: String, Codable, CaseIterable, Identifiable {
         case .tapTempo: return "Tap tempo"
         case .padOnOff: return "Pad on / off"
         case .padEngage: return "Pad: change to the new key"
+        case .autoscroll: return "Autoscroll start / stop"
+        case .trackStartStop: return "Backing track play / stop"
         }
     }
 

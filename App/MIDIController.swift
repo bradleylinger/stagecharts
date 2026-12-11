@@ -16,7 +16,8 @@ enum MIDIAction: Equatable {
     case scrollTo(Double)            // 0...1 of the chart
     case scrollBy(Int)               // knob steps: + = down the chart
     case keyUp, keyDown
-    case clickStartStop, tapTempo, padOnOff, padEngage    // handled by StageAudio, never reach the views
+    case clickStartStop, tapTempo, padOnOff, padEngage, trackStartStop    // handled by StageAudio, never reach the views
+    case autoscroll                  // the chart on screen
 
     init(_ resolved: ResolvedAction) {
         switch resolved {
@@ -43,6 +44,8 @@ enum MIDIAction: Equatable {
             case .tapTempo: self = .tapTempo
             case .padOnOff: self = .padOnOff
             case .padEngage: self = .padEngage
+            case .autoscroll: self = .autoscroll
+            case .trackStartStop: self = .trackStartStop
             }
         }
     }
@@ -67,6 +70,8 @@ enum MIDIAction: Equatable {
         case .tapTempo: return StageAction.tapTempo.title
         case .padOnOff: return StageAction.padOnOff.title
         case .padEngage: return StageAction.padEngage.title
+        case .autoscroll: return StageAction.autoscroll.title
+        case .trackStartStop: return StageAction.trackStartStop.title
         }
     }
 }
@@ -460,6 +465,10 @@ final class MIDIController: ObservableObject {
             action = steps == 0 ? nil : .scrollBy(steps)
         }
         if pressed && action == nil { return }
+        if let a = action, PedalGuard.guards(a), !PedalGuard.allow() {
+            record(m.description, "Ignored: pressed again within \(PedalGuard.window) s (Settings → Pedals & scrolling)")
+            return
+        }
         var label = action?.label
         if case .selectSong(let id)? = action { label = "Song: " + songTitle(id) }
         record(m.description, label)
@@ -793,6 +802,7 @@ final class MIDIController: ObservableObject {
         case .tapTempo: audio.tap(); return true
         case .padOnOff: audio.togglePad(); return true
         case .padEngage: audio.engagePad(); return true
+        case .trackStartStop: audio.toggleTrack(); return true
         default: return false
         }
     }

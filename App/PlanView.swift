@@ -220,6 +220,7 @@ struct PlanView: View {
         .contextMenu {
             Button("Perform this set", systemImage: "play.fill") { perform(set) }
             Button("Rename or change date…", systemImage: "pencil") { setDetails = SetDetailsTarget(setID: set.id) }
+            Button("Duplicate", systemImage: "plus.square.on.square") { library.duplicateSet(set.id) }
             Divider()
             Button("Delete…", systemImage: "trash", role: .destructive) { deletingSet = set }
         }
@@ -277,6 +278,7 @@ struct PlanView: View {
     }
 
     private var libraryList: some View {
+        WithAlphabetIndex(songs: filtered, searching: !search.isEmpty) { _ in
         List(selection: $song) {
             Section {
                 Picker("Format", selection: $formatFilter) {
@@ -296,6 +298,7 @@ struct PlanView: View {
                     FormatTag(song: file.song)
                 }
                 .tag(file.id)
+                .id(file.id)
                 .contextMenu {
                     ForEach(upcoming + undated) { set in
                         Button("Add to “\(set.name)”") {
@@ -307,7 +310,8 @@ struct PlanView: View {
             }
             .onDelete { idx in library.delete(idx.map { filtered[$0].id }) }
         }
-        .searchable(text: $search, prompt: "Title, author, CCLI # or words")
+        }
+        .searchable(text: $search, prompt: "Title, author, keyword, CCLI # or words")
         .navigationTitle("Library")
         .overlay {
             if library.songs.isEmpty {
@@ -438,6 +442,7 @@ struct PlanView: View {
             Button("Add songs…", systemImage: "text.badge.plus") { addingToSet = set }
             Button("Add a moment…", systemImage: "text.bubble") { editingMoment = MomentTarget(setID: set.id, itemID: nil) }
             Button("Rename or change date…", systemImage: "pencil") { setDetails = SetDetailsTarget(setID: set.id) }
+            Button("Duplicate (a separate copy)", systemImage: "plus.square.on.square") { library.duplicateSet(set.id) }
             if set.planningCenter != nil, pcoAuth.isSignedIn {
                 Button("Sync with Planning Center", systemImage: "arrow.triangle.2.circlepath") {
                     Task { await pco.sync(set.id, quietly: false) }

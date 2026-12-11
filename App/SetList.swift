@@ -7,6 +7,8 @@ struct SetItem: Codable, Identifiable, Hashable {
     var songID: String
     var semitones: Int? = nil
     var capo: Int? = nil
+    /// Who last set this set's key or capo for the song, where and when ("Why this key?").
+    var keySet: KeyStamp? = nil
     /// Helix Native snapshot (0–7) recalled when this song opens (see Helix.swift).
     var helixSnapshot: Int? = nil
     /// The guitar played on this song in this set (nil = the set's guitar).

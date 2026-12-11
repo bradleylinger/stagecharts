@@ -63,7 +63,8 @@ enum Claude {
     /// API pauses is resumed, and only the text after the last tool result is returned (the final answer).
     static func ask(system: String, content: [[String: Any]], effort: String,
                     schema: [String: Any]? = nil, maxTokens: Int = 16000,
-                    model: String = Claude.model, tools: [[String: Any]]? = nil) async throws -> String {
+                    model: String = Claude.model, tools: [[String: Any]]? = nil,
+                    cacheSystem: Bool = false) async throws -> String {
         guard let key = AIKey.value, !key.isEmpty else { throw AIError.noKey }
         var outputConfig: [String: Any] = ["effort": effort]
         if let schema { outputConfig["format"] = ["type": "json_schema", "schema": schema] }
@@ -73,7 +74,7 @@ enum Claude {
             var body: [String: Any] = [
                 "model": model,
                 "max_tokens": maxTokens,
-                "system": system,
+                "system": cacheSystem ? [["type": "text", "text": system, "cache_control": ["type": "ephemeral"]]] as Any : system,
                 "output_config": outputConfig,
                 "fallbacks": "default",                 // on a policy decline, retry on a fallback model
                 "messages": messages,

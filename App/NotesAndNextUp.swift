@@ -422,7 +422,8 @@ struct FormatTag: View {
 
 // MARK: - Tempo & time signature
 
-/// Edit BPM (with tap tempo), time signature, and the song's own click and pad choices.
+/// Edit BPM (with tap tempo), time signature, the song's own click and pad choices, its backing track and how long
+/// its chart takes to autoscroll.
 struct TempoEditor: View {
     @State var tempo: Int
     let chartTempo: Int?
@@ -430,7 +431,18 @@ struct TempoEditor: View {
     @State var audio: SongAudio
     /// Pad sounds on this device (built-in, then packs).
     let padSounds: [PadSound]
-    let onSave: (Int, String, SongAudio) -> Void
+    @State var track: TrackOptions
+    @State var trackURL: URL?
+    @State var scrollSeconds: Int
+    /// The scroll length shown is worked out (not set for this song): saved only if it's changed.
+    let scrollWorkedOut: Bool
+    /// Copies a chosen audio file in as the song's backing track; returns where it's kept.
+    let attachTrack: (URL) throws -> URL
+    let onRemoveTrack: () -> Void
+    let onSave: (Int, String, SongAudio, TrackOptions, Int?) -> Void
+    @State private var scrollChanged = false
+    @State private var choosingTrack = false
+    @State private var trackProblem: String?
     @Environment(\.dismiss) private var dismiss
     @State private var taps: [Date] = []
 
@@ -464,7 +476,7 @@ struct TempoEditor: View {
                     .labelsHidden()
                 }
                 Section(header: Text("Click & pad for this song"),
-                        footer: Text("“As in Settings” follows Settings → Click & pad. A song's pad sound replaces the usual one while the song is open (it crossfades). Saved with the song, so every device follows it; a pad pack only plays on devices that have it.")) {
+                        footer: Text("“As in Settings” follows Settings → Click, pad & tracks. A song's pad sound replaces the usual one while the song is open (it crossfades). Saved with the song, so every device follows it; a pad pack only plays on devices that have it.")) {
                     Picker("Click", selection: $audio.click) {
                         Text("As in Settings").tag(SongAudio.Choice.auto)
                         Text("Start when the song opens").tag(SongAudio.Choice.start)
@@ -483,14 +495,38 @@ struct TempoEditor: View {
                         }
                     }
                 }
+                TrackOptionsSection(trackURL: trackURL, options: $track, onChoose: { choosingTrack = true },
+                                    onRemove: { onRemoveTrack(); trackURL = nil })
+                if let trackProblem { Text(trackProblem).foregroundStyle(.red) }
+                Section {
+                    Stepper(value: Binding(get: { scrollSeconds }, set: { scrollSeconds = $0; scrollChanged = true }),
+                            in: 15...1800, step: 5) {
+                        LabeledContent("Song length", value: BackingTrack.time(Double(scrollSeconds))
+                                       + (scrollWorkedOut && !scrollChanged ? " (worked out)" : ""))
+                    }
+                } header: {
+                    Text("Length")
+                } footer: {
+                    Text("Used for set times and autoscroll (the scroll button takes this long from the top of the chart to the bottom). Unless you set it, it's the chart's {duration}, else its backing track's length, else 3½ minutes. Faster and Slower on the scroll button change it too.")
+                }
             }
             #if os(macOS)
             .formStyle(.grouped)
             #endif
-            .navigationTitle("Tempo, time & click")
+            .navigationTitle("Tempo, click & track")
+            .fileImporter(isPresented: $choosingTrack, allowedContentTypes: PracticeFiles.audioTypes) { result in
+                guard case .success(let url) = result else { return }
+                do { trackURL = try attachTrack(url); trackProblem = nil }
+                catch { trackProblem = "Couldn't add the backing track: \(error.localizedDescription)" }
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Save") { onSave(tempo, time, audio); dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        onSave(tempo, time, audio, track, scrollWorkedOut && !scrollChanged ? nil : scrollSeconds)
+                        dismiss()
+                    }
+                }
             }
         }
         #if os(macOS)

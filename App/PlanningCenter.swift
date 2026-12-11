@@ -349,7 +349,9 @@ final class PlanningCenterSync: ObservableObject {
 
     private func applyKey(_ key: Key, to item: inout SetItem, file: SongFile) {
         guard file.song.source.isTransposable, let original = file.song.key else { return }
-        item.semitones = original.semitones(to: key)
+        let semis = original.semitones(to: key)
+        if item.semitones != semis { item.keySet = library.stamp(.planningCenter) }
+        item.semitones = semis
     }
 
     /// Adds the arrangement's chord chart (typed chart first, else its PDF) to the library. Returns the file id.

@@ -146,6 +146,18 @@ final class SongSearchIndex: ObservableObject {
         if file.song.title.localizedStandardContains(q)
             || file.song.artists.joined(separator: " ").localizedStandardContains(q)
             || (file.song.ccli ?? "") == q { return .details }
+        let keywords = file.song.meta["keywords"] ?? ""
+        if keywords.localizedStandardContains(q) { return .details }
+        // Several words ("70s upbeat", "grace hymn"): each must be in the title, author, keywords or words.
+        let terms = q.split(separator: " ").map(String.init).filter { $0.count >= 2 }
+        if terms.count > 1 {
+            let details = file.song.title + " " + file.song.artists.joined(separator: " ") + " " + keywords
+            if terms.allSatisfy({ details.localizedStandardContains($0) }) { return .details }
+            if let w = words(for: file), terms.allSatisfy({ details.localizedStandardContains($0) || w.spaced.contains(Self.spaced($0)) }),
+               !w.spaced.contains(Self.spaced(q)) {
+                return .words(nil)
+            }
+        }
         let spacedQuery = Self.spaced(q), compactQuery = Self.compact(q)
         guard compactQuery.count >= 3, let w = words(for: file) else { return nil }
         // Spaced: whole words in order. Compact (no spaces or punctuation): lyrics split into syllables

@@ -31,6 +31,22 @@ struct SongView: View {
     @State private var showAIConvert = false
     @State private var showTransition = false     // iOS: tap the chart to hide / show the top bar
     @State private var editingInfo = false
+    @State private var explainingKey = false
+    /// The song's backing track file (looked up when the song opens or its track changes).
+    @State private var trackURL: URL?
+    @State private var trackRevision = 0
+    // Autoscroll
+    @ObservedObject private var scroller = AutoScroller.shared
+    @State private var autoY: CGFloat = 0
+    @State private var lastAutoY: CGFloat = -1
+    /// A page turn or section jump is animating: autoscroll waits for it, then carries on from there.
+    @State private var autoHoldUntil = Date.distantPast
+    @AppStorage(PedalKeys.storageKey) private var pedalKeysRaw = ""
+    @AppStorage(StageDisplayKeys.mode) private var stageModeRaw = StageDisplayMode.lyrics.rawValue
+    @AppStorage("pageDownNextSong") private var pageDownNextSong = false
+    @AppStorage("tapHidesToolbar") private var tapHidesToolbar = true
+    @AppStorage("nextUpLarge") private var nextUpLarge = false
+    @State private var findingSong = false
     @State private var practicing = ProcessInfo.processInfo.arguments.contains("-songPractice")   // testing
     @State private var showMixer = ProcessInfo.processInfo.arguments.contains("-openMixer")    // testing
     @State private var showSwitcher = ProcessInfo.processInfo.arguments.contains("-openSwitcher")    // testing
@@ -107,6 +123,8 @@ struct SongView: View {
             if let pdf = file.pdfURL { pdfBody(pdf) } else { textBody.environment(\.songTuning, file.song.meta["tuning"]).environment(\.songCapo, capo) }
         }
         .sheet(isPresented: $showAIConvert) { AIConvertSheet(source: .song(file)) }
+        .sheet(isPresented: $explainingKey) { KeyExplainerSheet(file: file, setID: setID, itemID: itemID) }
+        .sheet(isPresented: $findingSong) { SongPickerSheet { f in midi.sendLocal(.selectSong(f.id)) } }
         .sheet(isPresented: $practicing) {
             #if os(iOS)
             PracticeView(file: file, semitones: semitones).presentationSizing(.page)
@@ -153,6 +171,67 @@ struct SongView: View {
             midi.songTempoChanged(library.tempo(for: file), songID: file.id, time: file.song.time, key: currentKey,
                                   choices: library.settings(for: file.id).audio)
         }
+        // The backing track (decoded ahead so it starts at once), and autoscroll for this song only.
+        .task(id: TrackKey(songID: file.id, revision: trackRevision, options: settings.track ?? TrackOptions(), base: library.base)) {
+            trackURL = BackingTrack.url(for: file.id, base: library.base)
+            guard !preview else { return }
+            midi.audio.setTrack(songID: file.id, url: trackURL, options: settings.track ?? TrackOptions())
+        }
+        // The stage display and the web viewer follow the song on stage, in this set's key.
+        .task(id: "\(file.id)|\(semitones)|\(capo)|\(itemID?.uuidString ?? "")") {
+            guard !preview else { return }
+            OnStage.shared.show(songID: file.id, semitones: semitones, capo: capo, setID: setID, itemID: itemID)
+        }
+        .task(id: file.id) {
+            guard !preview else { return }
+            scroller.songOpened(file.id)
+            if AutoScroller.startsOnOpen { scroller.start(songID: file.id, seconds: scrollSeconds) }
+            #if DEBUG
+            let a = ProcessInfo.processInfo.arguments      // testing: -autoscroll <seconds>
+            if let i = a.firstIndex(of: "-autoscroll"), i + 1 < a.count, let s = Double(a[i + 1]) {
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                scroller.start(songID: file.id, seconds: s, wait: 0)
+            }
+            #endif
+        }
+        .sheet(isPresented: $editingInfo) { songSettingsSheet }
+    }
+
+    private struct TrackKey: Equatable { var songID: String; var revision: Int; var options: TrackOptions; var base: URL }
+
+    /// How long this song's chart takes to autoscroll.
+    private var scrollSeconds: Double {
+        AutoScroller.seconds(settings: settings, song: file.song,
+                             trackSeconds: midi.audio.trackSongID == file.id && midi.audio.trackReady ? midi.audio.trackDuration : nil)
+    }
+
+    /// Tempo, time signature, this song's click and pad, its backing track and its scroll length.
+    private var songSettingsSheet: some View {
+        TempoEditor(tempo: library.tempo(for: file) ?? 0, chartTempo: file.song.tempo.flatMap { Int($0) },
+                    time: file.song.time ?? "4/4", audio: library.settings(for: file.id).audio ?? SongAudio(),
+                    padSounds: midi.audio.soundChoices,
+                    track: settings.track ?? TrackOptions(), trackURL: trackURL,
+                    scrollSeconds: settings.scrollSeconds ?? Int(scrollSeconds.rounded()),
+                    scrollWorkedOut: settings.scrollSeconds == nil,
+                    attachTrack: { url in
+                        let kept = try BackingTrack.attach(url, to: file.id, base: library.base)
+                        trackRevision += 1
+                        library.onLocalChange?()
+                        return kept
+                    },
+                    onRemoveTrack: {
+                        BackingTrack.remove(for: file.id, base: library.base)
+                        trackRevision += 1
+                        library.onLocalChange?()
+                    }) { bpm, time, audio, track, scroll in
+            let chart = file.song.tempo.flatMap { Int($0) }
+            library.update(file.id) {
+                $0.audio = audio.isDefault ? nil : audio
+                $0.track = track == TrackOptions() ? nil : track
+                $0.scrollSeconds = scroll
+            }
+            library.setTempoAndTime(file.id, ourTempo: (bpm == 0 || bpm == chart) ? nil : bpm, time: time)
+        }
     }
 
     /// The chosen transition into the next song, as played on this device (capo shapes when there's a capo).
@@ -186,18 +265,25 @@ struct SongView: View {
                        onConvertWithAI: file.pdfURL.map { u in ["pdf", "jpg", "jpeg", "png", "heic", "gif", "webp", "tif", "tiff"]
                            .contains(u.pathExtension.lowercased()) } == true ? { showAIConvert = true } : nil)
             Divider()
-            PDFKitView(url: url, command: preview ? nil : midi.command)
+            PDFKitView(url: url, command: preview ? nil : midi.command,
+                       scroll: scroller.isRunning(file.id) ? (scroller.seconds, scroller.startsAt) : nil,
+                       onScrolledToEnd: { scroller.stop() },
+                       onPastEnd: pageDownNextSong && setID != nil && !preview ? { midi.sendLocal(.nextSong) } : nil)
+        }
+        .onReceive(midi.$command.dropFirst().compactMap { $0 }) { cmd in
+            guard !preview, cmd.action == .autoscroll else { return }
+            scroller.toggle(songID: file.id, seconds: scrollSeconds)
         }
         .offset(x: swipeOffset)
         .simultaneousGesture(songSwipe)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if let next = nextUp {
-                NextUpBar(position: next.position, total: next.total, next: next.song, size: size, style: style,
+                NextUpBar(position: next.position, total: next.total, next: next.song, size: nextUpLarge ? size * 1.5 : size, style: style,
                           onTap: { if !preview { midi.sendLocal(.nextSong) } },
                           onTransition: transitionPair == nil ? nil : { showTransition = true },
                           transition: chosenTransitionChords, transitionNote: chosenTransitionNote)
             } else if let m = nextMoment {
-                NextMomentBar(position: m.position, total: m.total, moment: m.moment, size: size,
+                NextMomentBar(position: m.position, total: m.total, moment: m.moment, size: nextUpLarge ? size * 1.5 : size,
                               onTap: { if !preview { midi.sendLocal(.nextSong) } })
             }
         }
@@ -207,15 +293,6 @@ struct SongView: View {
         }
         .sheet(isPresented: $showOriginal) {
             if let u = file.originalURL { OriginalDocumentSheet(url: u, title: file.song.title) }
-        }
-        .sheet(isPresented: $editingInfo) {
-            TempoEditor(tempo: library.tempo(for: file) ?? 0, chartTempo: file.song.tempo.flatMap { Int($0) },
-                        time: file.song.time ?? "4/4", audio: library.settings(for: file.id).audio ?? SongAudio(),
-                        padSounds: midi.audio.soundChoices) { bpm, time, audio in
-                let chart = file.song.tempo.flatMap { Int($0) }
-                library.update(file.id) { $0.audio = audio.isDefault ? nil : audio }
-                library.setTempoAndTime(file.id, ourTempo: (bpm == 0 || bpm == chart) ? nil : bpm, time: time)
-            }
         }
         .toolbar { toolbar(sectionCount: 0) }
         .background(phoneShortcuts(sectionCount: 0))
@@ -287,10 +364,12 @@ struct SongView: View {
             #if os(iOS)
             .ignoresSafeArea(.container, edges: .top)        // the top bar overlays the chart instead of pushing it
             .contentShape(Rectangle())
-            .onTapGesture { if !marking { withAnimation(.easeInOut(duration: 0.2)) { chromeHidden.toggle() } } }
+            .onTapGesture { if !marking && tapHidesToolbar { withAnimation(.easeInOut(duration: 0.2)) { chromeHidden.toggle() } } }
+            .onChange(of: tapHidesToolbar) { if !tapHidesToolbar { chromeHidden = false } }
             .scrollDisabled(marking && fingerDraws && !inkHand)
             #endif
             .scrollPosition($position)
+            .task(id: scroller.isRunning(file.id)) { await autoscroll() }
             .onScrollGeometryChange(for: ScrollMetrics.self) { g in
                 ScrollMetrics(offset: g.contentOffset.y + g.contentInsets.top,
                               content: g.contentSize.height + g.contentInsets.top + g.contentInsets.bottom,
@@ -298,6 +377,9 @@ struct SongView: View {
             } action: { _, new in
                 metrics = new
                 if new.maxOffset > 0 && !preview { band.sendScroll(Double(min(1, max(0, new.offset / new.maxOffset)))) }
+                if !preview {
+                    OnStage.shared.scrolled(new.maxOffset > 0 ? Double(new.offset / new.maxOffset) : 0, section: sectionAtReadingLine(new))
+                }
             }
         }
         .background(style.background.ignoresSafeArea())
@@ -305,12 +387,12 @@ struct SongView: View {
         .simultaneousGesture(songSwipe, including: marking ? .none : .all)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if let next = nextUp, !marking {
-                NextUpBar(position: next.position, total: next.total, next: next.song, size: size, style: style,
+                NextUpBar(position: next.position, total: next.total, next: next.song, size: nextUpLarge ? size * 1.5 : size, style: style,
                           onTap: { if !preview { midi.sendLocal(.nextSong) } },
                           onTransition: transitionPair == nil ? nil : { showTransition = true },
                           transition: chosenTransitionChords, transitionNote: chosenTransitionNote)
             } else if let m = nextMoment, !marking {
-                NextMomentBar(position: m.position, total: m.total, moment: m.moment, size: size,
+                NextMomentBar(position: m.position, total: m.total, moment: m.moment, size: nextUpLarge ? size * 1.5 : size,
                               onTap: { if !preview { midi.sendLocal(.nextSong) } })
             }
         }
@@ -327,16 +409,6 @@ struct SongView: View {
             if ProcessInfo.processInfo.arguments.contains("-demoInk") { saveInk(InkGeometry.demo(frames: inkFrames.value)); stopMarking() }
         }
         #endif
-        .sheet(isPresented: $editingInfo) {
-            TempoEditor(tempo: library.tempo(for: file) ?? 0,
-                        chartTempo: file.song.tempo.flatMap { Int($0) },
-                        time: file.song.time ?? "4/4", audio: library.settings(for: file.id).audio ?? SongAudio(),
-                        padSounds: midi.audio.soundChoices) { bpm, time, audio in
-                let chart = file.song.tempo.flatMap { Int($0) }
-                library.update(file.id) { $0.audio = audio.isDefault ? nil : audio }
-                library.setTempoAndTime(file.id, ourTempo: (bpm == 0 || bpm == chart) ? nil : bpm, time: time)
-            }
-        }
         .sheet(item: $editingNote) { e in
             NoteEditor(note: e.note,
                        sectionName: e.note.section.flatMap { id in song.sections.first { $0.id == id }?.label },
@@ -549,7 +621,29 @@ struct SongView: View {
     // MARK: Actions (shared by MIDI, keyboard and toolbar)
 
     private func perform(_ action: MIDIAction, sectionCount: Int) {
+        // A PDF turns its own pages (keyboard pedals land here; MIDI goes to the PDF directly).
+        if file.pdfURL != nil {
+            switch action {
+            case .pageDown, .pageUp, .nextSection, .previousSection, .goToSection: midi.sendLocal(action)
+            case .autoscroll: scroller.toggle(songID: file.id, seconds: scrollSeconds)
+            default: break
+            }
+            return
+        }
+        // At the end of a song in a set, Page down / Next section can open the next song.
+        if action == .pageDown || action == .nextSection, pageDownNextSong, setID != nil, !preview,
+           metrics.offset >= metrics.maxOffset - 4 {
+            midi.sendLocal(.nextSong)
+            return
+        }
         switch action {
+        case .pageDown, .pageUp, .nextSection, .previousSection, .goToSection, .scrollTo:
+            autoHoldUntil = Date().addingTimeInterval(0.6)
+        default: break
+        }
+        switch action {
+        case .autoscroll:
+            scroller.toggle(songID: file.id, seconds: scrollSeconds)
         case .pageDown, .pageUp:
             let turn = PageTurn.current
             let d = turn.distance(height: metrics.container - metrics.insetTop, size: size)
@@ -569,13 +663,52 @@ struct SongView: View {
         case .keyUp: shift(1)
         case .keyDown: shift(-1)
         case .selectProgram, .selectSong, .selectSetPosition, .nextSong, .previousSong: break   // ContentView
-        case .clickStartStop, .tapTempo, .padOnOff, .padEngage: break                                                  // StageAudio
+        case .clickStartStop, .tapTempo, .padOnOff, .padEngage, .trackStartStop: break                                 // StageAudio
         }
     }
 
     private func scroll(toY y: CGFloat, duration: Double = 0.45) {
         withAnimation(.smooth(duration: duration)) {
             position.scrollTo(y: min(max(0, y), metrics.maxOffset))
+        }
+    }
+
+    /// The section whose heading is near the top of the chart (a quarter of the way down), for the stage display's
+    /// lyrics. Nil in two columns (the order on screen isn't the order sung) or before anything's been laid out.
+    private func sectionAtReadingLine(_ m: ScrollMetrics) -> Int? {
+        let frames = inkFrames.value
+        let line = m.offset + (m.container - m.insetTop) * 0.25
+        var best: Int?, firstX: CGFloat?
+        for (i, s) in displayed.sections.enumerated() {
+            guard let f = frames["\(s.id)"] else { continue }
+            if let x = firstX, f.minX > x + 60 { return nil }
+            if firstX == nil { firstX = f.minX }
+            if f.minY - size * 1.5 <= line { best = i }
+        }
+        return best
+    }
+
+    /// Runs while autoscroll is on for this song: moves the chart a little every frame so the whole chart takes
+    /// the song's length. Moved by hand or a page turn: carries on from the new place. Stops at the bottom.
+    private func autoscroll() async {
+        guard !preview, scroller.isRunning(file.id) else { return }
+        autoY = metrics.offset
+        lastAutoY = -1
+        var last = Date()
+        while !Task.isCancelled, scroller.isRunning(file.id) {
+            try? await Task.sleep(nanoseconds: 16_000_000)
+            let now = Date(), dt = min(0.1, now.timeIntervalSince(last))
+            last = now
+            if now < scroller.startsAt || now < autoHoldUntil || marking { autoY = metrics.offset; lastAutoY = -1; continue }
+            if lastAutoY >= 0, abs(metrics.offset - lastAutoY) > 30 { autoY = metrics.offset }
+            let end = metrics.maxOffset
+            guard end > 0 else { scroller.stop(); break }
+            autoY = min(end, autoY + end / max(10, scroller.seconds) * dt)
+            var t = Transaction()
+            t.disablesAnimations = true
+            withTransaction(t) { position.scrollTo(y: autoY) }
+            lastAutoY = autoY
+            if autoY >= end - 0.5 { scroller.stop() }
         }
     }
 
@@ -586,6 +719,7 @@ struct SongView: View {
         if changed, index >= 0, index < file.song.sections.count, let name = file.song.sections[index].label {
             RigStore.shared.sectionStarted(name, follower: following, midi: midi)
         }
+        if changed, index >= 0, !preview { OnStage.shared.sectionChanged(index) }
         // ProPresenter following this device: that section's slides on screen.
         if changed, index >= 0, index < file.song.sections.count { ProPresenterFollow.shared.sectionStarted(songID: file.id, index: index) }
         withAnimation(.smooth(duration: 0.45)) {
@@ -649,6 +783,7 @@ struct SongView: View {
                 // shortcuts live in the chart's background here; in the toolbar they took up empty slots.)
                 if file.song.source.isTransposable { keyMenu }
                 capoMenu
+                if !preview && trackURL != nil { TrackToolbarButton(audio: midi.audio, songID: file.id) }
                 if !preview { ClickToolbarButton(audio: midi.audio) }
                 phoneMoreMenu
             } else if preview {
@@ -669,9 +804,16 @@ struct SongView: View {
                     Label(tempoLabel, systemImage: "slider.horizontal.3")
                         .labelStyle(.titleAndIcon)
                 }
-                .help("Song tempo (BPM), time signature, and this song's click and pad settings")
+                .help("Song tempo (BPM), time signature, this song's click and pad, its backing track and scroll length")
 
+                if !preview && setID != nil {
+                    Button { findingSong = true } label: { Label("Find a song", systemImage: "magnifyingglass") }
+                        .keyboardShortcut("f", modifiers: .command)
+                        .help("Open any song in the library without leaving the set (Next song carries on with the set)")
+                }
                 if !preview {
+                    if trackURL != nil { TrackToolbarButton(audio: midi.audio, songID: file.id) }
+                    AutoscrollButton(songID: file.id, seconds: scrollSeconds)
                     ClickToolbarButton(audio: midi.audio)
                     PadToolbarButton(audio: midi.audio)
                     MixerToolbarButton(showing: $showMixer)
@@ -700,19 +842,28 @@ struct SongView: View {
     /// Keyboard shortcuts with no visible button: arrows / Page Up / Page Down for page-turner pedals,
     /// [ and ] for half-step key changes.
     @ViewBuilder func hiddenShortcuts(sectionCount: Int) -> some View {
-        Button { perform(.previousSection, sectionCount: sectionCount) } label: { EmptyView() }
-            .keyboardShortcut(.upArrow, modifiers: []).frame(width: 0).opacity(0)
-        Button { perform(.nextSection, sectionCount: sectionCount) } label: { EmptyView() }
-            .keyboardShortcut(.downArrow, modifiers: []).frame(width: 0).opacity(0)
-        Button { perform(.pageDown, sectionCount: sectionCount) } label: { EmptyView() }
-            .keyboardShortcut(.pageDown, modifiers: []).frame(width: 0).opacity(0)
-        Button { perform(.pageUp, sectionCount: sectionCount) } label: { EmptyView() }
-            .keyboardShortcut(.pageUp, modifiers: []).frame(width: 0).opacity(0)
+        // Page-turner pedals send keys: each does what Settings → Pedals & scrolling says.
+        ForEach(PedalKey.allCases) { k in
+            if let a = PedalKeys.action(for: k, in: pedalKeysRaw).midiAction {
+                Button { pedalPressed(a, sectionCount: sectionCount) } label: { EmptyView() }
+                    .keyboardShortcut(k.equivalent, modifiers: []).frame(width: 0).opacity(0)
+            }
+        }
         if file.song.source.isTransposable {
             Button { shift(-1) } label: { EmptyView() }
                 .keyboardShortcut("[", modifiers: []).frame(width: 0).opacity(0)
             Button { shift(1) } label: { EmptyView() }
                 .keyboardShortcut("]", modifiers: []).frame(width: 0).opacity(0)
+        }
+    }
+
+    /// A pedal key: chart moves here, song changes and audio through the same path as MIDI (so the band follows).
+    private func pedalPressed(_ a: MIDIAction, sectionCount: Int) {
+        guard !preview else { return }
+        if PedalGuard.guards(a), !PedalGuard.allow() { return }
+        switch a {
+        case .nextSong, .previousSong, .clickStartStop, .trackStartStop: midi.sendLocal(a)
+        default: perform(a, sectionCount: sectionCount)
         }
     }
 
@@ -732,6 +883,10 @@ struct SongView: View {
                 Button { setCapo(n) } label: {
                     if capo == n { Label(name, systemImage: "checkmark") } else { Text(name) }
                 }
+            }
+            if !file.song.source.isTransposable {
+                Divider()
+                Button("Why this key? · Song history", systemImage: "questionmark.circle") { explainingKey = true }
             }
         } label: {
             Text(capo == 0 ? "Capo" : "Capo \(capo)")
@@ -756,6 +911,9 @@ struct SongView: View {
             Picker("Style", selection: $styleRaw) {
                 ForEach(ChartStyle.allCases) { Text($0.title).tag($0.rawValue) }
             }
+            Picker("Stage display (TV / projector)", selection: $stageModeRaw) {
+                ForEach(StageDisplayMode.allCases) { Text($0.title).tag($0.rawValue) }
+            }
             if file.originalURL != nil {
                 Divider()
                 Button("Show original", systemImage: "doc.text.magnifyingglass") { showOriginal = true }
@@ -769,9 +927,20 @@ struct SongView: View {
     private var phoneMoreMenu: some View {
         Menu {
             Button { editingInfo = true } label: {
-                Label("Tempo, click & pad… (\(tempoLabel))", systemImage: "slider.horizontal.3")
+                Label("Tempo, click, pad & track… (\(tempoLabel))", systemImage: "slider.horizontal.3")
+            }
+            if !preview && setID != nil {
+                Button("Find a song…", systemImage: "magnifyingglass") { findingSong = true }
             }
             if !preview {
+                Button(scroller.isRunning(file.id) ? "Stop scrolling" : "Scroll by itself",
+                       systemImage: scroller.isRunning(file.id) ? "pause.circle" : "arrow.down.circle") {
+                    scroller.toggle(songID: file.id, seconds: scrollSeconds)
+                }
+                if scroller.isRunning(file.id) {
+                    Button("Scroll faster", systemImage: "hare") { library.update(file.id) { $0.scrollSeconds = Int(scroller.adjust(0.9).rounded()) } }
+                    Button("Scroll slower", systemImage: "tortoise") { library.update(file.id) { $0.scrollSeconds = Int(scroller.adjust(1.1).rounded()) } }
+                }
                 Button(midi.audio.padOn ? "Stop the pad" : "Start the pad",
                        systemImage: midi.audio.padOn ? "stop.fill" : "waveform.circle") { midi.audio.togglePad() }
                 Button("Mixer…", systemImage: "slider.vertical.3") { showMixer = true }
@@ -819,6 +988,8 @@ struct SongView: View {
                     }
                 }
             }
+            Divider()
+            Button("Why this key? · Song history", systemImage: "questionmark.circle") { explainingKey = true }
         } label: {
             Text(currentKey.map { "Key: \($0.description)" } ?? "Key")
                 .font(.headline)

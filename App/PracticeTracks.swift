@@ -990,7 +990,7 @@ struct PracticeView: View {
                 }
                 if let clickProblem { Text(clickProblem).foregroundStyle(.red) }
             } footer: {
-                Text("A steady click at one tempo, lined up with the recording's drums (it splits the recording first if needed), starting from the tempo on the chart. A live recording that speeds up or drags will drift from it in places. If the accent is on the wrong beat, move beat 1. Set its level in the mix. It uses the click sound from Settings → Click & pad.")
+                Text("A steady click at one tempo, lined up with the recording's drums (it splits the recording first if needed), starting from the tempo on the chart. A live recording that speeds up or drags will drift from it in places. If the accent is on the wrong beat, move beat 1. Set its level in the mix. It uses the click sound from Settings → Click, pad & tracks.")
             }
         }
     }

@@ -99,7 +99,9 @@ public enum BuiltInProfiles {
             { "id": "clickStartStop", "title": "Click start / stop", "message": "action" },
             { "id": "tapTempo", "title": "Tap tempo", "message": "action" },
             { "id": "padOnOff", "title": "Pad on / off", "message": "action" },
-            { "id": "padEngage", "title": "Pad: change to the new key", "message": "action" }
+            { "id": "padEngage", "title": "Pad: change to the new key", "message": "action" },
+            { "id": "autoscroll", "title": "Autoscroll start / stop", "message": "action" },
+            { "id": "trackStartStop", "title": "Backing track play / stop", "message": "action" }
           ]
         }
         """,

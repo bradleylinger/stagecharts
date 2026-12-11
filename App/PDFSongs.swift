@@ -80,8 +80,58 @@ struct OriginalDocumentSheet: View {
 struct PDFKitView {
     let url: URL
     let command: MIDIController.Command?
+    /// Autoscroll: seconds for the whole document, and when to begin (nil: not scrolling).
+    var scroll: (seconds: Double, startsAt: Date)? = nil
+    var onScrolledToEnd: () -> Void = {}
+    /// Page down on the last page (opens the next song, when that's turned on).
+    var onPastEnd: (() -> Void)? = nil
 
-    final class Coordinator { var lastSeq = -1 }
+    final class Coordinator {
+        var lastSeq = -1
+        var timer: Timer?
+        var lastTick = Date()
+        var scroll: (seconds: Double, startsAt: Date)?
+        var onEnd: () -> Void = {}
+        weak var view: PDFView?
+
+        /// Moves the document down a little each frame while autoscroll is on.
+        func update(_ v: PDFView, scroll: (seconds: Double, startsAt: Date)?, onEnd: @escaping () -> Void) {
+            view = v
+            self.scroll = scroll
+            self.onEnd = onEnd
+            if scroll == nil { timer?.invalidate(); timer = nil; return }
+            guard timer == nil else { return }
+            lastTick = Date()
+            timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self] _ in self?.tick() }
+        }
+
+        private func tick() {
+            let now = Date(), dt = min(0.1, now.timeIntervalSince(lastTick))
+            lastTick = now
+            guard let scroll, let v = view, now >= scroll.startsAt else { return }
+            #if os(iOS)
+            guard let sv = v.subviews.compactMap({ $0 as? UIScrollView }).first else { return }
+            let end = sv.contentSize.height - sv.bounds.height + sv.adjustedContentInset.bottom
+            guard end > 0 else { onEnd(); return }
+            let y = min(end, sv.contentOffset.y + end / max(10, scroll.seconds) * dt)
+            sv.setContentOffset(CGPoint(x: sv.contentOffset.x, y: y), animated: false)
+            if y >= end - 0.5 { onEnd() }
+            #else
+            guard let sv = v.documentView?.enclosingScrollView, let doc = sv.documentView else { return }
+            let clip = sv.contentView
+            let end = doc.frame.height - clip.bounds.height
+            guard end > 0 else { onEnd(); return }
+            // Flipped document views count down from the top; others from the bottom.
+            let fromTop = doc.isFlipped ? clip.bounds.origin.y : end - clip.bounds.origin.y
+            let next = min(end, fromTop + end / max(10, scroll.seconds) * dt)
+            clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: doc.isFlipped ? next : end - next))
+            sv.reflectScrolledClipView(clip)
+            if next >= end - 0.5 { onEnd() }
+            #endif
+        }
+
+        deinit { timer?.invalidate() }
+    }
     /// Starts past the command already showing, so a PDF opens on its first page instead of replaying the last turn.
     func makeCoordinator() -> Coordinator { let c = Coordinator(); c.lastSeq = command?.seq ?? -1; return c }
 
@@ -101,7 +151,9 @@ struct PDFKitView {
         func go(_ i: Int) { if let p = doc.page(at: max(0, min(doc.pageCount - 1, i))) { v.go(to: p) } }
         let current = v.currentPage.map { doc.index(for: $0) } ?? 0
         switch command.action {
-        case .pageDown, .nextSection: go(current + 1)
+        case .pageDown, .nextSection:
+            if current >= doc.pageCount - 1, let onPastEnd { onPastEnd(); return }
+            go(current + 1)
         case .pageUp, .previousSection: go(current - 1)
         case .scrollTo(let f): go(Int((Double(doc.pageCount - 1) * f).rounded()))
         case .goToSection(let n): go(n - 1)
@@ -113,12 +165,18 @@ struct PDFKitView {
 #if os(iOS)
 extension PDFKitView: UIViewRepresentable {
     func makeUIView(context: Context) -> PDFView { let v = PDFView(); configure(v); return v }
-    func updateUIView(_ v: PDFView, context: Context) { configure(v); apply(v, context.coordinator) }
+    func updateUIView(_ v: PDFView, context: Context) {
+        configure(v); apply(v, context.coordinator)
+        context.coordinator.update(v, scroll: scroll, onEnd: onScrolledToEnd)
+    }
 }
 #else
 extension PDFKitView: NSViewRepresentable {
     func makeNSView(context: Context) -> PDFView { let v = PDFView(); configure(v); return v }
-    func updateNSView(_ v: PDFView, context: Context) { configure(v); apply(v, context.coordinator) }
+    func updateNSView(_ v: PDFView, context: Context) {
+        configure(v); apply(v, context.coordinator)
+        context.coordinator.update(v, scroll: scroll, onEnd: onScrolledToEnd)
+    }
 }
 #endif
 

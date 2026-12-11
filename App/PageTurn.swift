@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 
-/// How far Page up / Page down move the chart (Settings → Display). Used by MIDI, keyboard and the toolbar.
+/// How far Page up / Page down move the chart (Settings → Pedals & scrolling). Used by MIDI, keyboard and the toolbar.
 enum PageTurn: String, CaseIterable, Identifiable {
     case scroll, page
     var id: String { rawValue }

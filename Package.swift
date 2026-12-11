@@ -14,6 +14,7 @@ let package = Package(
         .library(name: "ProPresenterKit", targets: ["ProPresenterKit"]),
         .library(name: "AbletonLink", targets: ["AbletonLink"]),
         .executable(name: "chordpro", targets: ["chordpro"]),
+        .executable(name: "stagecharts-mcp", targets: ["StageChartsMCP"]),
     ],
     targets: [
         .target(name: "ChordProKit"),
@@ -43,6 +44,7 @@ let package = Package(
         .testTarget(name: "MigrationKitTests", dependencies: ["MigrationKit", "ChordProKit"]),
         .testTarget(name: "SwitcherKitTests", dependencies: ["SwitcherKit"], resources: [.copy("Fixtures")]),
         .executableTarget(name: "chordpro", dependencies: ["ChordProKit"]),
+        .executableTarget(name: "StageChartsMCP", dependencies: ["ChordProKit"]),
         .testTarget(name: "ChordProKitTests", dependencies: ["ChordProKit"]),
     ],
     cxxLanguageStandard: .cxx17

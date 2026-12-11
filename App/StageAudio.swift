@@ -18,15 +18,15 @@ enum ClickSound: String, CaseIterable, Identifiable {
     }
 }
 
-/// Where the click (and, later, the pad) go.
+/// Where the click, the pad and backing tracks go.
 enum AudioRouting: String, CaseIterable, Identifiable {
     case together, clickLeft, clickRight, outputs
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .together: return "Click and pad together (stereo)"
-        case .clickLeft: return "Click left, pad right"
-        case .clickRight: return "Click right, pad left"
+        case .together: return "Click, pad and tracks together (stereo)"
+        case .clickLeft: return "Click left, pad and tracks right"
+        case .clickRight: return "Click right, pad and tracks left"
         case .outputs: return "Separate outputs (audio interface)"
         }
     }
@@ -72,6 +72,17 @@ final class ClickRenderState: @unchecked Sendable {
     var clickChannel = 0                // first channel of the click's pair (outputs routing)
     var padChannel = 0                  // first channel of the pad's pair (outputs routing)
     var latencyHost: UInt64 = 0         // output latency, in host ticks (Link alignment)
+    // Backing track
+    var track: UnsafeMutableRawPointer? // Unmanaged<TrackBuffer>, kept alive by StageAudio
+    var trackPlaying = false
+    var trackPos: Double = 0            // frames into the track (fractional when its rate differs from the output's)
+    var trackGain: Float = 0.8
+    var trackChannel = 0                // first channel of the tracks' pair (outputs routing)
+    var trackFade: Float = 1
+    var trackFading = false
+    var trackFadeStep: Float = 0
+    var trackClock = false              // the click follows the track's beats
+    var trackFirstBeat: Double = 0      // seconds into the track of beat 1
     // Render state
     var beat: Double = 0
     var lastBeat = Int.min
@@ -133,6 +144,21 @@ final class StageAudio: ObservableObject {
     @Published private(set) var pendingKey: Key?
     /// The sounding key of the song on screen (after transpose; capo doesn't change it).
     @Published private(set) var songKey: Key?
+    /// The song whose backing track is loaded (the one on screen), whether it's decoded, playing, and how long.
+    @Published private(set) var trackSongID: String?
+    @Published private(set) var trackReady = false
+    @Published private(set) var trackPlaying = false
+    @Published private(set) var trackDuration: Double = 0
+    /// Where the track is (for the toolbar button).
+    let trackClock = TrackClock()
+    private var trackCache: [URL: TrackBuffer] = [:]
+    private var currentTrack: (songID: String, url: URL, options: TrackOptions)?
+    private var loadingTrack: URL?
+    /// The click was started by the track (so it stops with it).
+    private var clickFromTrack = false
+    private var playingTrackSong: String?
+    /// Sample rate the engine renders at (0 until it's connected).
+    private var renderRate: Double = 0
 
     // MARK: Settings (this device only: audio hardware differs per machine)
 
@@ -161,6 +187,9 @@ final class StageAudio: ObservableObject {
     @Published var padFade: Double { didSet { save(padFade, "padFade"); pad.fadeSeconds = padFade } }
     /// A new song's key waits for Engage (a switch or the pad button) instead of changing as the song opens.
     @Published var padWaits: Bool { didSet { save(padWaits, "padWaits"); if !padWaits, let k = pendingKey { setPadKey(k) } } }
+    @Published var trackVolume: Double { didSet { save(trackVolume, "trackVolume"); state.trackGain = Float(trackVolume) } }
+    /// First output of the backing tracks' pair, for the outputs routing.
+    @Published var trackOutput: Int { didSet { save(trackOutput, "trackOutput"); state.trackChannel = trackOutput - 1 } }
     #if os(macOS)
     /// The output device's UID; empty = the Mac's default output.
     @Published var deviceUID: String { didSet { save(deviceUID, "audioDeviceUID"); rebuild() } }
@@ -184,6 +213,8 @@ final class StageAudio: ObservableObject {
         padChord = PadChord(rawValue: d.string(forKey: "padChord") ?? "") ?? .open
         padFade = d.object(forKey: "padFade") as? Double ?? 4
         padWaits = d.bool(forKey: "padWaits")
+        trackVolume = d.object(forKey: "trackVolume") as? Double ?? 0.85
+        trackOutput = d.object(forKey: "trackOutput") as? Int ?? 1
         #if os(macOS)
         deviceUID = d.string(forKey: "audioDeviceUID") ?? ""
         #endif
@@ -191,13 +222,14 @@ final class StageAudio: ObservableObject {
         state.padChannel = padOutput - 1
         state.sound = sound; state.volume = Float(volume); state.accent = accent
         state.routing = routing; state.clickChannel = clickOutput - 1
+        state.trackGain = Float(trackVolume); state.trackChannel = trackOutput - 1
         NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.rebuild() }
         }
         #if os(iOS)
         NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] n in
             let began = (n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap(AVAudioSession.InterruptionType.init) == .began
-            Task { @MainActor in if began { self?.stop() } }
+            Task { @MainActor in if began { self?.stop(); self?.stopTrack() } }
         }
         #endif
     }
@@ -268,8 +300,9 @@ final class StageAudio: ObservableObject {
     func stop() {
         state.running = false
         running = false
+        clickFromTrack = false
         beatInBar = 0
-        if !padOn { ticker?.invalidate(); ticker = nil }
+        if !padOn && !trackPlaying { ticker?.invalidate(); ticker = nil }
         releaseEngineWhenQuiet()
     }
 
@@ -280,8 +313,8 @@ final class StageAudio: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
             guard let self else { return }
             self.releaseScheduled = false
-            guard !self.running, !self.padOn else { return }
-            if self.pad.audible { self.releaseEngineWhenQuiet(); return }
+            guard !self.running, !self.padOn, !self.trackPlaying else { return }
+            if self.pad.audible || self.state.trackPlaying { self.releaseEngineWhenQuiet(); return }
             self.engine.stop()
             #if os(iOS)
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
@@ -307,7 +340,7 @@ final class StageAudio: ObservableObject {
         pad.on = false
         padOn = false
         pendingKey = nil
-        if !running { ticker?.invalidate(); ticker = nil }
+        if !running && !trackPlaying { ticker?.invalidate(); ticker = nil }
         releaseEngineWhenQuiet()
     }
 
@@ -442,6 +475,127 @@ final class StageAudio: ObservableObject {
         }
         if isLinked, abs(link.tempo - bpm) > 0.01 { bpm = link.tempo }
         if running && !state.running { stop() }       // a count-in finished
+        if trackPlaying {
+            if state.trackPlaying, let raw = state.track {
+                let t = Unmanaged<TrackBuffer>.fromOpaque(raw).takeUnretainedValue()
+                let p = state.trackPos / t.rate
+                if Int(p * 4) != Int(trackClock.position * 4) { trackClock.position = p }
+            } else {
+                trackEnded()                           // played to the end
+            }
+        }
+    }
+
+    // MARK: Backing track
+
+    /// The song on screen and its backing track (nil: it has none). Decodes it ahead so it starts at once.
+    /// Another song opening fades out a track that's playing.
+    func setTrack(songID: String, url: URL?, options: TrackOptions) {
+        if trackPlaying, playingTrackSong != songID { stopTrack(fade: 2) }
+        trackSongID = songID
+        guard let url else {
+            currentTrack = nil; trackReady = false; trackDuration = 0
+            return
+        }
+        currentTrack = (songID, url, options)
+        if let b = trackCache[url] {
+            trackReady = true; trackDuration = b.seconds
+            return
+        }
+        trackReady = false; trackDuration = 0
+        guard loadingTrack != url else { return }
+        loadingTrack = url
+        let rate = outputRate
+        Task { [weak self] in
+            let result = await Task.detached(priority: .userInitiated) { Result { try TrackBuffer.load(url, rate: rate) } }.value
+            guard let self else { return }
+            if self.loadingTrack == url { self.loadingTrack = nil }
+            switch result {
+            case .success(let b):
+                self.trackCache[url] = b
+                self.trimTracks()
+                if self.currentTrack?.url == url { self.trackReady = true; self.trackDuration = b.seconds }
+            case .failure(let error):
+                if self.currentTrack?.url == url { self.problem = "Couldn't play the backing track: \(error.localizedDescription)." }
+            }
+        }
+    }
+
+    func toggleTrack() { trackPlaying ? stopTrack() : startTrack() }
+
+    /// Plays the song's backing track from the top (and the click with it, if the song says so).
+    func startTrack() {
+        guard let c = currentTrack else { problem = "This song has no backing track."; return }
+        guard let buffer = trackCache[c.url] else { problem = "The backing track is still loading."; return }
+        guard startEngine() else { return }
+        problem = nil
+        state.trackPlaying = false
+        state.track = Unmanaged.passUnretained(buffer).toOpaque()
+        state.trackPos = 0
+        state.trackFade = 1
+        state.trackFading = false
+        state.trackGain = Float(trackVolume)
+        state.trackFirstBeat = c.options.firstBeat
+        state.trackClock = c.options.click
+        if c.options.click {
+            updateLinked()
+            state.bpm = bpm
+            state.beatsPerBar = beatsPerBar
+            state.stopAfterBeats = length == .countIn ? max(1, countInBars) * beatsPerBar : 0
+            state.lastBeat = Int(floor(-c.options.firstBeat * bpm / 60 - 1e-9))
+            state.clicksPlayed = 0
+            state.voiceAge = .max
+            state.running = true
+            running = true
+            clickFromTrack = true
+        }
+        state.trackPlaying = true
+        trackPlaying = true
+        playingTrackSong = c.songID
+        trackClock.position = 0
+        if ticker == nil { startTicker() }
+        if c.options.scroll {
+            AutoScroller.shared.start(songID: c.songID, seconds: max(10, buffer.seconds - c.options.firstBeat),
+                                      wait: c.options.firstBeat, withTrack: true)
+        }
+    }
+
+    /// Stops the track, fading over `fade` seconds (a short fade so it doesn't click).
+    func stopTrack(fade: Double = 0.15) {
+        guard trackPlaying else { return }
+        state.trackFadeStep = Float(1 / (max(0.01, fade) * (renderRate > 0 ? renderRate : 48_000)))
+        state.trackFading = true
+        trackEnded()
+    }
+
+    private func trackEnded() {
+        trackPlaying = false
+        state.trackClock = false
+        if clickFromTrack { stop() }
+        if let id = playingTrackSong { AutoScroller.shared.trackStopped(songID: id) }
+        playingTrackSong = nil
+        if !running && !padOn { ticker?.invalidate(); ticker = nil }
+        releaseEngineWhenQuiet()
+    }
+
+    /// Keeps the current song's track and the one playing; frees the rest.
+    private func trimTracks() {
+        let playing = state.track
+        for (url, b) in trackCache where url != currentTrack?.url {
+            if Unmanaged.passUnretained(b).toOpaque() == playing { continue }
+            trackCache[url] = nil
+        }
+    }
+
+    /// The output's sample rate (tracks are decoded at it).
+    private var outputRate: Double {
+        if renderRate > 0 { return renderRate }
+        #if os(iOS)
+        let r = AVAudioSession.sharedInstance().sampleRate
+        #else
+        let r = engine.outputNode.outputFormat(forBus: 0).sampleRate
+        #endif
+        return r > 0 ? r : 48_000
     }
 
     // MARK: Engine
@@ -504,6 +658,7 @@ final class StageAudio: ObservableObject {
         let hw = engine.outputNode.outputFormat(forBus: 0)
         let channels = max(2, Int(hw.channelCount))
         let rate = hw.sampleRate > 0 ? hw.sampleRate : 48000
+        renderRate = rate
         let format: AVAudioFormat
         if channels > 2, let layout = AVAudioChannelLayout(layoutTag: kAudioChannelLayoutTag_DiscreteInOrder | UInt32(channels)) {
             format = AVAudioFormat(standardFormatWithSampleRate: rate, channelLayout: layout)
@@ -540,11 +695,19 @@ final class StageAudio: ObservableObject {
             memset(p, 0, Int(b.mDataByteSize))
         }
         guard buffers.count >= 2 else { return }
+        // Where the track is at the start of this buffer (the click follows it, when it's started with the track).
+        var trackSeconds: Double?
+        if s.trackPlaying, s.trackClock, let raw = s.track {
+            trackSeconds = s.trackPos / Unmanaged<TrackBuffer>.fromOpaque(raw).takeUnretainedValue().rate
+        }
         if pad.on || pad.audible { mixPad(s, pad: pad, frames: frames, rate: rate, buffers: buffers) }
+        if s.trackPlaying { mixTrack(s, frames: frames, rate: rate, buffers: buffers) }
         guard s.running else { return }
         var beat = s.beat
         var tempo = s.bpm
-        if s.linked {
+        if let trackSeconds {
+            beat = (trackSeconds - s.trackFirstBeat) * tempo / 60
+        } else if s.linked {
             let l = link.audioBeat(host: host &+ s.latencyHost, quantum: Double(s.beatsPerBar))
             beat = l.beat; tempo = l.tempo
             if s.lastBeat == Int.min { s.lastBeat = Int(floor(beat)) }    // first click on the next beat
@@ -616,6 +779,37 @@ final class StageAudio: ObservableObject {
     #endif
 
     #if DEBUG
+    /// Testing: renders a backing track (and the click started with it) offline. Returns each click's start (sample
+    /// index), peaks per channel for the click alone and the track alone, and whether the track stopped at its end.
+    static func debugTrackRender(_ track: TrackBuffer, bpm: Double, firstBeat: Double, routing: AudioRouting,
+                                 seconds: Double, link: LinkSession) -> (onsets: [Int], peaks: [Float], ended: Bool) {
+        let s = ClickRenderState()
+        s.routing = routing; s.bpm = bpm; s.beatsPerBar = 4; s.volume = 1
+        s.track = Unmanaged.passUnretained(track).toOpaque()
+        s.trackPos = 0; s.trackGain = 1; s.trackClock = true; s.trackFirstBeat = firstBeat
+        s.lastBeat = Int(floor(-firstBeat * bpm / 60 - 1e-9))
+        s.running = true; s.trackPlaying = true
+        let rate = 48000.0, frames = 480
+        var onsets: [Int] = [], peaks = [Float](repeating: 0, count: 2)
+        let bufs = (0..<2).map { _ in UnsafeMutablePointer<Float>.allocate(capacity: frames) }
+        defer { bufs.forEach { $0.deallocate() } }
+        let abl = AudioBufferList.allocate(maximumBuffers: 2)
+        defer { free(abl.unsafeMutablePointer) }
+        for block in 0..<Int(seconds * rate) / frames {
+            for c in 0..<2 { abl[c] = AudioBuffer(mNumberChannels: 1, mDataByteSize: UInt32(frames * 4), mData: bufs[c]) }
+            let before = s.clickCount
+            render(s, pad: PadSynth(), link: link, host: mach_absolute_time(), frames: frames, rate: rate, buffers: abl)
+            if s.clickCount != before {
+                // the click's first sample in this block: the first big jump on the click's side
+                let side = routing == .clickRight ? 1 : 0
+                let i = (1..<frames).first { f in abs(bufs[side][f] - bufs[side][f - 1]) > 0.05 } ?? 0
+                onsets.append(block * frames + i)
+            }
+            for c in 0..<2 { for f in 0..<frames { peaks[c] = max(peaks[c], abs(bufs[c][f])) } }
+        }
+        return (onsets, peaks, !s.trackPlaying)
+    }
+
     /// Testing: runs the real engine silently for a moment; returns (running, clicks, channels, problem).
     func debugSilentRun() async -> String {
         start()
@@ -652,6 +846,38 @@ final class StageAudio: ObservableObject {
             }
             done += n
         }
+    }
+
+    /// Adds the backing track: stereo on its pair, or summed to the side opposite the click. Plays through to the
+    /// end (or a fade-out), then marks itself stopped.
+    nonisolated private static func mixTrack(_ s: ClickRenderState, frames: Int, rate: Double,
+                                             buffers: UnsafeMutableAudioBufferListPointer) {
+        guard let raw = s.track else { s.trackPlaying = false; return }
+        let t = Unmanaged<TrackBuffer>.fromOpaque(raw).takeUnretainedValue()
+        let step = t.rate / rate, last = t.frames - 1, sm = t.samples
+        let gain = s.trackGain * s.trackGain / 32_768
+        func out(_ c: Int) -> UnsafeMutablePointer<Float> { buffers[c].mData!.assumingMemoryBound(to: Float.self) }
+        var pos = s.trackPos
+        var fade = s.trackFade
+        let split = s.routing == .clickLeft || s.routing == .clickRight
+        let first = s.routing == .outputs && buffers.count > 2 ? max(0, min(buffers.count - 2, s.trackChannel)) : 0
+        let l = out(split ? (s.routing == .clickLeft ? 1 : 0) : first)
+        let r = out(split ? (s.routing == .clickLeft ? 1 : 0) : first + 1)
+        for i in 0..<frames {
+            let idx = Int(pos)
+            if idx >= last { s.trackPlaying = false; break }
+            if s.trackFading {
+                fade -= s.trackFadeStep
+                if fade <= 0 { s.trackPlaying = false; fade = 0; break }
+            }
+            let frac = Float(pos - Double(idx)), a = idx * 2
+            let lv = (Float(sm[a]) + (Float(sm[a + 2]) - Float(sm[a])) * frac) * gain * fade
+            let rv = (Float(sm[a + 1]) + (Float(sm[a + 3]) - Float(sm[a + 1])) * frac) * gain * fade
+            if split { l[i] += (lv + rv) * 0.7 } else { l[i] += lv; r[i] += rv }
+            pos += step
+        }
+        s.trackPos = pos
+        s.trackFade = fade
     }
 
     /// The two channels the click plays on.

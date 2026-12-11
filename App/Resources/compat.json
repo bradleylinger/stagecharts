@@ -1,0 +1,19 @@
+{
+  "updated": "2026-12-10",
+  "about": "Which iPadOS / iOS / macOS versions StageCharts has been checked on. Edit this file in the GitHub repo: the app reads the latest copy each day, so a notice can go out without a new release. status: ok (checked, fine), issue (a known problem: say what in note, and what to do), untested. version matches the most specific entry: \"26\" covers 26.x, \"26.6.1\" only that one. notices are shown once to everyone on that system (id must be unique).",
+  "systems": [
+    {
+      "os": "iOS",
+      "version": "26",
+      "status": "ok",
+      "note": "StageCharts is built and checked on iPadOS and iOS 26."
+    },
+    {
+      "os": "macOS",
+      "version": "26",
+      "status": "ok",
+      "note": "StageCharts is built and checked on macOS 26."
+    }
+  ],
+  "notices": []
+}

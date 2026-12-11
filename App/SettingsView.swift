@@ -18,7 +18,6 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage("chartStyle") private var styleRaw = ChartStyle.classic.rawValue
     @AppStorage("chartColumns") private var columnsRaw = ChartColumns.auto.rawValue
-    @AppStorage(PageTurn.storageKey) private var pageTurnRaw = PageTurn.scroll.rawValue
     var showsDoneButton = true
     /// Which pages: the app's preferences (Settings), or the Rig workspace's devices, song rules and MIDI.
     var scope: Scope = .preferences
@@ -28,17 +27,26 @@ struct SettingsView: View {
 
     @State private var showCCLIReport = false
     @AppStorage("chordTapHelp") private var chordTapHelp = true
+    @AppStorage("tapHidesToolbar") private var tapHidesToolbar = true
+    @AppStorage("nextUpLarge") private var nextUpLarge = false
+    @AppStorage("alphabetIndexLarge") private var alphabetIndexLarge = true
     @AppStorage(DeviceRole.key) private var deviceRole = DeviceRole.lead.rawValue
     @AppStorage(TuningSetting.key) private var guitarTuning = GuitarTuning.standard.name
 
     // MARK: Categories
 
     enum Category: String, CaseIterable, Identifiable, Hashable {
-        case display, library, songs, planningCenter, band, mapping, rules, tempo, audio, helix, morningstar, backingTracks, mixer, switchers, proPresenter, connections, monitor, map, rig
+        case help, display, pedals, stageDisplay, webViewer, osUpdates, claudeMCP, library, songs, planningCenter, band, mapping, rules, tempo, audio, helix, morningstar, backingTracks, mixer, switchers, proPresenter, connections, monitor, map, rig
         var id: String { rawValue }
         var title: String {
             switch self {
+            case .help: return "Help & questions"
             case .display: return "Display"
+            case .pedals: return "Pedals & scrolling"
+            case .stageDisplay: return "Stage display (TV)"
+            case .webViewer: return "Band on the web"
+            case .osUpdates: return OSUpdates.settingsTitle
+            case .claudeMCP: return "Claude (MCP)"
             case .band: return "Band"
             case .library: return "Library & sync"
             case .songs: return "SongSelect & AI"
@@ -54,14 +62,20 @@ struct SettingsView: View {
             case .rig: return "Rig: export & import"
             case .connections: return "MIDI ports & routes"
             case .tempo: return "Tempo sync"
-            case .audio: return "Click & pad"
+            case .audio: return "Click, pad & tracks"
             case .monitor: return "MIDI monitor"
             case .map: return "MIDI overview"
             }
         }
         var icon: String {
             switch self {
+            case .help: return "questionmark.circle.fill"
             case .display: return "textformat.size"
+            case .pedals: return "shoeprints.fill"
+            case .stageDisplay: return "tv"
+            case .webViewer: return "globe"
+            case .osUpdates: return "arrow.triangle.2.circlepath.circle"
+            case .claudeMCP: return "sparkles"
             case .band: return "person.3.fill"
             case .library: return "externaldrive.fill.badge.icloud"
             case .songs: return "music.note.list"
@@ -84,7 +98,13 @@ struct SettingsView: View {
         }
         var color: Color {
             switch self {
+            case .help: return .blue
             case .display: return .gray
+            case .pedals: return .orange
+            case .stageDisplay: return .indigo
+            case .webViewer: return .teal
+            case .osUpdates: return .gray
+            case .claudeMCP: return .orange
             case .band: return .green
             case .library: return .blue
             case .songs: return .purple
@@ -108,9 +128,15 @@ struct SettingsView: View {
         /// Extra words the search matches.
         var keywords: String {
             switch self {
-            case .display: return "chart style columns theme text chord diagram guitar piano fingering tap page turn up down pedal scroll"
+            case .display: return "chart style columns theme text chord diagram guitar piano fingering tap sunlight bright outdoor contrast bold toolbar hide menu bar next song bar a-z index alphabet letters"
+            case .claudeMCP: return "claude mcp ai assistant desktop code connect server model context protocol plan set chat"
+            case .help: return "help how do i question ask guide manual tutorial support faq"
+            case .osUpdates: return "ipados ios macos update software update safe tested compatible new version upgrade automatic updates"
+            case .webViewer: return "web browser android windows pc chromebook laptop phone bandmates band follow share qr code wifi network viewer without app"
+            case .stageDisplay: return "stage display tv projector screen hdmi airplay apple tv external monitor floor wedge teleprompter prompter lyrics audience room mirror second display"
+            case .pedals: return "pedal pedals page turner airturn pageflip donner coda keyboard arrow keys page up down turn bump twice double bounce autoscroll auto scroll scrolling speed bluetooth reconnect disconnected test next song end"
             case .band: return "follow lead leader followers ipads scrolling"
-            case .library: return "google drive sync folder icloud dropbox ccli report usage"
+            case .library: return "google drive sync folder icloud dropbox ccli report usage backup backups restore history undo"
             case .planningCenter: return "planning center pco services plans schedule set list import sync keys order church"
             case .songs: return "songselect import upgrade downloads ai convert claude photo scan api key"
             case .helix: return DeviceKind.helix.keywords
@@ -124,14 +150,14 @@ struct SettingsView: View {
             case .rig: return "rig export import backup template setup devices profile"
             case .connections: return "network session inputs usb bluetooth routes thru pass channel ableton audio midi setup"
             case .tempo: return "midi clock send receive pass through ableton link bpm start stop"
-            case .audio: return "click metronome count in tap tempo pad audio output headphones in-ears left right channel interface background"
+            case .audio: return "click metronome count in tap tempo pad audio output headphones in-ears left right channel interface background backing track tracks mp3 playback airpods spotify"
             case .monitor: return "log messages debug routing map activity routes sent received"
             case .map: return "rig reference document mappings ableton playback mc8 morningstar channels cc chart"
             }
         }
         var section: String {
             switch self {
-            case .display, .library, .songs, .planningCenter, .band, .tempo, .audio: return "General"
+            case .help, .display, .pedals, .stageDisplay, .webViewer, .osUpdates, .claudeMCP, .library, .songs, .planningCenter, .band, .tempo, .audio: return "General"
             case .helix, .morningstar, .backingTracks, .mixer, .switchers, .proPresenter: return "Devices"
             case .mapping, .rules, .connections, .monitor, .map, .rig: return "MIDI"
             }
@@ -139,7 +165,13 @@ struct SettingsView: View {
         /// Where the page lives: Settings or the Rig workspace. (Production → Setup shows the mixer and switcher pages too.)
         var scope: Scope? {
             switch self {
-            case .display, .library, .songs, .planningCenter, .band, .tempo, .audio: return .preferences
+            case .help, .display, .pedals, .stageDisplay, .webViewer, .osUpdates, .library, .songs, .planningCenter, .band, .tempo, .audio: return .preferences
+            case .claudeMCP:
+                #if os(macOS)
+                return .preferences
+                #else
+                return nil
+                #endif
             case .helix, .morningstar, .backingTracks, .mixer, .switchers, .proPresenter, .mapping, .rules, .connections, .monitor, .map, .rig: return .rig
             }
         }
@@ -331,11 +363,15 @@ struct SettingsView: View {
                     }
                 }
                 Section {
-                    Picker("Page up / down", selection: $pageTurnRaw) {
-                        ForEach(PageTurn.allCases) { Text($0.title).tag($0.rawValue) }
-                    }
+                    #if os(iOS)
+                    Toggle("Tapping the chart hides the toolbar", isOn: $tapHidesToolbar)
+                    #endif
+                    Toggle("Large next-song bar", isOn: $nextUpLarge)
+                    Toggle("Large A–Z index", isOn: $alphabetIndexLarge)
+                } header: {
+                    Text("On stage")
                 } footer: {
-                    Text("For a foot pedal, MIDI or the keyboard's Page Up/Down. A whole page moves a full screen and keeps the last line at the top so you don't lose your place.")
+                    Text("Sunlight style (above) makes the words and chords heavier for a bright stage. Turn off hiding the toolbar if it disappears when you don't mean it to. The next-song bar is at the bottom of a chart in a set; the A–Z index is beside long song lists.")
                 }
                 Section {
                     Toggle("Tap a chord to see how to play it", isOn: $chordTapHelp)
@@ -347,12 +383,29 @@ struct SettingsView: View {
                 } footer: {
                     Text("Shows a guitar chord box (with other shapes up the neck) or a piano keyboard. Turn off if you tap the chart to hide the toolbar during a set. Chord boxes use the guitar tuning above; a song can choose its own with a {tuning: DADGAD} line (a tuning name like Drop D or Open G, or six notes low to high).")
                 }
+            case .help:
+                HelpSections()
+            case .pedals:
+                PedalSettingsSections()
+            case .stageDisplay:
+                StageDisplaySettingsSections()
+            case .webViewer:
+                WebViewerSettingsSections()
+            case .osUpdates:
+                OSUpdateSettingsSections()
+            case .claudeMCP:
+                #if os(macOS)
+                ClaudeMCPSections()
+                #else
+                EmptyView()
+                #endif
             case .band:
                 bandSection
             case .library:
                 GoogleDriveSection()
                 // The folder option is for iCloud Drive / Dropbox users; hidden while Google sync is on.
                 if !googleAuth.isSignedIn { librarySection }
+                BackupsSection()
                 Section {
                     Button("CCLI usage report…") { showCCLIReport = true }
                 } header: {

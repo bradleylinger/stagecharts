@@ -231,6 +231,8 @@ struct MigrationSheet: View {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             do {
+                // Whatever it brings in, the library as it was is a backup away.
+                LibraryBackups.shared.backUpNow(reason: "Before moving from \(source.name)")
                 let report = try await source.run(url, into: library) { p in phase = .running(p) }
                 phase = .done(report)
                 #if DEBUG

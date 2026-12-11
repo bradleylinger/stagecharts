@@ -1,6 +1,11 @@
 import Foundation
 import ChordProKit
 import StageMIDI
+import MigrationKit
+import PDFKit
+#if os(iOS)
+import UIKit
+#endif
 
 /// A song file on disk plus its parsed form.
 struct SongFile: Identifiable {
@@ -23,10 +28,13 @@ struct SongSettings: Codable, Equatable {
     var partShifts: [String: Int] = [:]   // practice part label → semitones above the recording's key it's in
     var leadVocal: Int? = nil             // console channel of the song's usual leader (last chosen in a set)
     var proPresenterName: String? = nil   // the ProPresenter presentation that is this song, when its name isn't the title
+    var keySet: KeyStamp? = nil           // who last changed the key or capo, where and when ("Why this key?")
+    var scrollSeconds: Int? = nil         // autoscroll: seconds from the top of the chart to the bottom (nil = worked out)
+    var track: TrackOptions? = nil        // the backing track's options (the file is in Recordings/<song>/)
 
     init() {}
 
-    enum CodingKeys: String, CodingKey { case semitones, capo, fontScale, notes, tempo, midiTrigger, midiProgram, audio, recordingKey, partShifts, leadVocal, proPresenterName }
+    enum CodingKeys: String, CodingKey { case semitones, capo, fontScale, notes, tempo, midiTrigger, midiProgram, audio, recordingKey, partShifts, leadVocal, proPresenterName, keySet, scrollSeconds, track }
 
     init(from decoder: Decoder) throws {   // tolerate settings files from older versions
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -41,6 +49,9 @@ struct SongSettings: Codable, Equatable {
         partShifts = (try? c.decodeIfPresent([String: Int].self, forKey: .partShifts)) ?? [:]
         leadVocal = try? c.decodeIfPresent(Int.self, forKey: .leadVocal)
         proPresenterName = try? c.decodeIfPresent(String.self, forKey: .proPresenterName)
+        keySet = try? c.decodeIfPresent(KeyStamp.self, forKey: .keySet)
+        scrollSeconds = try? c.decodeIfPresent(Int.self, forKey: .scrollSeconds)
+        track = try? c.decodeIfPresent(TrackOptions.self, forKey: .track)
         if midiTrigger == nil, let p = try c.decodeIfPresent(Int.self, forKey: .midiProgram) {
             midiTrigger = MIDITrigger(.programChange, p)
         }
@@ -59,6 +70,41 @@ struct SongSettings: Codable, Equatable {
         if !partShifts.isEmpty { try c.encode(partShifts, forKey: .partShifts) }
         try c.encodeIfPresent(leadVocal, forKey: .leadVocal)
         try c.encodeIfPresent(proPresenterName, forKey: .proPresenterName)
+        try c.encodeIfPresent(keySet, forKey: .keySet)
+        try c.encodeIfPresent(scrollSeconds, forKey: .scrollSeconds)
+        if let track, track != TrackOptions() { try c.encode(track, forKey: .track) }
+    }
+}
+
+/// Who last changed a song's (or a set's copy of a song's) key or capo, on which device and when. Saved with the
+/// song, so every device can answer "why is this song in this key?".
+struct KeyStamp: Codable, Hashable {
+    var by: String          // the device's name
+    var at: Date
+    var how: String         // a ChangeSource raw value
+
+    var source: ChangeSource { ChangeSource(rawValue: how) ?? .you }
+
+    /// "Changed by you on Brad's iPad, Tue 9 Dec at 14:03".
+    var sentence: String {
+        let when = at.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute())
+        return "\(source.phrase) on \(by), \(when)"
+    }
+}
+
+/// What made a change to a song's key or capo.
+enum ChangeSource: String {
+    case you, upgrade, planningCenter, onSong, restore, mcp
+
+    var phrase: String {
+        switch self {
+        case .you: return "Changed by you"
+        case .upgrade: return "Adjusted to keep the key the band plays in when the chart was replaced by a better version"
+        case .planningCenter: return "Set from the key planned in Planning Center"
+        case .onSong: return "Brought in from OnSong"
+        case .restore: return "Restored from a backup"
+        case .mcp: return "Changed by Claude (through the StageCharts MCP server)"
+        }
     }
 }
 
@@ -74,8 +120,13 @@ final class SongLibrary: ObservableObject {
     /// Pencil markings (see ChartInk.swift); bumped when they change so charts redraw.
     let inkCache = InkCache()
     @Published var inkRevision = 0
+    /// What the key and capo changes being made now come from (stamped on the song or set item).
+    private(set) var changeSource: ChangeSource = .you
+    /// Set when song-settings.json or setlists.json couldn't be read: they aren't saved over until it's sorted out
+    /// (a damaged or half-synced file would otherwise be replaced by an empty one, losing every key and set list).
+    private(set) var unreadable: Set<String> = []
 
-    static let extensions: Set<String> = ["chordpro", "cho", "crd", "chopro", "pro", "txt"]
+    nonisolated static let extensions: Set<String> = ["chordpro", "cho", "crd", "chopro", "pro", "txt"]
 
     /// Library root: this device's storage, or a folder the user picked (e.g. in Google Drive).
     @Published private(set) var base: URL
@@ -113,8 +164,26 @@ final class SongLibrary: ObservableObject {
         reloadAll()
     }
 
+    /// When each part of the library was last read or written here (to notice changes made by something else, like
+    /// Claude through the MCP server): settings, set lists, the Songs folder.
+    private var stamps: [String] = ["", "", ""]
+
+    private func modified(_ u: URL) -> String {
+        ((try? u.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate?.timeIntervalSince1970).map { "\($0)" } ?? "-"
+    }
+
+    /// Re-reads what changed on disk since it was read here (called when the app comes to the front).
+    func reloadIfChangedOnDisk() {
+        var changed = false
+        if modified(settingsURL) != stamps[0] { loadSettings(); stamps[0] = modified(settingsURL); changed = true }
+        if modified(setListsURL) != stamps[1] { loadSetLists(); stamps[1] = modified(setListsURL); changed = true }
+        if modified(folder) != stamps[2] { reload(); changed = true }
+        if changed { onLocalChange?() }       // Google Drive sync passes the change on
+    }
+
     /// Re-reads songs, settings and set lists (e.g. after another device changed the shared folder).
     func reloadAll() {
+        defer { stamps[0] = modified(settingsURL); stamps[1] = modified(setListsURL) }
         inkCache.value = [:]
         inkRevision += 1
         loadSettings()
@@ -134,6 +203,7 @@ final class SongLibrary: ObservableObject {
         guard url.startAccessingSecurityScopedResource() || FileManager.default.isReadableFile(atPath: url.path) else {
             throw CocoaError(.fileReadNoPermission)
         }
+        LibraryBackups.shared.backUpNow(reason: "Before moving the library to “\(url.lastPathComponent)”")
         let fm = FileManager.default
         let target = url.appendingPathComponent("Songs", isDirectory: true)
         let targetPDF = target.appendingPathComponent("PDF", isDirectory: true)
@@ -181,6 +251,7 @@ final class SongLibrary: ObservableObject {
     /// Used when switching from a Drive-for-Desktop folder to built-in Google Drive sync.
     func moveToDeviceStorage() {
         guard usesCustomFolder else { return }
+        LibraryBackups.shared.backUpNow(reason: "Before moving the library onto this device")
         let fm = FileManager.default
         let dest = Self.deviceBase.appendingPathComponent("Songs", isDirectory: true)
         let destPDF = dest.appendingPathComponent("PDF", isDirectory: true)
@@ -219,6 +290,7 @@ final class SongLibrary: ObservableObject {
     // MARK: Songs
 
     func reload() {
+        defer { stamps[2] = modified(folder) }
         let fm = FileManager.default
         var urls: [URL] = []
         Self.coordinate(readingAt: folder) { u in
@@ -275,9 +347,10 @@ final class SongLibrary: ObservableObject {
     /// upgrades that song in place; a PDF never replaces a ChordPro version.
     /// Returns a short summary. `silent` = don't show the import alert (automatic imports use a toast).
     @discardableResult
-    func importFiles(_ urls: [URL], silent: Bool = false) -> String? {
+    func importFiles(_ urls: [URL], silent: Bool = false, announceAdded: Bool = false) -> String? {
         var failures: [String] = [], upgraded: [String] = [], keptChordPro: [String] = [], alreadyHave: [String] = []
-        var added: [String] = []
+        var added: [String] = [], replaced: [String] = [], documents: [String] = []
+        var backedUp = false
         for url in urls {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
@@ -285,23 +358,51 @@ final class SongLibrary: ObservableObject {
                 let ext = url.pathExtension.lowercased()
                 if ext == "stageset" { try importSetBundle(url); continue }
 
-                let raw: String
+                let fileTitle = url.deletingPathExtension().lastPathComponent
+                var raw: String
                 var name: String
-                if ext == "pdf" {
-                    raw = try PDFChordSheetImporter.chordPro(fromPDF: url)
-                    guard !ChordProSong(raw).sections.isEmpty else {
-                        throw NSError(domain: "StageCharts", code: 1, userInfo: [NSLocalizedDescriptionKey:
-                            "unsupported PDF layout – re-download it from SongSelect"])
-                    }
+                if ext == "pdf", let songSelect = try? PDFChordSheetImporter.chordPro(fromPDF: url), !ChordProSong(songSelect).sections.isEmpty {
+                    // A SongSelect chord sheet: a transposable chart.
+                    raw = songSelect
                     let title = ChordProSong(raw).title
                     name = title.components(separatedBy: CharacterSet(charactersIn: "/\\:?%*|\"<>")).joined(separator: "-") + ".chordpro"
                     keepOriginalPDF(url)
+                } else if ["doc", "docx", "rtf", "rtfd"].contains(ext), let text = DocumentConversion.documentText(url),
+                          let chart = Self.chartFromText(text, title: fileTitle) {
+                    // A Word / RTF chart with chords over the words: transposable, with the document kept as its original.
+                    raw = chart
+                    if case let (pdf?, kind, _) = DocumentConversion.pdf(from: url) {
+                        let docName = uniqueFileName(ChordProSong(raw).title, ext: "pdf", in: pdfFolder)
+                        try? FileManager.default.createDirectory(at: pdfFolder, withIntermediateDirectories: true)
+                        if Self.coordinatedWrite(pdf, to: pdfFolder.appendingPathComponent(docName)) {
+                            raw = ChordProDocument.setting("x_original", to: docName, in: raw)
+                            raw = ChordProDocument.setting("x_original_doc", to: kind, in: raw)
+                        }
+                    }
+                    name = uniqueFileName(ChordProSong(raw).title, ext: "chordpro")
+                } else if ext == "pdf" || DocumentConversion.documentExtensions.contains(ext) {
+                    // Any other PDF (a lead sheet, a PraiseCharts chart), Word, Pages or a photo: kept as the
+                    // document and shown as it is. Convert with AI on the song can make it transposable.
+                    let made = ext == "pdf" ? (Self.coordinatedData(url) ?? (try? Data(contentsOf: url)), "PDF", nil) : DocumentConversion.pdf(from: url)
+                    guard let pdf = made.0 else {
+                        throw NSError(domain: "StageCharts", code: 1, userInfo: [NSLocalizedDescriptionKey: made.2 ?? "couldn't read it"])
+                    }
+                    if let same = songs.first(where: { $0.song.title.caseInsensitiveCompare(fileTitle) == .orderedSame
+                        && $0.pdfURL.flatMap { Self.coordinatedData($0) } == pdf }) {
+                        alreadyHave.append(same.song.title); continue
+                    }
+                    let pdfName = uniqueFileName(fileTitle, ext: "pdf", in: pdfFolder)
+                    try addSong(fileName: uniqueFileName(fileTitle, ext: "chordpro"),
+                                raw: "{title: \(fileTitle)}\n{x_pdf: \(pdfName)}\n{x_doc: \(made.1)}\n", pdf: (pdfName, pdf))
+                    documents.append(fileTitle)
+                    continue
                 } else {
                     guard let text = Self.readText(url) else { throw CocoaError(.fileReadCorruptFile) }
-                    raw = text
+                    // ChordPro as it is; chords written over the words (Ultimate Guitar, a text file) become ChordPro.
+                    raw = Self.looksLikeChordPro(text) ? text : (Self.chartFromText(text, title: fileTitle) ?? Self.wordsOnly(text, title: fileTitle))
                     name = url.lastPathComponent
                     // SongSelect saves ChordPro as .txt or without an extension; normalise.
-                    if url.pathExtension.isEmpty || ext == "txt" { name = (name as NSString).deletingPathExtension + ".chordpro" }
+                    if url.pathExtension.isEmpty || ext != "chordpro" { name = (name as NSString).deletingPathExtension + ".chordpro" }
                 }
 
                 let incoming = ChordProSong(raw)
@@ -317,7 +418,17 @@ final class SongLibrary: ObservableObject {
                     }
                     continue
                 }
-                try write(raw, to: folder.appendingPathComponent(name))
+                let target = folder.appendingPathComponent(name)
+                if let old = Self.readText(target) {
+                    if old == raw { alreadyHave.append(incoming.title); continue }
+                    // A file with this name is here already, with other words in it: it's replaced (that's how an
+                    // edited chart comes back in), but only after a backup, so the old one can be had back.
+                    if !backedUp { LibraryBackups.shared.backUpNow(reason: "Before importing over songs already in the library"); backedUp = true }
+                    try write(raw, to: target)
+                    replaced.append(incoming.title)
+                    continue
+                }
+                try write(raw, to: target)
                 added.append(incoming.title)
             } catch {
                 failures.append("\(url.lastPathComponent) (\(error.localizedDescription))")
@@ -327,11 +438,33 @@ final class SongLibrary: ObservableObject {
         var report: [String] = []
         if !upgraded.isEmpty { report.append("Upgraded to a better version (set lists, notes, MIDI and keys kept): " + upgraded.joined(separator: ", ")) }
         if !keptChordPro.isEmpty { report.append("Kept your better version of: " + keptChordPro.joined(separator: ", ")) }
+        if !documents.isEmpty { report.append("Kept as the original document (shown as it is; Convert with AI on the song makes it transposable): " + documents.joined(separator: ", ")) }
+        if !replaced.isEmpty { report.append("Replaced with the file you chose (the old version is in the song's history): " + replaced.joined(separator: ", ")) }
         if !alreadyHave.isEmpty { report.append("Already in your library (kept yours): " + alreadyHave.joined(separator: ", ")) }
         if !failures.isEmpty { report.append("Couldn't import: " + failures.joined(separator: ", ")) }
+        if !added.isEmpty && announceAdded { report.insert("Added: " + added.joined(separator: ", "), at: 0) }
         if !silent { lastError = report.isEmpty ? nil : report.joined(separator: "\n\n") }
-        if !added.isEmpty { report.insert("Added: " + added.joined(separator: ", "), at: 0) }
+        if !added.isEmpty && !announceAdded { report.insert("Added: " + added.joined(separator: ", "), at: 0) }
         return report.isEmpty ? nil : report.joined(separator: "\n")
+    }
+
+    /// True for ChordPro (or OnSong's bracket format): a {directive} or a [chord] in the words.
+    nonisolated static func looksLikeChordPro(_ text: String) -> Bool {
+        text.range(of: #"\{[a-zA-Z_]+[:}]"#, options: .regularExpression) != nil
+            || text.range(of: #"\[[A-G][#b♯♭]?[^\]\s]{0,8}\]"#, options: .regularExpression) != nil
+    }
+
+    /// Text with chords on the lines above the words, as ChordPro; nil when fewer than six chords are found.
+    nonisolated static func chartFromText(_ text: String, title: String) -> String? {
+        let chart = OnSongText.chordPro(text, title: title, source: "text")
+        let chords = ChordProSong(chart).sections.flatMap(\.lines).reduce(0) { n, l in
+            if case .lyrics(let segs) = l { return n + segs.filter { $0.chord != nil }.count }; return n }
+        return chords >= 6 ? chart : nil
+    }
+
+    /// Words with no chords: a chart of just the lyrics.
+    nonisolated static func wordsOnly(_ text: String, title: String) -> String {
+        OnSongText.chordPro(text, title: title, source: "text")
     }
 
     /// Our BPM for a song (nil = chart tempo); the time signature is saved in the chart itself.
@@ -400,10 +533,12 @@ final class SongLibrary: ObservableObject {
         guard let oldKey, let newKey, oldKey.root != newKey.root else { return }
         let delta = newKey.semitones(to: oldKey)        // keep: newOriginal + new = oldOriginal + old
         func adjust(_ v: Int) -> Int { var x = (v + delta) % 12; if x > 6 { x -= 12 }; if x < -5 { x += 12 }; return x }
-        update(existing.id) { $0.semitones = adjust($0.semitones) }
-        for set in setLists {
-            for item in set.items where item.songID == existing.id {
-                updateItem(set: set.id, item: item.id) { $0.semitones = adjust($0.semitones ?? 0) }
+        changing(.upgrade) {
+            update(existing.id) { $0.semitones = adjust($0.semitones) }
+            for set in setLists {
+                for item in set.items where item.songID == existing.id {
+                    updateItem(set: set.id, item: item.id) { $0.semitones = adjust($0.semitones ?? 0) }
+                }
             }
         }
     }
@@ -448,7 +583,13 @@ final class SongLibrary: ObservableObject {
 
     /// Applies many settings changes with a single save.
     func updateMany(_ changes: [(String, (inout SongSettings) -> Void)]) {
-        for (id, change) in changes { var s = settings(for: id); change(&s); settings[id] = s }
+        for (id, change) in changes {
+            var s = settings(for: id)
+            let before = (s.semitones, s.capo)
+            change(&s)
+            if before != (s.semitones, s.capo) { s.keySet = stamp() }
+            settings[id] = s
+        }
         saveSettings()
     }
 
@@ -472,6 +613,8 @@ final class SongLibrary: ObservableObject {
     }
 
     func delete(_ ids: [String]) {
+        guard !ids.isEmpty else { return }
+        LibraryBackups.shared.backUpNow(reason: ids.count == 1 ? "Before deleting “\(song(id: ids[0])?.song.title ?? ids[0])”" : "Before deleting \(ids.count) songs")
         for id in ids {
             if let s = song(id: id) { try? FileManager.default.removeItem(at: s.url) }
             settings[id] = nil
@@ -486,19 +629,68 @@ final class SongLibrary: ObservableObject {
 
     func update(_ id: String, _ change: (inout SongSettings) -> Void) {
         var s = settings(for: id)
+        let before = (s.semitones, s.capo)
         change(&s)
+        if before != (s.semitones, s.capo) { s.keySet = stamp() }
         settings[id] = s
         saveSettings()
     }
 
+    // MARK: Who changed the key
+
+    /// This device's name, for "changed by you on …".
+    static var deviceName: String {
+        #if os(macOS)
+        return Host.current().localizedName ?? "a Mac"
+        #else
+        return UIDevice.current.name
+        #endif
+    }
+
+    /// A record of a key or capo change made now.
+    func stamp(_ source: ChangeSource? = nil) -> KeyStamp {
+        KeyStamp(by: Self.deviceName, at: Date(), how: (source ?? changeSource).rawValue)
+    }
+
+    /// Runs `body` with its key and capo changes recorded as coming from `source`.
+    func changing<T>(_ source: ChangeSource, _ body: () throws -> T) rethrows -> T {
+        let was = changeSource
+        changeSource = source
+        defer { changeSource = was }
+        return try body()
+    }
+
     private func loadSettings() {
-        guard let data = Self.coordinatedData(settingsURL),
-              let decoded = try? JSONDecoder().decode([String: SongSettings].self, from: data) else { settings = [:]; return }
-        settings = decoded
+        guard let data = Self.coordinatedData(settingsURL) else { settings = [:]; unreadable.remove("song-settings.json"); return }
+        if let decoded = try? JSONDecoder().decode([String: SongSettings].self, from: data) {
+            settings = decoded
+            unreadable.remove("song-settings.json")
+            return
+        }
+        recoverUnreadable("song-settings.json", data: data) { d in
+            guard let decoded = try? JSONDecoder().decode([String: SongSettings].self, from: d) else { return false }
+            settings = decoded
+            return true
+        }
+    }
+
+    /// A library file that can't be read: it's kept aside, the newest backup's copy is used if there is one, and the
+    /// file isn't written over until something replaces it (a sync, a restore, or a change once the backup's is in).
+    private func recoverUnreadable(_ name: String, data: Data, use: (Data) -> Bool) {
+        let aside = LibraryBackups.keepAside(data, name: name)
+        if let backup = LibraryBackups.shared.newestCopy(of: name), use(backup) {
+            unreadable.remove(name)
+            lastError = "StageCharts couldn't read \(name) (it may have been damaged or only partly synced), so it used the copy from the latest automatic backup. The unreadable file was kept in \(aside?.lastPathComponent ?? "the backups folder")."
+            return
+        }
+        unreadable.insert(name)
+        lastError = "StageCharts couldn't read \(name) (it may have been damaged or only partly synced). It hasn't been written over: restore a backup in Settings → Library & sync, or sync again."
     }
 
     private func saveSettings() {
+        guard !unreadable.contains("song-settings.json") else { return }
         if let data = try? JSONEncoder().encode(settings) { Self.coordinatedWrite(data, to: settingsURL) }
+        stamps[0] = modified(settingsURL)
         onLocalChange?()
     }
 
@@ -532,8 +724,12 @@ final class SongLibrary: ObservableObject {
     }
 
     func updateItem(set setID: UUID, item itemID: UUID, _ change: (inout SetItem) -> Void) {
+        let stamp = stamp()
         updateSet(setID) { set in
-            if let i = set.items.firstIndex(where: { $0.id == itemID }) { change(&set.items[i]) }
+            guard let i = set.items.firstIndex(where: { $0.id == itemID }) else { return }
+            let before = (set.items[i].semitones, set.items[i].capo)
+            change(&set.items[i])
+            if before != (set.items[i].semitones, set.items[i].capo) { set.items[i].keySet = stamp }
         }
     }
 
@@ -545,18 +741,29 @@ final class SongLibrary: ObservableObject {
     }
 
     func deleteSet(_ id: UUID) {
+        LibraryBackups.shared.backUpNow(reason: "Before deleting the set list “\(setList(id: id)?.name ?? "")”")
         setLists.removeAll { $0.id == id }
         saveSetLists()
     }
 
     private func loadSetLists() {
-        guard let data = Self.coordinatedData(setListsURL),
-              let decoded = try? JSONDecoder.setLists.decode([SetList].self, from: data) else { setLists = []; return }
-        setLists = decoded
+        guard let data = Self.coordinatedData(setListsURL) else { setLists = []; unreadable.remove("setlists.json"); return }
+        if let decoded = try? JSONDecoder.setLists.decode([SetList].self, from: data) {
+            setLists = decoded
+            unreadable.remove("setlists.json")
+            return
+        }
+        recoverUnreadable("setlists.json", data: data) { d in
+            guard let decoded = try? JSONDecoder.setLists.decode([SetList].self, from: d) else { return false }
+            setLists = decoded
+            return true
+        }
     }
 
     private func saveSetLists() {
+        guard !unreadable.contains("setlists.json") else { return }
         if let data = try? JSONEncoder.setLists.encode(setLists) { Self.coordinatedWrite(data, to: setListsURL) }
+        stamps[1] = modified(setListsURL)
         onLocalChange?()
     }
 

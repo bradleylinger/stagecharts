@@ -167,6 +167,19 @@ struct ClickSettingsSections: View {
         #endif
 
         Section {
+            LabeledContent("Volume") {
+                Slider(value: $audio.trackVolume, in: 0...1)
+            }
+            if audio.trackPlaying {
+                Button("Stop the backing track", systemImage: "stop.fill") { audio.stopTrack() }
+            }
+        } header: {
+            Text("Backing tracks")
+        } footer: {
+            Text("A song's backing track is added in its tempo settings (the BPM button on a chart) and played from the track button or a pedal. It goes to the same side or outputs as the pad (below), plays alongside other apps (break music from Spotify keeps going), and works with AirPods and other Bluetooth headphones. Opening another song fades it out.")
+        }
+
+        Section {
             #if os(macOS)
             Picker("Output", selection: $audio.deviceUID) {
                 Text("Mac's default output").tag("")
@@ -184,6 +197,9 @@ struct ClickSettingsSections: View {
                     ForEach(pairs, id: \.self) { Text("\($0)–\($0 + 1)").tag($0) }
                 }
                 Picker("Pad on outputs", selection: $audio.padOutput) {
+                    ForEach(pairs, id: \.self) { Text("\($0)–\($0 + 1)").tag($0) }
+                }
+                Picker("Backing tracks on outputs", selection: $audio.trackOutput) {
                     ForEach(pairs, id: \.self) { Text("\($0)–\($0 + 1)").tag($0) }
                 }
             }
@@ -229,12 +245,12 @@ struct ClickSettingsSections: View {
     }
 
     private var routingNote: String {
-        var s = "Left/right splits the click from the pad so the click can go to in-ear monitors only (e.g. left to your in-ear mix, right to front of house). With an audio interface that has more than two outputs, Separate outputs puts each on its own pair."
+        var s = "Left/right splits the click from the pad and backing tracks so the click can go to in-ear monitors only (e.g. left to your in-ear mix, right to front of house: the pad and track are mixed to mono on their side). With an audio interface that has more than two outputs, Separate outputs puts each on its own pair."
         if audio.routing == .outputs && audio.outputChannels <= 2 {
             s += " This output has only 2 channels: the click plays on 1–2 until an interface with more outputs is connected."
         }
         #if os(iOS)
-        s += " While the click plays, StageCharts keeps running (and receiving MIDI) with the screen locked or another app in front. It plays alongside other apps' audio rather than stopping it."
+        s += " While the click, pad or a track plays, StageCharts keeps running (and receiving MIDI) with the screen locked or another app in front. It plays alongside other apps' audio rather than stopping it."
         #endif
         return s
     }

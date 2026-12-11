@@ -13,6 +13,8 @@ import UIKit
 enum DocumentConversion {
     /// File types a chart can be in that this reads as text (OnSong or ChordPro), not as a document.
     static let chartTextExtensions: Set<String> = ["onsong", "chordpro", "chopro", "cho", "crd", "pro", "cpm", "txt", "text"]
+    /// Documents shown as they are (made into a PDF): Word, RTF, Pages and photos.
+    static let documentExtensions: Set<String> = ["doc", "docx", "rtf", "rtfd", "pages", "png", "jpg", "jpeg", "heic", "gif", "tif", "tiff"]
 
     /// A PDF of `url`, or nil (with why) when it can't be made here.
     @MainActor
@@ -118,6 +120,19 @@ enum DocumentConversion {
         op.showsProgressPanel = false
         guard op.run() else { return nil }
         return try? Data(contentsOf: out)
+    }
+
+    /// The text of a Word / RTF document (fonts dropped: charts are set in a fixed-width font afterwards).
+    static func documentText(_ url: URL) -> String? {
+        var opts: [NSAttributedString.DocumentReadingOptionKey: Any] = [:]
+        switch url.pathExtension.lowercased() {
+        case "docx": opts[.documentType] = NSAttributedString.DocumentType.officeOpenXML
+        case "doc": opts[.documentType] = NSAttributedString.DocumentType.docFormat
+        case "rtf": opts[.documentType] = NSAttributedString.DocumentType.rtf
+        case "rtfd": opts[.documentType] = NSAttributedString.DocumentType.rtfd
+        default: return readText(url)
+        }
+        return (try? NSAttributedString(url: url, options: opts, documentAttributes: nil))?.string
     }
     #else
     /// The text of a .docx (its paragraphs, tabs and line breaks) or an RTF. Fonts are dropped: charts are set in

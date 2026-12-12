@@ -82,6 +82,11 @@ export function PracticePlayer({ tracks, dark }: { tracks: PlayerTrack[]; dark: 
     if (Math.max(0, ...known) > 0) setLength((l) => Math.max(l, ...known));
   }, []);
 
+  /** Read the length now: the event's element is gone by the time a state update runs. */
+  function grow(seconds: number) {
+    if (Number.isFinite(seconds) && seconds > 0) setLength((l) => Math.max(l, seconds));
+  }
+
   // Slowing down keeps the pitch.
   useEffect(() => {
     audio.current.forEach((a) => {
@@ -195,8 +200,8 @@ export function PracticePlayer({ tracks, dark }: { tracks: PlayerTrack[]; dark: 
           }}
           src={t.src}
           preload="metadata"
-          onLoadedMetadata={(e) => setLength((l) => Math.max(l, e.currentTarget.duration || 0))}
-          onDurationChange={(e) => Number.isFinite(e.currentTarget.duration) && setLength((l) => Math.max(l, e.currentTarget.duration))}
+          onLoadedMetadata={(e) => grow(e.currentTarget.duration)}
+          onDurationChange={(e) => grow(e.currentTarget.duration)}
           onTimeUpdate={(e) => e.currentTarget === leader() && follow()}
           onEnded={(e) => e.currentTarget === leader() && pause()}
           onError={() => onError(i)}

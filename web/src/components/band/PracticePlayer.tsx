@@ -76,6 +76,12 @@ export function PracticePlayer({ tracks, dark }: { tracks: PlayerTrack[]; dark: 
     });
   }, [muted, solo, volume, canVolume, single]);
 
+  // The tracks' length. Audio can load before the page's scripts start, so read what's already there too.
+  useEffect(() => {
+    const known = audio.current.map((a) => (a && Number.isFinite(a.duration) ? a.duration : 0));
+    if (Math.max(0, ...known) > 0) setLength((l) => Math.max(l, ...known));
+  }, []);
+
   // Slowing down keeps the pitch.
   useEffect(() => {
     audio.current.forEach((a) => {
@@ -190,6 +196,7 @@ export function PracticePlayer({ tracks, dark }: { tracks: PlayerTrack[]; dark: 
           src={t.src}
           preload="metadata"
           onLoadedMetadata={(e) => setLength((l) => Math.max(l, e.currentTarget.duration || 0))}
+          onDurationChange={(e) => Number.isFinite(e.currentTarget.duration) && setLength((l) => Math.max(l, e.currentTarget.duration))}
           onTimeUpdate={(e) => e.currentTarget === leader() && follow()}
           onEnded={(e) => e.currentTarget === leader() && pause()}
           onError={() => onError(i)}
@@ -202,9 +209,9 @@ export function PracticePlayer({ tracks, dark }: { tracks: PlayerTrack[]; dark: 
             const silent = single !== null ? single !== i : solo !== null ? solo !== i : muted[i];
             return (
               <li key={t.sha256} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5">
-                <span className={`min-w-0 flex-1 truncate text-[16px] font-bold ${silent ? "opacity-50" : ""}`}>
-                  {t.label}
-                  {t.keyShift !== 0 && <span className="ml-2 text-[13px] font-normal opacity-75">{shiftNote(t.keyShift)}</span>}
+                <span className={`min-w-0 flex-1 ${silent ? "opacity-50" : ""}`}>
+                  <span className="block truncate text-[16px] font-bold">{t.label}</span>
+                  {t.keyShift !== 0 && <span className="block text-[13px] opacity-75">{shiftNote(t.keyShift)}</span>}
                 </span>
                 {single !== null ? (
                   <button type="button" aria-pressed={single === i} onClick={() => choose(i)} className={`${control} ${single === i ? on : ""}`}>

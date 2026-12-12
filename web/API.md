@@ -36,10 +36,11 @@ carry on without the site.
 `plan` is `{name: "leader"|"band", source, tier?, until?, renews?, team?, includes}`:
 
 - `source`: `beta`, `free`, `stripe`, `apple`, `grant` (given by an owner) or `team` (a Church team plan through a team
-  the person leads);
+  the person leads, or is the production desk of);
 - `tier`: `leader` or `church`; `until` is when it renews or ends (ISO time, or null for no end);
 - `team`: `{id, name}` for a team plan;
-- `includes`: `planning` and/or `production`.
+- `includes`: `planning` and/or `production`. Check this, not `name`, for the booth's tools: a production member of a
+  team with a Church team plan gets `{name: "band", source: "team", tier: "church", includes: ["production"]}`.
 
 ## Teams
 

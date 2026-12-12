@@ -31,9 +31,9 @@ export type TeamDetail = {
 const notFound = () => new TeamError(404, "That team doesn't exist, or you're not on it.");
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Where invite links point: the real site in production, else this deployment or the local dev server. */
+/** Where invite links point: the live site in production, else this deployment or the local dev server. */
 export function siteOrigin(): string {
-  if (process.env.VERCEL_ENV === "production") return brand.siteURL;
+  if (process.env.VERCEL_ENV === "production") return brand.wwwURL;
   if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}`;
   return "http://localhost:3000";
 }

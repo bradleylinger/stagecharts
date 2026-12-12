@@ -3,6 +3,9 @@ export const brand = {
   name: "Cues",
   tagline: "The service assistant that's connected to all your gear.",
   siteURL: "https://usecues.app",
+  /** Where the site is actually served (the bare domain redirects here). Links the app opens must use it: Apple's
+   * universal links don't follow redirects. */
+  wwwURL: "https://www.usecues.app",
   supportEmail: "support@usecues.app",
   testFlightURL: "https://testflight.apple.com/join/auRsNUqY",
   macDownloadURL: "https://github.com/bradleylinger/stagecharts/releases/latest",

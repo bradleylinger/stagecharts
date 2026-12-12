@@ -23,7 +23,9 @@ export const ubType: Record<TicketKind, UBFeedback["feedbackType"]> = {
 const kindOf: Record<string, TicketKind> = { Bug: "bug", Idea: "feature", General: "general", Task: "general" };
 
 /** Marks where the report's app/device details start in the Userback description (not shown back in the app). */
-export const detailsMarker = "\n\n— Sent from StageCharts —\n";
+export const detailsMarker = "\n\n— Sent from Cues —\n";
+/** The report without its details: the current marker, or the one older reports have (from before the rename). */
+const withoutDetails = (description: string) => description.split(detailsMarker)[0].split("\n\n— Sent from StageCharts —\n")[0];
 
 function secret(): string {
   const s = process.env.TICKET_SECRET;
@@ -95,7 +97,7 @@ export function ticketFrom(f: UBFeedback, comments: UBComment[]): Ticket {
     key: f.feedbackKey ?? null,
     kind: kindOf[f.feedbackType] ?? "general",
     title: f.title,
-    details: f.description.split(detailsMarker)[0],
+    details: withoutDetails(f.description),
     status: { name: f.Workflow?.name ?? "Open", color: f.Workflow?.color ?? null },
     closed: isClosedStatus(f.Workflow?.name),
     created: f.created,

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { HelpBody } from "@/components/help/HelpBody";
 import { SiteFooter, SiteNav, focus } from "@/components/site/SiteChrome";
 import { brand } from "@/lib/brand";
@@ -17,8 +17,14 @@ export async function generateMetadata({ params }: PageProps<"/help/[slug]">): P
 }
 
 export default async function HelpArticlePage({ params }: PageProps<"/help/[slug]">) {
-  const a = helpArticle((await params).slug);
-  if (!a) notFound();
+  const slug = (await params).slug;
+  const a = helpArticle(slug);
+  if (!a) {
+    // Addresses from before the app's rename (…-stagecharts-…) go to the same article's address now.
+    const renamed = slug.replaceAll("stagecharts", "cues");
+    if (renamed !== slug && helpArticle(renamed)) permanentRedirect(`/help/${renamed}`);
+    notFound();
+  }
   const group = helpGroups.find((g) => g.id === a.group);
   const others = group?.articles.filter((o) => o.slug !== a.slug) ?? [];
 

@@ -21,7 +21,7 @@ export async function POST(req: Request) {
       feedbackId: id,
       comment: reply,
       isPublic: true,
-      guestName: text(b!.name, 100) || "StageCharts user",
+      guestName: text(b!.name, 100) || "Cues user",
       guestEmail: reporterEmail(b!.email),
     });
     return ok({ ticket: await loadTicket(id) });

@@ -77,6 +77,11 @@ test("a Church team plan covers the team's first three leaders and lets the team
   }
   assert.equal((await planFor("c4")).name, "band"); // the fourth leader needs their own plan
   assert.equal((await planFor("cband")).name, "band"); // band is always free, and needs nothing
+  await people("cdesk");
+  await T.joinTeam(team.invite!.code, "cdesk");
+  await T.setRole(id, "c1", "cdesk", "production");
+  const desk = await planFor("cdesk"); // the production desk gets the booth's tools
+  assert.deepEqual([desk.name, desk.source, desk.includes], ["band", "team", ["production"]]);
   await S.putSet(id, setId, "c4", sent()); // but any leader can send, because the team has a plan
   assert.ok(await S.bandSet(id, setId, "cband"));
 

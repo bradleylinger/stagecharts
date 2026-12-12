@@ -87,6 +87,24 @@ export async function planFor(userId: string): Promise<Plan> {
       includes: best.plan === "church" ? ["planning", "production"] : ["planning"],
     };
   if (await ownerSetting("betaLeaderForEveryone")) return { name: "leader", source: "beta", includes: ["planning", "production"] };
+  // The production desk of a team with a Church team plan gets the booth's tools, without leading.
+  const desk = await d
+    .select({ teamId: memberships.teamId, name: teams.name, endsAt: entitlements.endsAt, renews: entitlements.renews })
+    .from(memberships)
+    .innerJoin(teams, eq(teams.id, memberships.teamId))
+    .innerJoin(entitlements, eq(entitlements.teamId, memberships.teamId))
+    .where(and(eq(memberships.userId, userId), eq(memberships.role, "production"), eq(entitlements.plan, "church"), activeNow()))
+    .limit(1);
+  if (desk[0])
+    return {
+      name: "band",
+      source: "team",
+      tier: "church",
+      until: desk[0].endsAt?.toISOString() ?? null,
+      renews: desk[0].renews === 1,
+      team: { id: desk[0].teamId, name: desk[0].name },
+      includes: ["production"],
+    };
   return { name: "band", source: "free", includes: [] };
 }
 

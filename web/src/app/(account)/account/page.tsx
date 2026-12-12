@@ -99,6 +99,7 @@ const longDay = (iso: string) => new Date(iso).toLocaleDateString("en-US", { mon
 /** The plan in a sentence: what it is, where it comes from, and when it renews or ends. */
 function planLine(p: Awaited<ReturnType<typeof account>>["plan"]): string {
   if (p.source === "beta") return "Leader, free while the beta lasts.";
+  if (p.name === "band" && p.source === "team" && p.team) return `Production tools, through ${p.team.name}'s Church team plan.`;
   if (p.name === "band") return "Band, free. Joining teams and reading sets are always free.";
   const name = p.tier === "church" ? "Church team" : "Leader";
   const from = p.source === "team" && p.team ? `${name}, through ${p.team.name}, as one of its leaders.` : p.source === "grant" ? `${name}, given by Cues.` : `${name}.`;

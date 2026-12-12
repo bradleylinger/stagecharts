@@ -8,5 +8,5 @@ const configured = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY && proc
 export default configured ? clerkMiddleware() : () => NextResponse.next();
 
 export const config = {
-  matcher: ["/account/:path*", "/sign-in/:path*", "/api/v1/me/:path*"],
+  matcher: ["/account/:path*", "/sign-in/:path*", "/join/:path*", "/api/v1/me/:path*", "/api/v1/teams/:path*", "/api/v1/join/:path*"],
 };

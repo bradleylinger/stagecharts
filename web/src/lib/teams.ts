@@ -1,0 +1,238 @@
+import "server-only";
+import { and, asc, count, eq, ne } from "drizzle-orm";
+import { db } from "@/db";
+import { memberships, teams, users } from "@/db/schema";
+import { betaLeaderForEveryone, ensureUser, type TeamRole } from "@/lib/account";
+import { brand } from "@/lib/brand";
+
+// Teams, their members and their invite links. The app's /api/v1/teams routes and the web pages both call these,
+// so a rule lives in one place. Every refusal is a TeamError whose message is shown to the person as-is.
+
+export class TeamError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export const roles: readonly TeamRole[] = ["leader", "band", "production"];
+export const isRole = (v: unknown): v is TeamRole => roles.includes(v as TeamRole);
+
+/** What the API answers for a team. Add fields freely; never rename or remove one (the app reads it). */
+export type TeamDetail = {
+  team: { id: string; name: string; role: TeamRole };
+  members: { id: string; name: string | null; email: string | null; role: TeamRole; you: boolean }[];
+  /** Leaders only: the link to share, or null while it's turned off. Absent for everyone else. */
+  invite?: { code: string; url: string } | null;
+};
+
+const notFound = () => new TeamError(404, "That team doesn't exist, or you're not on it.");
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Where invite links point: the real site in production, else this deployment or the local dev server. */
+export function siteOrigin(): string {
+  if (process.env.VERCEL_ENV === "production") return brand.siteURL;
+  if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}`;
+  return "http://localhost:3000";
+}
+
+// Lowercase letters and digits without the look-alikes (0/o, 1/l/i), so a code read aloud still works.
+const alphabet = "abcdefghjkmnpqrstuvwxyz23456789";
+
+function newCode(): string {
+  const out: string[] = [];
+  const bytes = new Uint8Array(32);
+  while (out.length < 10) {
+    crypto.getRandomValues(bytes);
+    for (const b of bytes) if (b < 248 && out.length < 10) out.push(alphabet[b % alphabet.length]);
+  }
+  return out.join("");
+}
+
+const cleanCode = (code: string) => code.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 32);
+const invite = (code: string | null) => (code ? { code, url: `${siteOrigin()}/join/${code}` } : null);
+
+function cleanName(v: unknown): string {
+  const name = typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "";
+  if (!name) throw new TeamError(400, "Give the team a name.");
+  if (name.length > 80) throw new TeamError(400, "Keep the team name under 80 characters.");
+  return name;
+}
+
+async function roleIn(teamId: string, userId: string): Promise<TeamRole | null> {
+  if (!uuid.test(teamId)) return null;
+  const d = await db();
+  const [m] = await d
+    .select({ role: memberships.role })
+    .from(memberships)
+    .where(and(eq(memberships.teamId, teamId), eq(memberships.userId, userId)));
+  return m?.role ?? null;
+}
+
+async function leaderOf(teamId: string, userId: string) {
+  const role = await roleIn(teamId, userId);
+  if (!role) throw notFound();
+  if (role !== "leader") throw new TeamError(403, "Only the team's leaders can do that.");
+}
+
+async function leaderCount(teamId: string): Promise<number> {
+  const d = await db();
+  const [r] = await d
+    .select({ n: count() })
+    .from(memberships)
+    .where(and(eq(memberships.teamId, teamId), eq(memberships.role, "leader")));
+  return r?.n ?? 0;
+}
+
+/** The teams the person is on, by name. */
+export async function teamsOf(userId: string) {
+  const d = await db();
+  return d
+    .select({ id: teams.id, name: teams.name, role: memberships.role })
+    .from(memberships)
+    .innerJoin(teams, eq(teams.id, memberships.teamId))
+    .where(eq(memberships.userId, userId))
+    .orderBy(asc(teams.name));
+}
+
+export async function teamDetail(teamId: string, userId: string): Promise<TeamDetail> {
+  const role = await roleIn(teamId, userId);
+  if (!role) throw notFound();
+  const d = await db();
+  const [t] = await d.select().from(teams).where(eq(teams.id, teamId));
+  if (!t) throw notFound();
+  const rows = await d
+    .select({ id: users.id, name: users.name, email: users.email, role: memberships.role, joined: memberships.createdAt })
+    .from(memberships)
+    .innerJoin(users, eq(users.id, memberships.userId))
+    .where(eq(memberships.teamId, teamId))
+    .orderBy(asc(memberships.createdAt));
+  const leader = role === "leader";
+  const order = (r: TeamRole) => roles.indexOf(r);
+  return {
+    team: { id: t.id, name: t.name, role },
+    // Members see each other's names; only leaders see email addresses.
+    members: rows
+      .map((m) => ({ id: m.id, name: m.name, email: leader || m.id === userId ? m.email : null, role: m.role, you: m.id === userId }))
+      .sort((a, b) => order(a.role) - order(b.role)),
+    ...(leader ? { invite: invite(t.inviteCode) } : {}),
+  };
+}
+
+/** Starts a team with the person as its leader and an invite link already on. */
+export async function createTeam(userId: string, rawName: unknown): Promise<TeamDetail> {
+  const name = cleanName(rawName);
+  await ensureUser(userId);
+  if (!betaLeaderForEveryone) throw new TeamError(403, "Starting a team needs the Leader plan.");
+  const d = await db();
+  const [t] = await d.insert(teams).values({ name, createdBy: userId, inviteCode: newCode() }).returning({ id: teams.id });
+  await d.insert(memberships).values({ teamId: t.id, userId, role: "leader" });
+  return teamDetail(t.id, userId);
+}
+
+/**
+ * The person's own team: the first one they lead, made on first use. This is how every leader "gets a team
+ * automatically" without people who only join a band ending up with an empty team of their own.
+ */
+export async function ownTeam(userId: string): Promise<{ detail: TeamDetail; created: boolean }> {
+  const d = await db();
+  const [led] = await d
+    .select({ id: memberships.teamId })
+    .from(memberships)
+    .where(and(eq(memberships.userId, userId), eq(memberships.role, "leader")))
+    .orderBy(asc(memberships.createdAt))
+    .limit(1);
+  if (led) return { detail: await teamDetail(led.id, userId), created: false };
+  const u = await ensureUser(userId);
+  const first = u.name?.split(" ")[0];
+  return { detail: await createTeam(userId, first ? `${first}'s team` : "My team"), created: true };
+}
+
+export async function renameTeam(teamId: string, userId: string, rawName: unknown): Promise<TeamDetail> {
+  const name = cleanName(rawName);
+  await leaderOf(teamId, userId);
+  await (await db()).update(teams).set({ name }).where(eq(teams.id, teamId));
+  return teamDetail(teamId, userId);
+}
+
+export async function deleteTeam(teamId: string, userId: string) {
+  await leaderOf(teamId, userId);
+  await (await db()).delete(teams).where(eq(teams.id, teamId));
+}
+
+/** Turns the invite link on with a fresh code (the old link stops working), or off. */
+export async function setInvite(teamId: string, userId: string, on: boolean): Promise<TeamDetail> {
+  await leaderOf(teamId, userId);
+  await (await db()).update(teams).set({ inviteCode: on ? newCode() : null }).where(eq(teams.id, teamId));
+  return teamDetail(teamId, userId);
+}
+
+/** What the /join page shows before anyone signs in: just the team's name and who leads it. */
+export async function invitePreview(code: string): Promise<{ team: { id: string; name: string }; leader: string | null } | null> {
+  const c = cleanCode(code);
+  if (c.length < 6) return null;
+  const d = await db();
+  const [t] = await d.select({ id: teams.id, name: teams.name }).from(teams).where(eq(teams.inviteCode, c));
+  if (!t) return null;
+  const [lead] = await d
+    .select({ name: users.name })
+    .from(memberships)
+    .innerJoin(users, eq(users.id, memberships.userId))
+    .where(and(eq(memberships.teamId, t.id), eq(memberships.role, "leader")))
+    .orderBy(asc(memberships.createdAt))
+    .limit(1);
+  return { team: t, leader: lead?.name?.split(" ")[0] ?? null };
+}
+
+/** Joins the team behind an invite code as band. Someone already on the team keeps their role. */
+export async function joinTeam(code: string, userId: string): Promise<{ detail: TeamDetail; joined: boolean }> {
+  const preview = await invitePreview(code);
+  if (!preview) throw new TeamError(404, "That invite link doesn't work anymore. Ask your leader for a new one.");
+  await ensureUser(userId);
+  const d = await db();
+  const added = await d
+    .insert(memberships)
+    .values({ teamId: preview.team.id, userId, role: "band" })
+    .onConflictDoNothing()
+    .returning({ userId: memberships.userId });
+  return { detail: await teamDetail(preview.team.id, userId), joined: added.length > 0 };
+}
+
+export async function setRole(teamId: string, userId: string, memberId: string, role: unknown): Promise<TeamDetail> {
+  if (!isRole(role)) throw new TeamError(400, "The role must be leader, band or production.");
+  await leaderOf(teamId, userId);
+  const current = await roleIn(teamId, memberId);
+  if (!current) throw new TeamError(404, "That person isn't on this team.");
+  if (current === "leader" && role !== "leader" && (await leaderCount(teamId)) < 2)
+    throw new TeamError(409, "A team needs a leader. Make someone else a leader first.");
+  await (await db())
+    .update(memberships)
+    .set({ role })
+    .where(and(eq(memberships.teamId, teamId), eq(memberships.userId, memberId)));
+  return teamDetail(teamId, userId);
+}
+
+/**
+ * Takes someone off a team: a leader removing anyone, or a person leaving. The last person to leave deletes the
+ * team; the last leader can't leave while others are on it.
+ */
+export async function removeMember(teamId: string, userId: string, memberId: string): Promise<{ teamDeleted: boolean }> {
+  if (memberId !== userId) await leaderOf(teamId, userId);
+  const role = await roleIn(teamId, memberId);
+  if (!role) throw memberId === userId ? notFound() : new TeamError(404, "That person isn't on this team.");
+  const d = await db();
+  const [others] = await d
+    .select({ n: count() })
+    .from(memberships)
+    .where(and(eq(memberships.teamId, teamId), ne(memberships.userId, memberId)));
+  if (!others?.n) {
+    await d.delete(teams).where(eq(teams.id, teamId));
+    return { teamDeleted: true };
+  }
+  if (role === "leader" && (await leaderCount(teamId)) < 2)
+    throw new TeamError(409, "A team needs a leader. Make someone else a leader first, or delete the team.");
+  await d.delete(memberships).where(and(eq(memberships.teamId, teamId), eq(memberships.userId, memberId)));
+  return { teamDeleted: false };
+}

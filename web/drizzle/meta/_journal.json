@@ -8,6 +8,13 @@
       "when": 1797028651727,
       "tag": "0000_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797048469990,
+      "tag": "0001_teams_invites",
+      "breakpoints": true
     }
   ]
 }

@@ -20,6 +20,8 @@ export const teams = pgTable("teams", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
   createdBy: text("created_by").references(() => users.id, { onDelete: "set null" }),
+  /** The secret part of the team's invite link, /join/<code>. Null while the link is turned off. */
+  inviteCode: text("invite_code").unique(),
   createdAt: at("created_at"),
 });
 

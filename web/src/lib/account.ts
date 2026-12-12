@@ -30,7 +30,8 @@ export async function signedInUserID(): Promise<string | null> {
   return userId;
 }
 
-async function ensureUser(id: string) {
+/** Our row for the person, made on first sight from their Clerk profile. Call before writing anything that refers to them. */
+export async function ensureUser(id: string) {
   const d = await db();
   const [row] = await d.select().from(users).where(eq(users.id, id));
   if (row) {

@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { SignOutButton } from "@clerk/nextjs";
 import { DeleteAccount } from "@/components/account/DeleteAccount";
 import { NotOpen } from "@/components/account/NotOpen";
+import { StartTeam } from "@/components/account/StartTeam";
 import { focus } from "@/components/site/SiteChrome";
 import { account, accountsConfigured, signedInUserID, type TeamRole } from "@/lib/account";
 import { brand } from "@/lib/brand";
@@ -48,16 +50,27 @@ async function AccountBody() {
 
       <section aria-labelledby="teams" className="mt-12 border-t-2 border-[#13203B] pt-4">
         <h2 id="teams" className="text-2xl font-extrabold tracking-tight">Teams</h2>
-        {a.teams.length ? (
-          <ul className="mt-3 space-y-2 text-lg">
+        {a.teams.length > 0 && (
+          <ul className="mt-2 divide-y divide-[#13203B]/10">
             {a.teams.map((t) => (
               <li key={t.id}>
-                <span className="font-bold">{t.name}</span> <span className="text-[#4A5878]">{roleName[t.role]}</span>
+                <Link href={`/account/teams/${t.id}`} className={`flex items-baseline justify-between gap-4 py-3 text-lg hover:underline ${focus}`}>
+                  <span className="font-bold">{t.name}</span>
+                  <span className="text-[15px] font-bold text-[#4A5878]">{roleName[t.role]}</span>
+                </Link>
               </li>
             ))}
           </ul>
-        ) : (
-          <p className="mt-3 text-lg text-[#33415F]">You&rsquo;re not on a team yet.</p>
+        )}
+        {!a.teams.some((t) => t.role === "leader") && (
+          <>
+            <p className="mt-3 max-w-xl text-lg text-[#33415F]">
+              {a.teams.length
+                ? "Lead a band of your own? Start a team and send your players the link."
+                : "Start a team, then send your band the link. They join by opening it and signing in. If someone sent you an invite link, open that instead."}
+            </p>
+            <StartTeam />
+          </>
         )}
       </section>
 

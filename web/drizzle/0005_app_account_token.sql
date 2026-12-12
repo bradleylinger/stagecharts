@@ -1,0 +1,2 @@
+ALTER TABLE "users" ADD COLUMN "app_account_token" uuid DEFAULT gen_random_uuid() NOT NULL;--> statement-breakpoint
+ALTER TABLE "users" ADD CONSTRAINT "users_app_account_token_unique" UNIQUE("app_account_token");

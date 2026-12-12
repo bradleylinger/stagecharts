@@ -168,6 +168,12 @@ export async function updateEntitlement(externalId: string, change: { status?: s
   await (await db()).update(entitlements).set(set).where(eq(entitlements.externalId, externalId));
 }
 
+/** The entitlement a provider's ID names, if any. */
+export async function entitlementByExternalId(externalId: string) {
+  const [r] = await (await db()).select().from(entitlements).where(eq(entitlements.externalId, externalId));
+  return r ?? null;
+}
+
 /** Every entitlement, newest first, for the owners' page. */
 export async function allEntitlements(limit = 50) {
   return (await db()).select().from(entitlements).orderBy(desc(entitlements.createdAt)).limit(limit);

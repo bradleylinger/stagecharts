@@ -36,6 +36,13 @@
       "when": 1797109857113,
       "tag": "0004_plans",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797111443378,
+      "tag": "0005_app_account_token",
+      "breakpoints": true
     }
   ]
 }

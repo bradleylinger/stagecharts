@@ -18,7 +18,8 @@ export type TeamRole = (typeof memberships.$inferSelect)["role"];
 
 /** What GET /api/v1/me answers. Add fields freely; never rename or remove one (the app reads it). */
 export type Account = {
-  user: { id: string; email: string | null; name: string | null };
+  /** appAccountToken: give it to StoreKit with each purchase, so the purchase finds this account. */
+  user: { id: string; email: string | null; name: string | null; appAccountToken: string };
   plan: Plan;
   /** `can` says what the person can do on each team: a hint for buttons (the website checks each request). */
   teams: { id: string; name: string; role: TeamRole; can: { sendSets: boolean; manage: boolean } }[];
@@ -57,7 +58,7 @@ export async function account(id: string): Promise<Account> {
     .where(eq(memberships.userId, id))
     .orderBy(asc(teams.name));
   return {
-    user: { id: u.id, email: u.email, name: u.name },
+    user: { id: u.id, email: u.email, name: u.name, appAccountToken: u.appAccountToken },
     // Purchases, grants, a Church team plan through a team, or the beta (an owner setting, on /admin).
     plan: await planFor(id),
     teams: await Promise.all(

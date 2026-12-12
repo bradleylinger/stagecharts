@@ -13,6 +13,8 @@ export const users = pgTable("users", {
   seenAt: at("seen_at"),
   /** How the person likes charts on the band pages (text size, dark, chords, capo per song), on every device. */
   bandView: jsonb("band_view"),
+  /** Given to the App Store with each purchase (appAccountToken), so a purchase finds its account. */
+  appAccountToken: uuid("app_account_token").notNull().unique().defaultRandom(),
 });
 
 /** A team's roles match the app's device roles: lead, band and production. */

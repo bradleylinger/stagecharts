@@ -15,7 +15,8 @@ export const filesConfigured = () => Boolean(process.env.BLOB_READ_WRITE_TOKEN |
 /** Requests to a function stop at about 4.5 MB on Vercel; this leaves room for headers. */
 export const maxUpload = 4_000_000;
 
-const pathname = (sha256: string) => `pdf/${sha256}.pdf`;
+export const pdfPath = (sha256: string) => `pdf/${sha256}.pdf`;
+const pathname = pdfPath;
 
 async function hex(bytes: Uint8Array): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", bytes as Uint8Array<ArrayBuffer>);

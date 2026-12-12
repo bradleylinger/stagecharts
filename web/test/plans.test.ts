@@ -167,3 +167,28 @@ test("band members get the sent set back as the app imports it", async () => {
   assert.equal(JSON.stringify(b).includes("<"), false, "no drawn HTML in the bundle");
   await refused(S.setBundle(team.team.id, setId, "bx"), 404);
 });
+
+test("storage cleanup only ever picks files no sent set lists, after a week", async () => {
+  const { unusedFiles } = await import("@/lib/storage");
+  const { db } = await import("@/db");
+  const { files } = await import("@/db/schema");
+  await people("sl");
+  const team = await T.createTeam("sl", "Storage");
+  const raw = sent();
+  const listed = "6".repeat(64);
+  raw.web.items[0].tracks = [{ label: "Recording", kind: "recording", sha256: listed, size: 10, type: "audio/mp4" }];
+  await S.putSet(team.team.id, setId, "sl", raw);
+  const weekAgo = new Date(Date.now() - 8 * 86_400_000);
+  const d = await db();
+  await d.insert(files).values([
+    { sha256: listed, size: 10, type: "audio/mp4", createdAt: weekAgo },
+    { sha256: "7".repeat(64), size: 20, type: "audio/mp4", createdAt: weekAgo },
+    { sha256: "8".repeat(64), size: 30, type: "audio/mp4" }, // new: kept, its set may be on its way
+    { sha256: "ab".repeat(32), size: 40, type: "application/pdf", createdAt: weekAgo }, // the fixture's PDF
+  ]);
+  const unused = (await unusedFiles()).map((f) => f.sha256);
+  assert.ok(unused.includes("7".repeat(64)));
+  assert.ok(!unused.includes(listed));
+  assert.ok(!unused.includes("8".repeat(64)));
+  assert.ok(!unused.includes("ab".repeat(32)));
+});

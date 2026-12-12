@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { OwnerPlans } from "@/components/admin/OwnerPlans";
 import { OwnerSettings, type SettingDef } from "@/components/admin/OwnerSettings";
+import { OwnerStorage } from "@/components/admin/OwnerStorage";
 import { NotOpen } from "@/components/account/NotOpen";
 import { focus } from "@/components/site/SiteChrome";
 import { accountsConfigured, signedInUserID } from "@/lib/account";
@@ -13,6 +14,7 @@ import { isOwner, overview } from "@/lib/owners";
 import { planList } from "@/lib/plans";
 import { ownerDefs, ownerSettings } from "@/lib/settings";
 import { signInFirst } from "@/lib/signin";
+import { storageReport } from "@/lib/storage";
 
 export const metadata: Metadata = { title: "Owners", robots: { index: false, follow: false } };
 
@@ -33,7 +35,7 @@ async function AdminBody({ searchParams }: { searchParams: Promise<Record<string
   if (!id) signInFirst("/admin");
   if (!isOwner(id)) notFound();
   const q = typeof (await searchParams).q === "string" ? ((await searchParams).q as string).slice(0, 100) : "";
-  const [values, o, apple, plans] = await Promise.all([ownerSettings(), overview(q), checkAppleKey(), planList()]);
+  const [values, o, apple, plans, storage] = await Promise.all([ownerSettings(), overview(q), checkAppleKey(), planList(), storageReport().catch(() => null)]);
   const planRows = plans.map((p) => ({
     ...p,
     endsAt: p.endsAt?.toISOString() ?? null,
@@ -88,6 +90,13 @@ async function AdminBody({ searchParams }: { searchParams: Promise<Record<string
             </li>
           ))}
         </ul>
+      </section>
+
+      <section aria-labelledby="storage" className={section}>
+        <h2 id="storage" className="text-2xl font-extrabold tracking-tight">
+          Storage
+        </h2>
+        {storage ? <OwnerStorage initial={storage} /> : <p className="mt-2 text-[17px] text-[#B42318]">Couldn&rsquo;t reach file storage just now.</p>}
       </section>
 
       <section aria-labelledby="who" className={section}>

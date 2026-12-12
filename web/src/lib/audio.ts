@@ -26,7 +26,7 @@ const uploadHours = 2;
 export const dailyUploadBytes = 3_000_000_000;
 const listenHours = 6;
 
-const audioPath = (sha256: string, type: string) => `audio/${sha256}.${audioTypes[type] ?? "audio"}`;
+export const audioPath = (sha256: string, type: string) => `audio/${sha256}.${audioTypes[type] ?? "audio"}`;
 const incomingPath = (userId: string, sha256: string, uploadId: string) =>
   `incoming/${createHash("sha256").update(userId).digest("hex").slice(0, 16)}/${sha256}-${uploadId}`;
 

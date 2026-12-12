@@ -140,3 +140,26 @@ export async function readAppleNotification(jws: unknown, now = Date.now()): Pro
     return null;
   }
 }
+
+/**
+ * For the owners' page: whether Apple accepts our key, by asking it to revoke a token that doesn't exist. Apple
+ * answers "invalid_client" only when the key, key ID or team ID is wrong; anything else means the key works.
+ * Touches no one's account.
+ */
+export async function checkAppleKey(): Promise<{ ok: boolean; message: string }> {
+  if (!appleConfigured()) return { ok: false, message: "Not set up: APPLE_KEY_ID and APPLE_PRIVATE_KEY aren't set." };
+  let secret: string;
+  try {
+    secret = clientSecret(appleIDs().web);
+  } catch {
+    return { ok: false, message: "APPLE_PRIVATE_KEY couldn't be read. Paste the whole .p8 file, BEGIN and END lines included." };
+  }
+  try {
+    const r = await post("/auth/revoke", { client_id: appleIDs().web, client_secret: secret, token: "cues-key-check", token_type_hint: "access_token" });
+    if (r.json?.error === "invalid_client")
+      return { ok: false, message: "Apple refused the key. Check that APPLE_KEY_ID matches the key in APPLE_PRIVATE_KEY." };
+    return { ok: true, message: "Working: Apple accepts the key." };
+  } catch {
+    return { ok: false, message: "Couldn't reach Apple just now. Reload to check again." };
+  }
+}

@@ -5,6 +5,9 @@ import { OwnerSettings, type SettingDef } from "@/components/admin/OwnerSettings
 import { NotOpen } from "@/components/account/NotOpen";
 import { focus } from "@/components/site/SiteChrome";
 import { accountsConfigured, signedInUserID } from "@/lib/account";
+import { checkAppleKey } from "@/lib/apple";
+import { filesConfigured } from "@/lib/files";
+import { resendConfigured } from "@/lib/resend";
 import { isOwner, overview } from "@/lib/owners";
 import { ownerDefs, ownerSettings } from "@/lib/settings";
 import { signInFirst } from "@/lib/signin";
@@ -28,7 +31,12 @@ async function AdminBody({ searchParams }: { searchParams: Promise<Record<string
   if (!id) signInFirst("/admin");
   if (!isOwner(id)) notFound();
   const q = typeof (await searchParams).q === "string" ? ((await searchParams).q as string).slice(0, 100) : "";
-  const [values, o] = await Promise.all([ownerSettings(), overview(q)]);
+  const [values, o, apple] = await Promise.all([ownerSettings(), overview(q), checkAppleKey()]);
+  const services = [
+    { name: "Sign in with Apple key", ...apple },
+    filesConfigured() ? { name: "PDF storage", ok: true, message: "Connected." } : { name: "PDF storage", ok: false, message: "No Blob store connected." },
+    resendConfigured() ? { name: "Email", ok: true, message: "Connected." } : { name: "Email", ok: false, message: "RESEND_API_KEY isn't set, so no welcome emails." },
+  ];
   const defs = Object.entries(ownerDefs).map(([key, d]) => ({ key, ...d })) as SettingDef[];
 
   return (
@@ -44,6 +52,23 @@ async function AdminBody({ searchParams }: { searchParams: Promise<Record<string
           Settings
         </h2>
         <OwnerSettings defs={defs} initial={values} />
+      </section>
+
+      <section aria-labelledby="services" className={section}>
+        <h2 id="services" className="text-2xl font-extrabold tracking-tight">
+          Connections
+        </h2>
+        <ul className="mt-2 divide-y divide-[#13203B]/10">
+          {services.map((s) => (
+            <li key={s.name} className="flex items-baseline gap-3 py-3">
+              <span aria-hidden className={`size-3 shrink-0 rounded-full ${s.ok ? "bg-[#2F6B3A]" : "bg-[#B42318]"}`} />
+              <span>
+                <span className="block text-lg font-bold">{s.name}</span>
+                <span className="block text-[15px] text-[#4A5878]">{s.message}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
       </section>
 
       <section aria-labelledby="who" className={section}>

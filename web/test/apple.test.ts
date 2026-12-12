@@ -140,3 +140,14 @@ test("acting on Apple's notifications", async () => {
   assert.deepEqual(log, ["delete apple-only"], "Apple was the only way in");
   await assert.rejects(T.teamDetail(team, "bandmate"), "a team they led alone goes with their account, as for any deletion");
 });
+
+test("the owners' key check tells a refused key from a working one", async () => {
+  const { checkAppleKey } = await import("@/lib/apple");
+  appleServer(() => ({ body: {} }));
+  assert.equal((await checkAppleKey()).ok, true);
+  assert.equal(calls[0].form.token, "cues-key-check");
+  appleServer(() => ({ status: 400, body: { error: "invalid_client" } }));
+  assert.match((await checkAppleKey()).message, /refused/);
+  appleServer(() => ({ status: 400, body: { error: "invalid_grant" } }));
+  assert.equal((await checkAppleKey()).ok, true, "only invalid_client means the key is wrong");
+});

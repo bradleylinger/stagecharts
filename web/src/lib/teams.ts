@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { memberships, teams, users } from "@/db/schema";
 import { ensureUser, type TeamRole } from "@/lib/account";
 import { brand } from "@/lib/brand";
+import { canLead } from "@/lib/plans";
 import { canSendSets, chooseTeamSettings, ownerSetting, teamSettings, type SendSets } from "@/lib/settings";
 
 // Teams, their members and their invite links. The app's /api/v1/teams routes and the web pages both call these,
@@ -149,7 +150,7 @@ export async function senderOf(teamId: string, userId: string): Promise<TeamRole
 export async function createTeam(userId: string, rawName: unknown): Promise<TeamDetail> {
   const name = cleanName(rawName);
   await ensureUser(userId);
-  if (!(await ownerSetting("betaLeaderForEveryone"))) throw new TeamError(403, "Starting a team needs the Leader plan.");
+  if (!(await canLead(userId))) throw new TeamError(402, "Starting a team needs the Leader plan. You can still join teams for free.");
   const d = await db();
   const [t] = await d.insert(teams).values({ name, createdBy: userId, inviteCode: newCode() }).returning({ id: teams.id });
   await d.insert(memberships).values({ teamId: t.id, userId, role: "leader" });

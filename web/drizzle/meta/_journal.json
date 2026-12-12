@@ -29,6 +29,13 @@
       "when": 1797102145024,
       "tag": "0003_owner_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797109857113,
+      "tag": "0004_plans",
+      "breakpoints": true
     }
   ]
 }

@@ -84,3 +84,36 @@ export const settings = pgTable("settings", {
   updatedBy: text("updated_by"),
   updatedAt: at("updated_at"),
 });
+
+/** The two paid plans. Band is free and needs no record. */
+export const planName = pgEnum("plan_name", ["leader", "church"]);
+
+/**
+ * One row per purchase or grant, wherever it was made: Stripe (Mac and web), the App Store (iPad and iPhone), or
+ * an owner's grant on /admin. A Leader plan belongs to a person; a Church team plan to a team (its first three
+ * leaders get it). What someone can do is worked out from these rows in src/lib/plans.ts.
+ */
+export const entitlements = pgTable(
+  "entitlements",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id").references(() => users.id, { onDelete: "cascade" }),
+    teamId: uuid("team_id").references(() => teams.id, { onDelete: "cascade" }),
+    plan: planName("plan").notNull(),
+    /** stripe, apple or grant */
+    source: text("source").notNull(),
+    /** The provider's ID for it (Stripe subscription, Apple original transaction), so updates find the same row. */
+    externalId: text("external_id").unique(),
+    /** active, trialing, past_due (still on while payment is retried), canceled, expired or refunded */
+    status: text("status").notNull(),
+    /** When it ends or renews; null for a grant with no end. Past this it's over unless renewed. */
+    endsAt: timestamp("ends_at", { withTimezone: true }),
+    /** Whether it renews at endsAt (false once someone cancels; it still runs to endsAt). */
+    renews: integer("renews").notNull().default(1),
+    /** Provider details worth keeping: price or product, monthly or yearly, Stripe customer. */
+    detail: jsonb("detail"),
+    createdAt: at("created_at"),
+    updatedAt: at("updated_at"),
+  },
+  (t) => [index("entitlements_user").on(t.userId), index("entitlements_team").on(t.teamId)],
+);

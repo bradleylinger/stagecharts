@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { withNotes, type StickyNote } from "@/lib/chart-notes";
+import { PracticePlayer, type PlayerTrack } from "@/components/band/PracticePlayer";
 
 type View = { size: number; dark: boolean; chords: boolean; capo: Record<string, number> };
 
@@ -23,6 +24,8 @@ export type ChartProps = {
   next: string | null;
   /** "2 of 5" */
   position: string;
+  /** Practice tracks that reached the website, if any. */
+  tracks?: PlayerTrack[];
 };
 
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D9480F]";
@@ -161,6 +164,7 @@ export function ChartView(p: ChartProps) {
           )}
         </nav>
       </main>
+      {p.tracks && p.tracks.length > 0 && <PracticePlayer key={p.songID} tracks={p.tracks} dark={dark} />}
     </div>
   );
 }

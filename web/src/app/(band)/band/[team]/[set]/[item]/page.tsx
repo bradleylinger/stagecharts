@@ -6,6 +6,7 @@ import { NotOpen } from "@/components/account/NotOpen";
 import { RequestTime } from "@/components/band/RequestTime";
 import { accountsConfigured, signedInUserID } from "@/lib/account";
 import { bandView } from "@/lib/bandview";
+import { listenURLs, storedTracks } from "@/lib/audio";
 import { pdfStored } from "@/lib/files";
 import { bandSetOnce } from "@/lib/sets";
 import { signInFirst } from "@/lib/signin";
@@ -47,6 +48,20 @@ async function SongBody({ params }: { params: Promise<{ team: string; set: strin
   if (at < 0) notFound();
   const song = songs[at];
   const hasPDF = song.pdf ? await pdfStored(song.pdf.sha256) : false;
+  // Practice tracks that reached the website, with signed addresses to stream them from storage.
+  const fileURL = (sha: string) => `/api/v1/teams/${s.teamId}/sets/${s.id}/files/${sha}`;
+  const sent = song.tracks ?? [];
+  const stored = await storedTracks(sent.map((t) => t.sha256));
+  const ready = sent.filter((t) => stored.has(t.sha256));
+  const urls = await listenURLs(ready.map((t) => ({ sha256: t.sha256, type: stored.get(t.sha256)!.type }))).catch(() => new Map<string, string>());
+  const tracks = ready.map((t) => ({
+    sha256: t.sha256,
+    label: t.label,
+    kind: t.kind,
+    src: urls.get(t.sha256) ?? fileURL(t.sha256),
+    fallback: fileURL(t.sha256),
+    keyShift: t.keyShift,
+  }));
   const href = (i: number) => (songs[i] ? `/band/${s.teamId}/${s.id}/${songs[i].id}` : null);
 
   return (
@@ -64,6 +79,7 @@ async function SongBody({ params }: { params: Promise<{ team: string; set: strin
       prev={href(at - 1)}
       next={href(at + 1)}
       position={`${at + 1} of ${songs.length}`}
+      tracks={tracks}
     />
   );
 }

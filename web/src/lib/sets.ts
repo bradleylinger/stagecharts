@@ -5,6 +5,7 @@ import { db } from "@/db";
 import { files, memberships, sets, teams, users } from "@/db/schema";
 import { cleanChart, cleanText } from "@/lib/chart";
 import type { StickyNote } from "@/lib/chart-notes";
+import { teamCanReceive } from "@/lib/plans";
 import { canSendSets, ownerSetting, teamSettings } from "@/lib/settings";
 import { roleIn, senderOf, siteOrigin, TeamError } from "@/lib/teams";
 import type { TeamRole } from "@/lib/account";
@@ -32,10 +33,61 @@ export type BandItem =
       words: string | null;
       pdf: { sha256: string; size: number } | null;
       notes: StickyNote[];
+      /** Practice tracks: the song's recording and labelled parts. Absent on sets sent before tracks existed. */
+      tracks?: PracticeTrack[];
     }
   | { kind: "moment"; id: string; title: string; notes: string | null };
 
 export type BandChart = { version: 1; items: BandItem[] };
+
+/** One practice track. keyShift: semitones to shift it to play in the set's key (worked out by the app). */
+export type PracticeTrack = {
+  label: string;
+  kind: "recording" | "part";
+  sha256: string;
+  size: number;
+  type: string;
+  durationSeconds: number | null;
+  keyShift: number;
+};
+
+/** Audio the band page can play, by Content-Type, with the file ending it's stored under. */
+export const audioTypes: Record<string, string> = {
+  "audio/mp4": "m4a",
+  "audio/x-m4a": "m4a",
+  "audio/aac": "aac",
+  "audio/mpeg": "mp3",
+  "audio/wav": "wav",
+  "audio/x-wav": "wav",
+  "audio/wave": "wav",
+  "audio/flac": "flac",
+  "audio/x-flac": "flac",
+};
+
+function readTracks(v: unknown): PracticeTrack[] {
+  const out: PracticeTrack[] = [];
+  const seen = new Set<string>();
+  for (const t of arr(v).slice(0, 24)) {
+    const o = obj(t);
+    if (!o || typeof o.sha256 !== "string" || !sha.test(o.sha256) || seen.has(o.sha256)) continue;
+    const type = typeof o.type === "string" ? o.type.toLowerCase() : "";
+    const size = int(o.size, 1, 1_000_000_000);
+    if (!audioTypes[type] || !size) continue;
+    seen.add(o.sha256);
+    const kind = o.kind === "part" ? "part" : "recording";
+    out.push({
+      label: cleanText(o.label, 60) ?? (kind === "recording" ? "Recording" : "Part"),
+      kind,
+      sha256: o.sha256,
+      size,
+      type,
+      durationSeconds: typeof o.durationSeconds === "number" && o.durationSeconds > 0 && o.durationSeconds < 36_000 ? Math.round(o.durationSeconds * 10) / 10 : null,
+      keyShift: int(o.keyShift, -24, 24) ?? 0,
+    });
+  }
+  // The recording first, then the parts in the order sent.
+  return out.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === "recording" ? -1 : 1));
+}
 
 export type SetSummary = {
   id: string;
@@ -155,6 +207,7 @@ export function readSentSet(setId: string, raw: Obj): { name: string; day: strin
       words: chartHTML(w.words, budget),
       pdf: pdf && typeof pdf.sha256 === "string" && sha.test(pdf.sha256) && int(pdf.size, 1, 50_000_000) ? { sha256: pdf.sha256, size: pdf.size as number } : null,
       notes,
+      ...(arr(w.tracks).length ? { tracks: readTracks(w.tracks) } : {}),
     });
     sourceItems.push({ id, songID, semitones: int(o.semitones, -11, 11), capo: int(o.capo, 0, 11) });
   }
@@ -194,6 +247,9 @@ export async function mayPutSet(teamId: string, userId: string) {
   await senderOf(teamId, userId);
   if (!(await ownerSetting("sendingSets")))
     throw new TeamError(503, "Sending sets to the band is paused for a little while. Your set is safe in the app; send it again later.");
+  // Never locked out: sets already sent stay readable, and the app keeps working. Only sending new ones pauses.
+  if (!(await teamCanReceive(teamId)))
+    throw new TeamError(402, "Sending new sets needs a Leader plan on this team. The sets already sent stay on the band's page.");
 }
 
 /** Send to band: stores the set for the team, replacing an earlier send of the same set. Leaders, and production if the team allows. */
@@ -263,7 +319,7 @@ export async function bandSet(teamId: string, setId: string, userId: string): Pr
 /** Whether the set lists this PDF, so it can be served to the set's team. */
 export async function setHasFile(teamId: string, setId: string, userId: string, sha256: string): Promise<boolean> {
   const s = await bandSet(teamId, setId, userId);
-  return s.items.some((i) => i.kind === "song" && i.pdf?.sha256 === sha256);
+  return s.items.some((i) => i.kind === "song" && (i.pdf?.sha256 === sha256 || i.tracks?.some((t) => t.sha256 === sha256)));
 }
 
 /** Which of these PDFs the site doesn't have yet, so the app uploads only those. */

@@ -4,7 +4,8 @@ import { and, asc, eq, ne } from "drizzle-orm";
 import { db } from "@/db";
 import { memberships, teams, users } from "@/db/schema";
 import { revokeAppleSignIn, type AppleEvent } from "@/lib/apple";
-import { canSendSets, ownerSetting, teamSettings } from "@/lib/settings";
+import { planFor, type Plan } from "@/lib/plans";
+import { canSendSets, teamSettings } from "@/lib/settings";
 
 // Sign-in is Clerk's; everything else about a person (teams, later sets and plans) is in our database.
 // Set on Vercel by the Clerk integration: NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY and CLERK_SECRET_KEY.
@@ -12,7 +13,7 @@ import { canSendSets, ownerSetting, teamSettings } from "@/lib/settings";
 export const accountsConfigured = () =>
   Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY && process.env.CLERK_SECRET_KEY);
 
-export type Plan = { name: "leader" | "band"; source: "beta" | "free" };
+export type { Plan };
 export type TeamRole = (typeof memberships.$inferSelect)["role"];
 
 /** What GET /api/v1/me answers. Add fields freely; never rename or remove one (the app reads it). */
@@ -57,8 +58,8 @@ export async function account(id: string): Promise<Account> {
     .orderBy(asc(teams.name));
   return {
     user: { id: u.id, email: u.email, name: u.name },
-    // During the beta every signed-in person gets the Leader plan (an owner setting, on /admin).
-    plan: (await ownerSetting("betaLeaderForEveryone")) ? { name: "leader", source: "beta" } : { name: "band", source: "free" },
+    // Purchases, grants, a Church team plan through a team, or the beta (an owner setting, on /admin).
+    plan: await planFor(id),
     teams: await Promise.all(
       rows.map(async (t) => ({
         id: t.id,

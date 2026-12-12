@@ -73,6 +73,7 @@ async function SetBody({ params }: { params: Promise<{ team: string; set: string
                   {it.key && <span className="block font-bold">{it.key}</span>}
                   {it.tempo && <span className="block">{it.tempo} BPM</span>}
                   {!it.chords.length && it.pdf && <span className="block">PDF</span>}
+                  {it.tracks && it.tracks.length > 0 && <span className="block">{it.tracks.length === 1 ? "Recording" : `${it.tracks.length} tracks`}</span>}
                 </span>
               </Link>
             </li>

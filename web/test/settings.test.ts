@@ -89,8 +89,8 @@ test("owner switches pause sending, joining and starting teams", async () => {
   assert.ok((await T.joinTeam(team.invite!.code, "newbie")).joined);
 
   await setOwnerSetting("betaLeaderForEveryone", false, "owner");
-  await refused(T.createTeam("newbie", "Mine"), 403);
-  assert.deepEqual((await account("newbie")).plan, { name: "band", source: "free" });
+  await refused(T.createTeam("newbie", "Mine"), 402);
+  assert.deepEqual((await account("newbie")).plan, { name: "band", source: "free", includes: [] });
   await setOwnerSetting("betaLeaderForEveryone", true, "owner");
-  assert.deepEqual((await account("newbie")).plan, { name: "leader", source: "beta" });
+  assert.deepEqual((await account("newbie")).plan, { name: "leader", source: "beta", includes: ["planning", "production"] });
 });

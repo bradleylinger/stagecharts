@@ -53,3 +53,10 @@ export async function readPDF(sha256: string): Promise<ReadableStream<Uint8Array
   const r = await get(pathname(sha256), { access: "private" });
   return r && r.statusCode === 200 ? r.stream : null;
 }
+
+/** Whether the PDF reached the website (it's in storage), so the page can say so instead of showing an error. */
+export async function pdfStored(sha256: string): Promise<boolean> {
+  if (!filesConfigured()) return false;
+  const [r] = await (await db()).select({ sha256: files.sha256 }).from(files).where(eq(files.sha256, sha256));
+  return Boolean(r);
+}

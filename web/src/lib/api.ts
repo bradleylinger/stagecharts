@@ -23,22 +23,28 @@ export async function body(req: Request): Promise<Record<string, unknown> | null
 
 /**
  * A larger JSON body (Send to band), up to `max` bytes as sent. The app may gzip it (Content-Encoding: gzip), which
- * makes a set about a tenth of the size. Returns the object, or a Response to send instead.
+ * makes a set about a tenth of the size. Raw or zlib deflate (Content-Encoding: deflate) works too. Returns the object, or a Response to send instead.
  */
 export async function largeBody(req: Request, max = 4_400_000): Promise<Record<string, unknown> | Response> {
   const declared = Number(req.headers.get("content-length") ?? 0);
   if (declared > max) return fail(413, "That set is too big to send in one go. Try fewer songs, or send PDFs separately.");
   const raw = new Uint8Array(await req.arrayBuffer());
   if (raw.length > max) return fail(413, "That set is too big to send in one go. Try fewer songs, or send PDFs separately.");
-  let bytes = raw;
-  if ((req.headers.get("content-encoding") ?? "").toLowerCase() === "gzip") {
-    try {
-      const stream = new Blob([raw]).stream().pipeThrough(new DecompressionStream("gzip"));
-      bytes = new Uint8Array(await new Response(stream).arrayBuffer());
-    } catch {
-      return fail(400, "The set didn't arrive whole. Send it again.");
+  let bytes: Uint8Array<ArrayBuffer> = raw;
+  const encoding = (req.headers.get("content-encoding") ?? "").toLowerCase().trim();
+  if (encoding === "gzip" || encoding === "deflate") {
+    // "deflate" is meant to be zlib-wrapped, but Foundation's .zlib gives raw deflate, so both are tried.
+    const formats: CompressionFormat[] = encoding === "gzip" ? ["gzip"] : ["deflate", "deflate-raw"];
+    let out: Uint8Array<ArrayBuffer> | null = null;
+    for (const f of formats) {
+      try {
+        out = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream(f))).arrayBuffer());
+        break;
+      } catch {}
     }
-    if (bytes.length > 40_000_000) return fail(413, "That set is too big to send.");
+    if (!out) return fail(400, "The set didn't arrive whole. Send it again.");
+    if (out.length > 40_000_000) return fail(413, "That set is too big to send.");
+    bytes = out;
   }
   try {
     const v = JSON.parse(new TextDecoder().decode(bytes));

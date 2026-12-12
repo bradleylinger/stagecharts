@@ -15,6 +15,8 @@ export type ChartProps = {
   words: string | null;
   notes: StickyNote[];
   pdfURL: string | null;
+  /** The song is a PDF that hasn't reached the website. */
+  pdfMissing?: boolean;
   view: View;
   back: { href: string; label: string };
   prev: string | null;
@@ -136,7 +138,11 @@ export function ChartView(p: ChartProps) {
         ) : (
           <div>
             <h1 className="text-3xl font-extrabold tracking-tight">{p.title}</h1>
-            <p className="mt-3 max-w-xl text-lg">This song came without a chart. Ask your leader to send the set again from the latest version of the app.</p>
+            <p className="mt-3 max-w-xl text-lg">
+              {p.pdfMissing
+                ? "This song's PDF hasn't reached the website yet. Ask your leader to send the set again."
+                : "This song came without a chart. Ask your leader to send the set again from the latest version of the app."}
+            </p>
           </div>
         )}
 

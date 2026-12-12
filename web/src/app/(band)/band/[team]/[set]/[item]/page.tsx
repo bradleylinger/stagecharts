@@ -5,6 +5,7 @@ import { ChartView } from "@/components/band/ChartView";
 import { NotOpen } from "@/components/account/NotOpen";
 import { accountsConfigured, signedInUserID } from "@/lib/account";
 import { bandView } from "@/lib/bandview";
+import { pdfStored } from "@/lib/files";
 import { bandSet } from "@/lib/sets";
 import { signInFirst } from "@/lib/signin";
 import { TeamError } from "@/lib/teams";
@@ -35,6 +36,7 @@ async function SongBody({ params }: { params: Promise<{ team: string; set: strin
   const at = songs.findIndex((i) => i.id === item.toLowerCase());
   if (at < 0) notFound();
   const song = songs[at];
+  const hasPDF = song.pdf ? await pdfStored(song.pdf.sha256) : false;
   const href = (i: number) => (songs[i] ? `/band/${s.teamId}/${s.id}/${songs[i].id}` : null);
 
   return (
@@ -45,7 +47,8 @@ async function SongBody({ params }: { params: Promise<{ team: string; set: strin
       chords={song.chords}
       words={song.words}
       notes={song.notes}
-      pdfURL={song.pdf ? `/api/v1/teams/${s.teamId}/sets/${s.id}/files/${song.pdf.sha256}` : null}
+      pdfURL={song.pdf && hasPDF ? `/api/v1/teams/${s.teamId}/sets/${s.id}/files/${song.pdf.sha256}` : null}
+      pdfMissing={Boolean(song.pdf) && !hasPDF}
       view={view}
       back={{ href: `/band/${s.teamId}/${s.id}`, label: s.name }}
       prev={href(at - 1)}

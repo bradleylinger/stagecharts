@@ -48,7 +48,7 @@ carry on without the site.
 | `GET /api/v1/teams` | | the person's teams |
 | `POST /api/v1/teams` | `{name}` | `201` the new team, led by them (needs a plan: `402`) |
 | `POST /api/v1/teams/mine` | | the person's own team with its invite link, made on first use (`201` made, `200` existed) |
-| `GET /api/v1/teams/{team}` | | `{team, members, settings: {sendSets, sendSetsChosen?}, can: {sendSets, manage}, invite?}` |
+| `GET /api/v1/teams/{team}` | | `{team, members, settings: {sendSets, sendSetsChosen?}, can: {sendSets, manage}, invite?, plan?}`; `plan` (leaders) is `{receives, from: "team"\|"leader"\|"beta"\|"none", until?, renews?}` |
 | `PATCH /api/v1/teams/{team}` | `{name?, settings?: {sendSets: "leaders"\|"leaders-production"\|null}}` | the team (leaders) |
 | `DELETE /api/v1/teams/{team}` | | deletes it (leaders) |
 | `POST` / `DELETE /api/v1/teams/{team}/invite` | | a new invite link (the old one stops) / turns links off |

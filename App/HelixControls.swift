@@ -109,7 +109,7 @@ enum HelixControls {
         func title(stadium: Bool) -> String {
             switch self {
             case .oneDSP: return stadium ? "One path" : "One DSP"
-            case .claude: return stadium ? "Both paths, Claude decides the split" : "Both DSPs, Claude decides the split"
+            case .claude: return stadium ? "Both paths, AI decides the split" : "Both DSPs, AI decides the split"
             case .atAmp: return stadium ? "Both paths, Path 2 starts at the amp" : "Both DSPs, DSP 2 starts at the amp"
             }
         }

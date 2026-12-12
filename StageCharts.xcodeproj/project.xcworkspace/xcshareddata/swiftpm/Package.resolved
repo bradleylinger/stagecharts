@@ -1,6 +1,15 @@
 {
   "pins" : [
     {
+      "identity" : "clerk-ios",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/clerk/clerk-ios",
+      "state" : {
+        "revision" : "7be478562b3a43fc586a9d6ec5b00b1bffed1501",
+        "version" : "1.8.1"
+      }
+    },
+    {
       "identity" : "demucs-mlx-swift",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/ssmall256/demucs-mlx-swift",
@@ -16,6 +25,24 @@
       "state" : {
         "revision" : "19601207e9a0de51e03ee6ec0c3c5f3784275075",
         "version" : "0.32.3"
+      }
+    },
+    {
+      "identity" : "nuke",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/kean/Nuke",
+      "state" : {
+        "revision" : "9e37a277bdb527bf3ae71156ded1423f495f5168",
+        "version" : "13.2.3"
+      }
+    },
+    {
+      "identity" : "phonenumberkit",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/PhoneNumberKit/PhoneNumberKit",
+      "state" : {
+        "revision" : "77bee85ba05da94379b8863e78720a2e61472307",
+        "version" : "5.0.16"
       }
     },
     {

@@ -207,7 +207,7 @@ struct PDFSongBar: View {
                 if let onConvertWithAI {
                     Button(action: onConvertWithAI) { Label("Convert with AI", systemImage: "sparkles") }
                         .font(.caption)
-                        .help("Have Claude turn this document into a transposable chart")
+                        .help("Have AI turn this document into a transposable chart")
                 }
                 if let onGetFromSongSelect, file.song.ccli != nil {
                     Button(action: onGetFromSongSelect) { Label("Get transposable version from SongSelect", systemImage: "arrow.up.circle") }

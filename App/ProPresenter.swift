@@ -100,6 +100,11 @@ final class ProPresenterStore: ObservableObject {
 
     func isConnected(_ id: UUID) -> Bool { clients[id]?.isConnected == true }
 
+    /// The looks and macros a connected ProPresenter has (ProPresenter 7.9 and later tell remotes).
+    func items(_ id: UUID) -> (looks: [PPItem], macros: [PPItem]) {
+        (looks[id] ?? [], macros[id] ?? [])
+    }
+
     /// The connection to ProPresenter `id` (for finding and showing presentations).
     func client(_ id: UUID) -> ProPresenterClient? { clients[id] }
 

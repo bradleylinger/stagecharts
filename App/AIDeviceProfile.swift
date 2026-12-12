@@ -84,7 +84,7 @@ enum AIDeviceProfile {
                                          tools: [["type": "web_search_20260209", "name": "web_search", "max_uses": 6],
                                                  ["type": "web_fetch_20260209", "name": "web_fetch", "max_uses": 6]])
         guard let data = reply.data(using: .utf8), let json = try JSONSerialization.jsonObject(with: data) as? [String: Any]
-        else { throw AIError.api("Claude's answer wasn't a device profile. Try again.") }
+        else { throw AIError.api("The AI's answer wasn't a device profile. Try again.") }
         return (try profile(from: json), json["notes"] as? String ?? "")
     }
 
@@ -159,7 +159,7 @@ struct AIDeviceMakerView: View {
                     TextField("Or a link to it", text: $link, prompt: Text("https://…"))
                         .autocorrectionDisabled()
                 } footer: {
-                    Text("Claude reads the manual (or looks for it on the web) and drafts what the device understands, with the page or link behind every number. Anything it can't find a source for is left out. Nothing that writes to the device (saving, resetting) is included. Uses your Claude API key from Settings → SongSelect & AI.")
+                    Text("AI reads the manual (or looks for it on the web) and drafts what the device understands, with the page or link behind every number. Anything it can't find a source for is left out. Nothing that writes to the device (saving, resetting) is included. Uses your AI API key from Settings → AI.")
                 }
                 if working {
                     Section { HStack { ProgressView(); Text("Reading the manual… this can take a minute or two.") } }
@@ -196,7 +196,7 @@ struct AIDeviceMakerView: View {
             do {
                 let (p, _) = try await AIDeviceProfile.make(gear: gear, manual: manual?.data, link: link.trimmingCharacters(in: .whitespaces))
                 if p.inputs.isEmpty && p.outputs.isEmpty {
-                    error = "Claude couldn't find MIDI documentation it could cite for that gear. Attach its manual and try again."
+                    error = "The AI couldn't find MIDI documentation it could cite for that gear. Attach its manual and try again."
                 } else {
                     onMade(p); dismiss()
                 }

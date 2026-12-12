@@ -103,7 +103,7 @@ struct HelpSections: View {
             TextField("Ask a question or search, e.g. “turn pages with a pedal”", text: $query)
                 .onSubmit { if AIKey.isSet && query.count > 12 { ask() } }
             if AIKey.isSet {
-                Button(asking ? "Asking…" : "Ask Claude", systemImage: "sparkles") { ask() }
+                Button(asking ? "Asking…" : "Ask AI", systemImage: "sparkles") { ask() }
                     .disabled(asking || query.trimmingCharacters(in: .whitespaces).count < 4)
             }
             if let answer {
@@ -114,8 +114,11 @@ struct HelpSections: View {
             Text("Help")
         } footer: {
             Text(AIKey.isSet
-                 ? "Ask Claude answers from these help articles only, using your API key (each question uses a little of your API credit)."
-                 : "Searching works on its own. With a Claude API key (Settings → SongSelect & AI), Ask Claude answers in your own words from these articles.")
+                 ? "Ask AI answers from these help articles only, using your AI API key (each question uses a little of your API credit)."
+                 : "Searching works on its own. With an AI API key (Settings → AI), Ask AI answers in your own words from these articles.")
+        }
+        Section {
+            Text("Something not working, or an idea? Settings → Feedback sends it to us.").font(.callout).foregroundStyle(.secondary)
         }
         Section(query.isEmpty ? "All articles" : "Articles") {
             if results.isEmpty { Text("Nothing found. Try other words.").foregroundStyle(.secondary) }

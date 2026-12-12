@@ -103,7 +103,7 @@ enum ChangeSource: String {
         case .planningCenter: return "Set from the key planned in Planning Center"
         case .onSong: return "Brought in from OnSong"
         case .restore: return "Restored from a backup"
-        case .mcp: return "Changed by Claude (through the StageCharts MCP server)"
+        case .mcp: return "Changed by an AI assistant (through the StageCharts MCP server)"
         }
     }
 }

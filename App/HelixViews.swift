@@ -104,7 +104,7 @@ struct HelixSettingsSection: View {
                 Button("Ableton setup guide…", systemImage: "book") { showingAbletonGuide = true }
                     .disabled(catalog == nil && !isStadium)
             } footer: {
-                Text("For a whole set, use the set's menu: Helix preset for this set…  Saved presets are listed here: open one to change it with Claude, bring in your Helix Native edits, or go back to an earlier version.")
+                Text("For a whole set, use the set's menu: Helix preset for this set…  Saved presets are listed here: open one to change it with AI, bring in your Helix Native edits, or go back to an earlier version.")
             }
 
             Section {
@@ -114,7 +114,7 @@ struct HelixSettingsSection: View {
                 if last >= 1 {
                     ForEach(1...last, id: \.self) { n in
                         Picker("Knob \(n)", selection: role(n)) {
-                            Text("Claude picks per preset").tag(KnobRole?.none)
+                            Text("AI picks per preset").tag(KnobRole?.none)
                             ForEach(KnobRole.allCases) { Text($0.title).tag(KnobRole?.some($0)) }
                         }
                     }
@@ -122,7 +122,7 @@ struct HelixSettingsSection: View {
             } header: {
                 Text("Live controls")
             } footer: {
-                Text("The automation Knobs and Switches your MIDI controller reaches (in Ableton, MIDI-map them on the Helix device). Give a knob a job and every new preset puts that job on it, e.g. a volume pedal (StageCharts adds the volume block), a drive's gain, a wah, or a delay or reverb mix. Claude assigns the other knobs, and the switches, to whatever suits each preset; the preset lists which is which." + (guitarBlock && knobs > 13 ? " Knobs 14–16 are the guitar EQ's." : ""))
+                Text("The automation Knobs and Switches your MIDI controller reaches (in Ableton, MIDI-map them on the Helix device). Give a knob a job and every new preset puts that job on it, e.g. a volume pedal (StageCharts adds the volume block), a drive's gain, a wah, or a delay or reverb mix. AI assigns the other knobs, and the switches, to whatever suits each preset; the preset lists which is which." + (guitarBlock && knobs > 13 ? " Knobs 14–16 are the guitar EQ's." : ""))
             }
 
             Section {
@@ -136,7 +136,7 @@ struct HelixSettingsSection: View {
             } header: {
                 Text("Levels and layout")
             } footer: {
-                Text("Even out levels brings each amp's channel volume up so its loudest snapshot sits at 0.85 (quieter snapshots stay proportionally quieter; Master is left alone) and puts cabs at +2.5 dB, like hand-built presets. The output level is the preset's main output gain: nudge it until new presets match one of yours. Layout: with both \(isStadium ? "paths" : "DSPs"), Claude can split the chain wherever suits each preset, or StageCharts always starts the second at the amp. These apply to presets made from now on.")
+                Text("Even out levels brings each amp's channel volume up so its loudest snapshot sits at 0.85 (quieter snapshots stay proportionally quieter; Master is left alone) and puts cabs at +2.5 dB, like hand-built presets. The output level is the preset's main output gain: nudge it until new presets match one of yours. Layout: with both \(isStadium ? "paths" : "DSPs"), AI can split the chain wherever suits each preset, or StageCharts always starts the second at the amp. These apply to presets made from now on.")
             }
 
             Section {
@@ -179,7 +179,7 @@ struct HelixSettingsSection: View {
             } header: {
                 Text("Guitars")
             } footer: {
-                Text("Claude voices each preset to work across these guitars. With the guitar block on, every new preset starts with a Low/High Shelf EQ whose level, low and high follow Helix Native's Knobs 14, 15 and 16, and StageCharts sets them for the guitar you're playing whenever a song opens (CC 14–16 on the Helix channel). Pick the guitar from a set's menu, or per song in the set list. Click a guitar to tune it by ear. One-time setup in Ableton: MIDI-map Knobs 14, 15 and 16 on the Helix Native device, clicking the matching CC button above for each.")
+                Text("AI voices each preset to work across these guitars. With the guitar block on, every new preset starts with a Low/High Shelf EQ whose level, low and high follow Helix Native's Knobs 14, 15 and 16, and StageCharts sets them for the guitar you're playing whenever a song opens (CC 14–16 on the Helix channel). Pick the guitar from a set's menu, or per song in the set list. Click a guitar to tune it by ear. One-time setup in Ableton: MIDI-map Knobs 14, 15 and 16 on the Helix Native device, clicking the matching CC button above for each.")
             }
             .sheet(item: $editingGuitar) { g in GuitarEditor(guitar: g) }
             .sheet(isPresented: $showingAbletonGuide) { AbletonSetupGuide() }
@@ -355,7 +355,7 @@ struct HelixPresetView: View {
                 } header: {
                     Text("AI")
                 } footer: {
-                    Text("Research: Claude first searches the web for rig rundowns and tone guides for the songs in this set and any recording you name, then builds the preset from what it finds. It adds a minute or two and a little cost (web searches are billed per search). Higher effort thinks longer: better on complicated sets, slower and costlier. High suits most presets.")
+                    Text("Research: the AI first searches the web for rig rundowns and tone guides for the songs in this set and any recording you name, then builds the preset from what it finds. It adds a minute or two and a little cost (web searches are billed per search). Higher effort thinks longer: better on complicated sets, slower and costlier. High suits most presets.")
                 }
                 if let set {
                     Section {
@@ -396,7 +396,7 @@ struct HelixPresetView: View {
                 } header: {
                     Text("For \(deviceName)")
                 } footer: {
-                    Text("Your description, the song titles/keys/tempos and the list of \(isStadium ? "Helix Stadium" : "your Helix") models are sent to Anthropic with your API key."
+                    Text("Your description, the song titles/keys/tempos and the list of \(isStadium ? "Helix Stadium" : "your Helix") models are sent to the AI service with your API key."
                          + (researchOnline ? " The song titles and your description are also used for web searches." : ""))
                 }
                 if let design, let built { result(design, built) }
@@ -451,7 +451,7 @@ struct HelixPresetView: View {
         }
         if let research, !research.isEmpty {
             Section {
-                DisclosureGroup("What Claude found about the recordings") {
+                DisclosureGroup("What the AI found about the recordings") {
                     Text(research).font(.callout).textSelection(.enabled)
                 }
             }
@@ -589,7 +589,7 @@ struct HelixPresetView: View {
             Text("Change this preset")
         } footer: {
             Text("E.g. \"less gain in the verse snapshot\", \"swap the plate for a shimmer\", \"put a tremolo on Switch 4\". "
-                 + "Claude changes only that and keeps the rest. If you've tweaked the preset in \(deviceName), "
+                 + "The AI changes only that and keeps the rest. If you've tweaked the preset in \(deviceName), "
                  + (h.isStadium ? "save it there and read your edits here first" : "export it and import it here first")
                  + ", so the change builds on your edits.")
         }
@@ -612,7 +612,7 @@ struct HelixPresetView: View {
         } header: {
             Text("Versions")
         } footer: {
-            Text("Each saved version keeps its request and Claude's design, in \(HelixHistory.url(for: h.file, in: library.helixFolder).lastPathComponent) next to the preset.")
+            Text("Each saved version keeps its request and the AI's design, in \(HelixHistory.url(for: h.file, in: library.helixFolder).lastPathComponent) next to the preset.")
         }
     }
 
@@ -798,7 +798,7 @@ struct GuitarEditor: View {
                     TextField("Pickups and character, e.g. \"three single coils; bright, low output\"", text: $guitar.pickups,
                               axis: .vertical)
                 } footer: {
-                    Text("Claude reads the pickups line when it voices presets.")
+                    Text("The AI reads the pickups line when it voices presets.")
                 }
                 Section {
                     slider("Level", $guitar.level, "More for quieter pickups (single coils), so drives and amps react the same.")

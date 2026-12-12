@@ -36,20 +36,22 @@ struct SettingsView: View {
     // MARK: Categories
 
     enum Category: String, CaseIterable, Identifiable, Hashable {
-        case help, display, pedals, stageDisplay, webViewer, osUpdates, claudeMCP, library, songs, planningCenter, band, mapping, rules, tempo, audio, helix, morningstar, backingTracks, mixer, switchers, proPresenter, connections, monitor, map, rig
+        case account, help, feedback, display, pedals, stageDisplay, webViewer, osUpdates, ai, library, songs, planningCenter, band, mapping, rules, tempo, audio, helix, morningstar, backingTracks, mixer, switchers, proPresenter, connections, monitor, map, rig
         var id: String { rawValue }
         var title: String {
             switch self {
+            case .account: return "Account"
             case .help: return "Help & questions"
+            case .feedback: return "Feedback"
             case .display: return "Display"
             case .pedals: return "Pedals & scrolling"
             case .stageDisplay: return "Stage display (TV)"
             case .webViewer: return "Band on the web"
             case .osUpdates: return OSUpdates.settingsTitle
-            case .claudeMCP: return "Claude (MCP)"
+            case .ai: return "AI"
             case .band: return "Band"
             case .library: return "Library & sync"
-            case .songs: return "SongSelect & AI"
+            case .songs: return "SongSelect"
             case .planningCenter: return "Planning Center"
             case .helix: return "Helix"
             case .morningstar: return "Morningstar"
@@ -69,13 +71,15 @@ struct SettingsView: View {
         }
         var icon: String {
             switch self {
+            case .account: return "person.crop.circle.fill"
             case .help: return "questionmark.circle.fill"
+            case .feedback: return "bubble.left.and.text.bubble.right.fill"
             case .display: return "textformat.size"
             case .pedals: return "shoeprints.fill"
             case .stageDisplay: return "tv"
             case .webViewer: return "globe"
             case .osUpdates: return "arrow.triangle.2.circlepath.circle"
-            case .claudeMCP: return "sparkles"
+            case .ai: return "sparkles"
             case .band: return "person.3.fill"
             case .library: return "externaldrive.fill.badge.icloud"
             case .songs: return "music.note.list"
@@ -98,13 +102,15 @@ struct SettingsView: View {
         }
         var color: Color {
             switch self {
+            case .account: return .blue
             case .help: return .blue
+            case .feedback: return .green
             case .display: return .gray
             case .pedals: return .orange
             case .stageDisplay: return .indigo
             case .webViewer: return .teal
             case .osUpdates: return .gray
-            case .claudeMCP: return .orange
+            case .ai: return .orange
             case .band: return .green
             case .library: return .blue
             case .songs: return .purple
@@ -129,7 +135,9 @@ struct SettingsView: View {
         var keywords: String {
             switch self {
             case .display: return "chart style columns theme text chord diagram guitar piano fingering tap sunlight bright outdoor contrast bold toolbar hide menu bar next song bar a-z index alphabet letters"
-            case .claudeMCP: return "claude mcp ai assistant desktop code connect server model context protocol plan set chat"
+            case .ai: return "ai api key convert transitions assistant mcp model context protocol connect live control chat helix preset device manual"
+            case .account: return "account sign in sign up log in login apple email code plan subscription team band invite delete profile"
+            case .feedback: return "feedback bug report problem crash broken issue feature request idea suggestion contact support userback"
             case .help: return "help how do i question ask guide manual tutorial support faq"
             case .osUpdates: return "ipados ios macos update software update safe tested compatible new version upgrade automatic updates"
             case .webViewer: return "web browser android windows pc chromebook laptop phone bandmates band follow share qr code wifi network viewer without app"
@@ -138,7 +146,7 @@ struct SettingsView: View {
             case .band: return "follow lead leader followers ipads scrolling"
             case .library: return "google drive sync folder icloud dropbox ccli report usage backup backups restore history undo"
             case .planningCenter: return "planning center pco services plans schedule set list import sync keys order church"
-            case .songs: return "songselect import upgrade downloads ai convert claude photo scan api key"
+            case .songs: return "songselect ccli import upgrade downloads chordpro pdf"
             case .helix: return DeviceKind.helix.keywords
             case .morningstar: return DeviceKind.morningstar.keywords
             case .backingTracks: return DeviceKind.backingTracks.keywords
@@ -157,7 +165,7 @@ struct SettingsView: View {
         }
         var section: String {
             switch self {
-            case .help, .display, .pedals, .stageDisplay, .webViewer, .osUpdates, .claudeMCP, .library, .songs, .planningCenter, .band, .tempo, .audio: return "General"
+            case .account, .help, .feedback, .display, .pedals, .stageDisplay, .webViewer, .osUpdates, .ai, .library, .songs, .planningCenter, .band, .tempo, .audio: return "General"
             case .helix, .morningstar, .backingTracks, .mixer, .switchers, .proPresenter: return "Devices"
             case .mapping, .rules, .connections, .monitor, .map, .rig: return "MIDI"
             }
@@ -165,13 +173,8 @@ struct SettingsView: View {
         /// Where the page lives: Settings or the Rig workspace. (Production → Setup shows the mixer and switcher pages too.)
         var scope: Scope? {
             switch self {
-            case .help, .display, .pedals, .stageDisplay, .webViewer, .osUpdates, .library, .songs, .planningCenter, .band, .tempo, .audio: return .preferences
-            case .claudeMCP:
-                #if os(macOS)
-                return .preferences
-                #else
-                return nil
-                #endif
+            case .account, .help, .feedback, .display, .pedals, .stageDisplay, .webViewer, .osUpdates, .ai, .library, .songs, .planningCenter, .band, .tempo, .audio: return .preferences
+
             case .helix, .morningstar, .backingTracks, .mixer, .switchers, .proPresenter, .mapping, .rules, .connections, .monitor, .map, .rig: return .rig
             }
         }
@@ -383,8 +386,12 @@ struct SettingsView: View {
                 } footer: {
                     Text("Shows a guitar chord box (with other shapes up the neck) or a piano keyboard. Turn off if you tap the chart to hide the toolbar during a set. Chord boxes use the guitar tuning above; a song can choose its own with a {tuning: DADGAD} line (a tuning name like Drop D or Open G, or six notes low to high).")
                 }
+            case .account:
+                AccountSections()
             case .help:
                 HelpSections()
+            case .feedback:
+                FeedbackSections()
             case .pedals:
                 PedalSettingsSections()
             case .stageDisplay:
@@ -393,12 +400,7 @@ struct SettingsView: View {
                 WebViewerSettingsSections()
             case .osUpdates:
                 OSUpdateSettingsSections()
-            case .claudeMCP:
-                #if os(macOS)
-                ClaudeMCPSections()
-                #else
-                EmptyView()
-                #endif
+
             case .band:
                 bandSection
             case .library:
@@ -415,7 +417,11 @@ struct SettingsView: View {
                 }
             case .songs:
                 songSelectSection
+            case .ai:
                 AISettingsSection()
+                #if os(macOS)
+                AIAssistantSections()
+                #endif
             case .planningCenter:
                 PlanningCenterSettingsSections()
             case .helix:
@@ -511,7 +517,7 @@ struct SettingsView: View {
                     makingWithAI = true
                 } label: {
                     Label("Make a device with AI…", systemImage: "sparkles")
-                    Text("Claude reads its MIDI manual and drafts it for you to check")
+                    Text("AI reads its MIDI manual and drafts it for you to check")
                 }
                 Button {
                     importingDevice = true
@@ -752,7 +758,10 @@ private struct CategoryLabel: View {
     let category: SettingsView.Category
     var body: some View {
         Label {
-            Text(category.title)
+            HStack {
+                Text(category.title)
+                if category == .feedback { FeedbackUnreadBadge() }
+            }
         } icon: {
             Image(systemName: category.icon)
                 .font(.system(size: 12, weight: .semibold))

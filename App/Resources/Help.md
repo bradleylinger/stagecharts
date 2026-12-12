@@ -208,24 +208,24 @@ Keywords: transition, segue, link, turnaround, modulation, key change between so
 When the next song in a set has a transposable chart, the **NEXT** bar at the bottom of the chart has a sparkles button.
 
 1. Tap the sparkles button.
-2. Tap **Suggest transitions**. Claude writes 3 ideas using both songs' keys, tempos and chords.
+2. Tap **Suggest transitions**. AI writes 3 ideas using both songs' keys, tempos and chords.
 3. Tap **Use this transition** on the one you like.
 
 The chosen chords then show as **INTO NEXT** at the bottom of the chart. Tap it to change it, or choose **Stop showing**. With a capo, the shapes to play are shown too.
 
 Earlier ideas for the same pair of songs are kept. If the keys or tempos change later, the bar says the transition was written for other keys.
 
-This needs your Anthropic API key (Settings → SongSelect & AI).
+This needs your AI API key (Settings → AI).
 
 ## Build a set list from an email
 Keywords: set from email, paste set, ai set builder, text to set list, worship leader email, set from text
 1. In Plan, tap **+** and choose **New set list from text…**.
 2. Paste the email from your worship leader, or tap **Paste from clipboard**.
-3. Tap **Read**. Claude picks out the songs, their keys and the date, and matches them to your library.
+3. Tap **Read**. AI picks out the songs, their keys and the date, and matches them to your library.
 4. Check each row. Pick the right song where several share a name, choose a key, or choose **Not in library – skip**. For a missing song, **Find on SongSelect** opens SongSelect so you can download it.
 5. Check the name and date, then tap **Create**.
 
-The text and your song titles are sent to Anthropic with your API key (Settings → SongSelect & AI).
+The text and your song titles are sent to the AI service with your API key (Settings → AI).
 
 ## Send a set list to your band
 Keywords: share set, send set, band, stageset, airdrop, email set, share with band, set file, export set
@@ -456,13 +456,13 @@ Your library is backed up first, and OnSong isn't changed. Running it again only
 
 ## Get songs from SongSelect
 Keywords: songselect, ccli, download chords, chord sheet, lead sheet, ccli songselect, import songselect
-1. In Plan, tap **+** and choose **Get songs from SongSelect…**. (Or Settings → SongSelect & AI → **Open SongSelect…**.)
+1. In Plan, tap **+** and choose **Get songs from SongSelect…**. (Or Settings → SongSelect → **Open SongSelect…**.)
 2. Sign in to SongSelect in the window that opens.
 3. Find a song, open its **Chords** tab, and choose **Download** → **PDF** (or ChordPro).
 
 The file is imported straight away. If you already have the song, it's upgraded in place, keeping set lists, keys, capos, notes and MIDI. New songs are added. A short notice confirms each import.
 
-On the Mac you can also use your own web browser. In Settings → SongSelect & AI, turn on **Import SongSelect downloads automatically**, choose your downloads folder, and optionally turn on **Open SongSelect pages in my web browser (e.g. Chrome)**.
+On the Mac you can also use your own web browser. In Settings → SongSelect, turn on **Import SongSelect downloads automatically**, choose your downloads folder, and optionally turn on **Open SongSelect pages in my web browser (e.g. Chrome)**.
 
 ## Make a PDF-only song transposable
 Keywords: pdf only, can't transpose, cannot change key, original document, upgrade, upgrade queue, convert pdf, key greyed out
@@ -478,19 +478,19 @@ Set lists, keys, capos, notes and MIDI are kept when a song is upgraded.
 
 ## Convert a chart with AI
 Keywords: ai, claude, convert, ocr, scan, photo of chart, handwritten, pdf to chordpro, camera, picture, any pdf
-Claude can turn a PDF, photo or scan of a chart into a chart you can transpose.
+AI can turn a PDF, photo or scan of a chart into a chart you can transpose.
 
 1. In Plan, tap **+**. Under **Convert a chart with AI**, choose:
    - **Scan with the camera…** or **From a photo…** (iPhone and iPad).
    - **From a file…** for a PDF or image.
-2. Wait while Claude reads it. This usually takes 30–90 seconds.
+2. Wait while the AI reads it. This usually takes 30–90 seconds.
 3. Check the result against the original, then tap **Use this chart**. Or **Try again**.
 
 For a PDF-only song already in your library, tap **Convert with AI** above the document. The new chart replaces it in place, keeping set lists, keys, notes and MIDI.
 
 The original document is kept, so **Show original** (in the **Display** menu or under the chart) still opens it.
 
-You need your Anthropic API key in Settings → SongSelect & AI.
+You need your AI API key in Settings → AI.
 
 ## Bring in charts from Word, Pages or Ultimate Guitar
 Keywords: word, docx, pages, rtf, ultimate guitar, ug, text chart, chords over lyrics, website chart, copy paste
@@ -507,15 +507,15 @@ Moving from OnSong is different: **Move from OnSong** brings in Word, Pages and 
 
 ## Set up the AI features
 Keywords: api key, anthropic, claude, ai setup, artificial intelligence, sk-ant, ai settings
-The AI features use Claude with your own Anthropic API key. They include converting charts, transition ideas, building a set from an email, Helix presets and making a device from its MIDI manual.
+The AI features use your own AI API key. They include converting charts, transition ideas, building a set from an email, Helix presets and making a device from its MIDI manual.
 
-1. Get an API key from your Anthropic account.
-2. Go to Settings → SongSelect & AI → **AI (Claude)**.
-3. Paste it into **Anthropic API key (sk-ant-…)** and tap **Save key**.
+1. Get an API key (Settings → AI has the link).
+2. Go to Settings → **AI**.
+3. Paste it into **API key** and tap **Save key**.
 
 The key is kept in the Keychain on this device only. It isn't synced, so add it on each device where you want AI. **Remove** deletes it.
 
-Only the chart, or the songs involved, are sent to Anthropic. Each request is billed to your Anthropic account.
+Only the chart, or the songs involved, are sent to the AI service. Each request is billed to your AI account.
 
 ## Use PDF-only songs
 Keywords: pdf, pdf song, original document, pdf chart, sheet music, show pdf, pdf page turn
@@ -803,7 +803,7 @@ Keywords: helix, helix native, helix stadium, line 6, presets, snapshots, guitar
 If you play through Helix Native or Helix Stadium Native, StageCharts can work with it.
 
 1. Go to Rig, tap **Add device…** and choose **Helix**. Set it up on its Rig page.
-2. In Plan, open a set's **Set** menu and choose **Helix preset for this set…**. Claude designs a preset for the songs in the set, using your API key.
+2. In Plan, open a set's **Set** menu and choose **Helix preset for this set…**. AI designs a preset for the songs in the set, using your API key.
 
 In the set, each song can pick a **Helix snapshot**, recalled when the song opens. **Guitar for this set** (in the **Set** menu) and the per-song **Guitar** picker set the guitar block's EQ for the guitar you're playing.
 
@@ -815,7 +815,7 @@ Any MIDI gear can be added to your rig.
 
 Go to Rig and tap **Add device…**, then choose:
 - **Make a new device…**: enter what it understands from its MIDI manual, such as scene select on a CC or preset on Program Change.
-- **Make a device with AI…**: Claude reads its MIDI manual and drafts it for you to check.
+- **Make a device with AI…**: AI reads its MIDI manual and drafts it for you to check.
 - **Add from a device file…**: a .stagedevice file someone shared.
 
 On the device's page, use **Check this device** and send each message once to confirm it works before relying on it on stage. Then add song-open rules for it, and set per-song values in your set lists.
@@ -931,8 +931,49 @@ In **Plan**, open a set's menu (or touch and hold it in the list) and choose **D
 Keywords: search, keywords, filter, two words, tags, theme, upbeat, christmas
 Type several words in the library search, in any order (for example "christmas upbeat"): it finds songs that have all of them in the title, author, the chart's {keywords} or the words of the song.
 
-## Use Claude with your StageCharts library (Mac)
-Keywords: claude, mcp, ai, plan a set, assistant, claude desktop, claude code, chat, connect
-On a Mac, StageCharts comes with an MCP server so Claude can work with your library: find songs, plan a set in good keys, add a chart you paste in, set keys, tempos and song lengths, list what you haven't played lately, and make your CCLI report.
+## Use an AI assistant with your StageCharts library (Mac)
+Keywords: ai, assistant, mcp, chat, plan a set, connect, rig, midi, rules, desktop
+On a Mac, StageCharts comes with an MCP server, so an AI assistant app that supports MCP can work with your library: find songs, plan a set in good keys, add a chart you paste in, set keys, tempos and song lengths, list what you haven't played lately, and make your CCLI report.
 
-Go to **Settings → Claude (MCP)** for the line to add to Claude Desktop or the Terminal command for Claude Code. Every change Claude makes backs your library up first, and key changes say they came from Claude (**Why this key?**). Changes show when you come back to StageCharts and sync to your other devices.
+It can also plan your rig: explain your devices and **When a song opens** rules (and spot two rules fighting over the same message), add or change rules, set each song's Helix snapshot and preset in a set, give a song its own MIDI trigger, and write setup notes for your gear in the **MIDI overview**.
+
+Go to **Settings → AI** for the server's setup. Every change an AI assistant makes backs your library up first, and key changes say where they came from (**Why this key?**).
+
+## Let an AI assistant see or control the stage (live control)
+Keywords: live control, ai, assistant, mcp, stage, open song, next song, send midi, mixer, switcher, propresenter, read only, off, safety, service
+**Settings → AI → Live control** decides what an AI assistant can do while StageCharts is open on the Mac:
+- **Off** (the usual): it can only plan with your library.
+- **Read only**: it can see what's on stage (song, key, section, set, click, pad, track), your MIDI connections, mapping and recent messages, and your mixers, video switchers and ProPresenter.
+- **Full control**: it can also open songs, do what your pedals do (next song, page turns, click, pad, track, autoscroll), go to a section, work your mixer (mutes, faders, sends, scenes), video switchers (program, preview, cut, keys, macros) and ProPresenter (slides, clear, stage messages, looks, macros), and send MIDI to your gear.
+
+It never sends SysEx, so it can't rewrite a Morningstar's banks. If you'd rather nothing changes by mistake during a service, leave it **Off** or **Read only**.
+
+## Report a problem or ask for a feature
+Keywords: feedback, bug, report, problem, crash, broken, feature request, idea, suggestion, contact, support, help us, ticket, status, reply, close
+Go to **Settings → Feedback**. Choose **Problem**, **Feature** or **Other**, give it a short title, describe it, and tap **Send**. For a problem, say what you did, what you expected and what happened instead.
+
+With **Include app and device details** on, the report also has the app version, your device and system, and how many songs, set lists and devices you have — never your songs or set lists themselves. Your name and email are optional and only used to reply.
+
+## Follow a report you sent
+Keywords: feedback, ticket, status, reply, answer, close, resolved, my reports, your reports
+Reports you send appear under **Settings → Feedback → Your reports** with their status (like Open, In Progress or Closed). A dot and a number next to **Feedback** in Settings mean the team has replied or the status changed.
+
+Tap a report to read the conversation and reply. Once it's been sorted out to your satisfaction, tap **Close this report**; a closed report can't take more replies, so send a new one if something else comes up. **Remove from this device** takes a closed report off the list (the team keeps it).
+
+Your reports are kept on this device only, so a report sent from your iPad shows on your iPad. StageCharts checks for replies when you open Feedback and when you come back to the app.
+
+## Sign in to a StageCharts account
+Keywords: account, sign in, log in, sign up, create account, apple, email code, plan, team, delete account, sign out
+An account is optional. Every chart, set and piece of stage gear works signed out and offline. Signing in will let you send sets to your band's web page, join your team, and keep your plan on every device.
+
+1. Go to Settings → Account.
+2. Tap **Sign in or create an account**.
+3. Choose **Sign in with Apple**, or type your email and enter the code you're sent. There's no password.
+
+The Account page shows your plan and teams. During the beta, leaders get the Leader plan free. The app remembers the last plan and teams it saw, so they're still there without an internet connection.
+
+Your account is separate from Google Drive library sync and from Planning Center: signing in or out of one doesn't change the others.
+
+To sign out, tap **Sign out**. Your charts, sets and rig stay on the device.
+
+To delete your account, tap **Delete account…** and confirm. This deletes it on every device, along with any team you lead on your own and the sets sent to it. Your charts, sets and rig on your devices stay. It can't be undone.

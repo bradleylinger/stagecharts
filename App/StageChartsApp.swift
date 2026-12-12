@@ -25,6 +25,7 @@ struct StageChartsApp: App {
     @StateObject private var pco: PlanningCenterSync
 
     init() {
+        AccountStore.shared.start()        // Clerk, when accounts are set up in this build
         let lib = SongLibrary(), auth = GoogleAuth(), pAuth = PlanningCenterAuth()
         OnStage.shared.library = lib
         let m = MIDIController(), b = BandSync()
@@ -77,6 +78,13 @@ struct StageChartsApp: App {
                 .task { await OSUpdates.shared.refresh() }
                 .preferredColorScheme((ChartStyle(rawValue: styleRaw) ?? .classic).colorScheme)
                 .onAppear { wireLearning(); exportForTesting() }
+                #if os(macOS)
+                .onAppear { LiveControl.shared.attach(midi: midi, library: library) }
+                #elseif DEBUG
+                .onAppear {   // testing: -liveControlTest turns on full live control in the simulator (Mac only otherwise)
+                    if CommandLine.arguments.contains("-liveControlTest") { LiveControl.shared.mode = .full; LiveControl.shared.attach(midi: midi, library: library) }
+                }
+                #endif
                 .handlesExternalEvents(preferring: ["*"], allowing: ["*"])   // open files in this window
                 #if os(iOS)
                 // A Bluetooth MIDI pedal that drops out mid-set says so (and is looked for again).
@@ -95,6 +103,8 @@ struct StageChartsApp: App {
                     importSharedCharts()
                     drive.scheduleSync(after: 0)
                     Task { await pco.syncAll() }
+                    Task { await TicketStore.shared.refreshIfDue() }
+                    Task { await AccountStore.shared.refresh() }
                 }
                 .onAppear {
                     LibraryBackups.shared.attach(library)
@@ -118,6 +128,8 @@ struct StageChartsApp: App {
                     OnStage.shared.show(songID: item.songID, semitones: 0, capo: 0, setID: set.id, itemID: item.id)
                     OnStage.shared.sectionChanged(0)
                 }
+                .task { if CommandLine.arguments.contains("-accountTest") { try? await Task.sleep(nanoseconds: 1_000_000_000); await AccountStore.shared.selfTest() } }
+                .task { if CommandLine.arguments.contains("-feedbackTest") { try? await Task.sleep(nanoseconds: 1_000_000_000); await TicketStore.shared.selfTest(library: library, midi: midi) } }
                 .task { if CommandLine.arguments.contains("-safetySelfTest") { try? await Task.sleep(nanoseconds: 2_000_000_000); await SafetySelfTest.run(library: library, midi: midi) } }
                 .task { if CommandLine.arguments.contains("-pcoSelfTest") { try? await Task.sleep(nanoseconds: 2_000_000_000); await pco.selfTest() } }
                 .task { if CommandLine.arguments.contains("-proPresenterTest") { try? await Task.sleep(nanoseconds: 2_000_000_000); await ProPresenterStore.shared.selfTest(midi: midi) } }

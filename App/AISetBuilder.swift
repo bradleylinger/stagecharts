@@ -87,7 +87,7 @@ enum AISetBuilder {
         let reply = try await Claude.ask(system: system, content: [["type": "text", "text": ask]],
                                          effort: "medium", schema: schema, maxTokens: 8000)
         guard let set = try? JSONDecoder().decode(ProposedSet.self, from: Data(reply.utf8)), !set.songs.isEmpty else {
-            throw AIError.api("Claude didn't find any songs in that text.")
+            throw AIError.api("The AI didn't find any songs in that text.")
         }
         return set
     }
@@ -186,7 +186,7 @@ struct AISetBuilderView: View {
             } header: {
                 Text("Paste the email from your worship leader")
             } footer: {
-                Text("Claude picks out the songs, their keys and the date, and matches them to your library. Then you check it before the set is made. The text and your song titles are sent to Anthropic with your API key (Settings → SongSelect & AI).")
+                Text("AI picks out the songs, their keys and the date, and matches them to your library. Then you check it before the set is made. The text and your song titles are sent to the AI service with your API key (Settings → AI).")
             }
             if working {
                 Section { HStack { ProgressView(); Text("Reading…").foregroundStyle(.secondary) } }

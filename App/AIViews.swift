@@ -37,7 +37,7 @@ struct AIConvertSheet: View {
                 } else {
                     VStack(spacing: 14) {
                         ProgressView()
-                        Text("Claude is reading “\(title)”…").font(.headline)
+                        Text("Reading “\(title)” with AI…").font(.headline)
                         Text("This usually takes 30–90 seconds.").font(.caption).foregroundColor(.secondary)
                     }
                     .padding(30)
@@ -151,7 +151,7 @@ struct TransitionSheet: View {
 
                 Section {
                     if working {
-                        HStack(spacing: 10) { ProgressView(); Text("Claude is writing transitions…") }
+                        HStack(spacing: 10) { ProgressView(); Text("Writing transitions with AI…") }
                     } else {
                         Button {
                             suggest()
@@ -163,8 +163,8 @@ struct TransitionSheet: View {
                     if let error { Text(error).foregroundColor(.orange) }
                 } footer: {
                     Text(AIKey.isSet
-                         ? "Asks Claude for 3 ideas using both songs' keys, tempos and chords (a few cents on your Anthropic account). Earlier ideas stay here."
-                         : "Add your Anthropic API key in Settings → SongSelect & AI to get transition ideas.")
+                         ? "Asks AI for 3 ideas using both songs' keys, tempos and chords (a few cents on your AI account). Earlier ideas stay here."
+                         : "Add your AI API key in Settings → AI to get transition ideas.")
                 }
             }
             .navigationTitle("Transition")
@@ -230,7 +230,7 @@ struct TransitionSheet: View {
     }
 }
 
-/// Settings → AI: the user's Anthropic API key (kept in the Keychain on this device).
+/// Settings → AI: the API key the AI features use (kept in the Keychain on this device).
 struct AISettingsSection: View {
     @State private var keyField = ""
     @State private var hasKey = AIKey.isSet
@@ -244,15 +244,24 @@ struct AISettingsSection: View {
                     Button("Remove", role: .destructive) { AIKey.remove(); hasKey = false }
                 }
             } else {
-                SecureField("Anthropic API key (sk-ant-…)", text: $keyField)
+                SecureField("API key (sk-ant-…)", text: $keyField)
                 Button("Save key") { AIKey.save(keyField); keyField = ""; hasKey = AIKey.isSet }
                     .disabled(keyField.trimmingCharacters(in: .whitespaces).isEmpty)
-                Link("Get a key at console.anthropic.com", destination: URL(string: "https://console.anthropic.com/settings/keys")!)
+                Link("Get an API key", destination: URL(string: "https://console.anthropic.com/settings/keys")!)
             }
         } header: {
-            Text("AI (Claude)")
+            Text("API key")
         } footer: {
-            Text("Used to convert PDF and photo charts into transposable charts, and to suggest transitions between songs. Only the chart or the two songs involved are sent to Anthropic. Each request is billed to your Anthropic account – typically a few cents.")
+            Text("The AI features use your own API key, kept on this device. Only what a feature needs (a chart, two songs, a set's songs, a device's manual) is sent to the AI service, and each request is billed to your AI account — usually a few cents.")
+        }
+        Section {
+            Text("• Convert with AI: a PDF, photo or scan of a chart into a chart you can transpose")
+            Text("• Transition ideas between two songs in a set")
+            Text("• Build a set from an email or message")
+            Text("• Helix presets for a set, and devices made from a MIDI manual")
+            Text("• Ask AI in Help & questions")
+        } header: {
+            Text("What uses it")
         }
     }
 }

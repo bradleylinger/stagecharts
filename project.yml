@@ -13,6 +13,10 @@ packages:
   DemucsMLX:
     url: https://github.com/ssmall256/demucs-mlx-swift
     exactVersion: "0.1.0"
+  # Settings → Account: sign-in for the website's band view, teams and plans (optional; the app works signed out).
+  Clerk:
+    url: https://github.com/clerk/clerk-ios
+    from: "1.8.1"
 targets:
   StageCharts:
     type: application
@@ -28,6 +32,12 @@ targets:
         # Public OAuth app at api.planningcenteronline.com/oauth/applications (client ID only; not a secret).
         StageChartsPlanningCenterClientID: ab8f39a470eecff36bf5d02648200b12b8c2b55db6819d1293a7769eb058f9e2
         StageChartsGoogleClientID: 647215029653-gkhrq68kcvtkqu768atsmf1bvt3p3enj.apps.googleusercontent.com
+        # Settings → Feedback: the StageCharts website that passes reports to Userback and back (web/; it keeps the
+        # Userback API key). Empty = the feedback form says it isn't set up.
+        StageChartsServiceURL: "https://www.usecues.app"
+        # Settings → Account: the Clerk publishable key (pk_…; public, but entered by the owner). Empty = accounts
+        # aren't set up and the Account page says so.
+        StageChartsClerkKey: "pk_live_Y2xlcmsudXNlY3Vlcy5hcHAk"
         SUFeedURL: https://github.com/bradleylinger/stagecharts/releases/latest/download/appcast.xml
         SUPublicEDKey: veNPr30O/xROuQOvXh30sZi07N8/MdBI7z2dR9k/CMI=
         SUEnableAutomaticChecks: true
@@ -41,7 +51,8 @@ targets:
             UIWindowSceneSessionRoleExternalDisplayNonInteractive:
               - UISceneConfigurationName: Stage display
                 UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).StageDisplaySceneDelegate
-        NSBonjourServices: [_apple-midi._udp, _stagecharts._tcp, _stagecharts._udp]
+        NSBonjourServices:
+          [_apple-midi._udp, _stagecharts._tcp, _stagecharts._udp]
         UTExportedTypeDeclarations:
           - UTTypeIdentifier: com.bradlinger.stagecharts.set
             UTTypeDescription: StageCharts Set List
@@ -90,6 +101,10 @@ targets:
         destinationFilters: [macOS]
       - package: DemucsMLX
         product: DemucsMLX
+      - package: Clerk
+        product: ClerkKit
+      - package: Clerk
+        product: ClerkKitUI
       # "Add to StageCharts" in the share sheet (iPhone / iPad).
       - target: StageChartsShare
         destinationFilters: [iOS]
@@ -148,7 +163,8 @@ targets:
     entitlements:
       path: ShareExtension/StageChartsShare.entitlements
       properties:
-        com.apple.security.application-groups: [group.com.bradlinger.stagecharts]
+        com.apple.security.application-groups:
+          [group.com.bradlinger.stagecharts]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.bradlinger.stagecharts.share
@@ -170,6 +186,8 @@ targets:
     dependencies:
       - package: ChordProKit
         product: ChordProKit
+      - package: ChordProKit
+        product: StageMIDI
     settings:
       base:
         PRODUCT_NAME: stagecharts-mcp

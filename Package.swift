@@ -44,7 +44,7 @@ let package = Package(
         .testTarget(name: "MigrationKitTests", dependencies: ["MigrationKit", "ChordProKit"]),
         .testTarget(name: "SwitcherKitTests", dependencies: ["SwitcherKit"], resources: [.copy("Fixtures")]),
         .executableTarget(name: "chordpro", dependencies: ["ChordProKit"]),
-        .executableTarget(name: "StageChartsMCP", dependencies: ["ChordProKit"]),
+        .executableTarget(name: "StageChartsMCP", dependencies: ["ChordProKit", "StageMIDI"]),
         .testTarget(name: "ChordProKitTests", dependencies: ["ChordProKit"]),
     ],
     cxxLanguageStandard: .cxx17

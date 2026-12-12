@@ -16,11 +16,11 @@ enum AIError: LocalizedError {
     case noKey, api(String), refused, empty, unsupported(String)
     var errorDescription: String? {
         switch self {
-        case .noKey: return "Add your Anthropic API key in Settings → SongSelect & AI first."
+        case .noKey: return "Add your AI API key in Settings → AI first."
         case .api(let m): return m
-        case .refused: return "Claude declined this request."
-        case .empty: return "Claude didn't return a chart. Try again."
-        case .unsupported(let k): return "\(k) files can't be sent to Claude yet – use a PDF or a photo."
+        case .refused: return "The AI declined this request."
+        case .empty: return "The AI didn't return a chart. Try again."
+        case .unsupported(let k): return "\(k) files can't be sent to the AI yet – use a PDF or a photo."
         }
     }
 }
@@ -54,9 +54,9 @@ enum Claude {
 
     /// Models the player can choose for the Helix preset designer: (id, name, note).
     static let choices: [(id: String, name: String, note: String)] = [
-        ("claude-opus-5-5", "Claude Opus 5.5", "recommended"),
-        ("claude-fable-5-2", "Claude Fable 5.2", "most capable, about 2× the cost"),
-        ("claude-sonnet-5-5", "Claude Sonnet 5.5", "faster, about half the cost"),
+        ("claude-opus-5-5", "Standard", "recommended"),
+        ("claude-fable-5-2", "Most capable", "about 2× the cost"),
+        ("claude-sonnet-5-5", "Faster", "about half the cost"),
     ]
 
     /// Sends one user turn; returns the text of the reply. With `tools` (server tools such as web search), a turn the
@@ -111,9 +111,9 @@ enum Claude {
         if let http = response as? HTTPURLResponse, http.statusCode != 200 {
             let msg = (json["error"] as? [String: Any])?["message"] as? String ?? "HTTP \(http.statusCode)"
             switch http.statusCode {
-            case 401: throw AIError.api("The API key wasn't accepted. Check it in Settings → SongSelect & AI.")
+            case 401: throw AIError.api("The AI API key wasn't accepted. Check it in Settings → AI.")
             case 429: throw AIError.api("Too many requests right now – wait a minute and try again.")
-            default: throw AIError.api("Claude: \(msg)")
+            default: throw AIError.api("AI: \(msg)")
             }
         }
         return json

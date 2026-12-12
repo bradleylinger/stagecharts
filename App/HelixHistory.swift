@@ -86,7 +86,7 @@ struct HelixHistory: Codable {
 
     /// A one-line summary of the StageCharts settings a preset is built with.
     static func settingsLine(volumePedal: Bool, knobs: Int, switches: Int, guitarBlock: Bool, stadium: Bool = false) -> String {
-        let split = HelixControls.layout == .claude ? " split by Claude" : HelixControls.layout == .atAmp ? " split at the amp" : ""
+        let split = HelixControls.layout == .claude ? " split by AI" : HelixControls.layout == .atAmp ? " split at the amp" : ""
         var parts = stadium ? ["Helix Stadium", HelixBuilder.twoDSP ? "two paths" + split : "one path"]
             : [HelixBuilder.twoDSP ? "two DSPs" + split : "one DSP"]
         if stadium, StadiumBuilder.Options.current.controlMode == .midi { parts.append("MIDI CC controls") }

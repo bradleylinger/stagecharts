@@ -326,7 +326,13 @@ private struct RigHooks: ViewModifier {
     @ObservedObject private var rig = RigStore.shared
     func body(content: Content) -> some View {
         content
-            .onAppear { rig.configure(base: base) }
+            .onAppear {
+                rig.configure(base: base)
+                #if DEBUG
+                // -demoRig: Helix, Morningstar and backing tracks with their usual rules (screenshots).
+                if CommandLine.arguments.contains("-demoRig"), rig.profile.devices.isEmpty { rig.finishSetup(with: DeviceKind.allCases) }
+                #endif
+            }
             .onChange(of: base) { _, new in rig.configure(base: new) }
             .sheet(isPresented: Binding(get: { rig.needsSetup && offerSetup }, set: { rig.needsSetup = $0 })) { RigSetupView() }
     }

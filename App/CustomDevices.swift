@@ -180,7 +180,7 @@ struct CustomDeviceView: View {
                     Label("AI-made, not checked yet", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                     Button("Check this device…") { checking = true }
                 } footer: {
-                    Text("Claude drafted this from the manual or the web. Send each message once and confirm it works before relying on it on stage.")
+                    Text("AI drafted this from the manual or the web. Send each message once and confirm it works before relying on it on stage.")
                 }
             }
             if !d.profile.settings.isEmpty {
@@ -286,7 +286,7 @@ struct DeviceProfileEditor: View {
             Form {
                 if profile.needsCheck {
                     Section {
-                        Label("Drafted by Claude", systemImage: "sparkles")
+                        Label("Drafted by AI", systemImage: "sparkles")
                         Text(profile.verified?.source ?? "").font(.caption).foregroundStyle(.secondary)
                     } footer: {
                         Text("Each message shows where its number came from. Fix anything that looks wrong, save, then use Check this device on its page before playing with it.")

@@ -72,10 +72,14 @@
 	<string>veNPr30O/xROuQOvXh30sZi07N8/MdBI7z2dR9k/CMI=</string>
 	<key>SUScheduledCheckInterval</key>
 	<integer>3600</integer>
+	<key>StageChartsClerkKey</key>
+	<string>pk_live_Y2xlcmsudXNlY3Vlcy5hcHAk</string>
 	<key>StageChartsGoogleClientID</key>
 	<string>647215029653-gkhrq68kcvtkqu768atsmf1bvt3p3enj.apps.googleusercontent.com</string>
 	<key>StageChartsPlanningCenterClientID</key>
 	<string>ab8f39a470eecff36bf5d02648200b12b8c2b55db6819d1293a7769eb058f9e2</string>
+	<key>StageChartsServiceURL</key>
+	<string>https://www.usecues.app</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

@@ -936,7 +936,7 @@ enum HelixBuilder {
             if let m = catalog.models[b.model] { kept.append((i, m, b)) }
             else { warnings.append("Left out \(b.model): it isn't in your Helix presets.") }
         }
-        guard !kept.isEmpty else { throw HelixError.bad("Claude didn't pick any models from your Helix. Try again.") }
+        guard !kept.isEmpty else { throw HelixError.bad("The AI didn't pick any models from your Helix. Try again.") }
 
         // Layout: series blocks before the split, paths A and B side by side, series blocks after the merge.
         typealias Kept = (index: Int, model: HelixCatalog.Model, block: HelixDesign.Block)
@@ -996,7 +996,7 @@ enum HelixBuilder {
         func isStereo(_ bi: Int) -> Bool { blockJSON(bi)?["@stereo"] as? Bool ?? false }
 
         let snaps = Array(design.snapshots.prefix(8))
-        guard !snaps.isEmpty else { throw HelixError.bad("Claude didn't make any snapshots. Try again.") }
+        guard !snaps.isEmpty else { throw HelixError.bad("The AI didn't make any snapshots. Try again.") }
 
         // Values per (block, param) across snapshots, to find which ones snapshots control.
         var perSnapshot: [Int: [String: [Int: Any]]] = [:]       // block → param → snapshot → value

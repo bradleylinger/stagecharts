@@ -1,7 +1,7 @@
 import Foundation
 import ChordProKit
 
-// StageCharts' MCP server: lets Claude (Claude Desktop, Claude Code) read and edit a StageCharts library on this
+// StageCharts' MCP server: lets AI assistants read and edit a StageCharts library on this
 // Mac — songs, keys, set lists, the CCLI report. Speaks MCP (JSON-RPC 2.0, one message per line) on stdin/stdout.
 // Every change backs the library up first (the backups StageCharts shows in Settings → Library & sync).
 //
@@ -98,7 +98,7 @@ struct Library {
             if fm.fileExists(atPath: u.path) { try? fm.copyItem(at: u, to: dest.appendingPathComponent(name)) }
         }
         let manifest: [String: Any] = ["id": id, "date": Date().timeIntervalSinceReferenceDate, "reason": reason,
-                                       "songs": songs().count, "sets": sets().count, "device": "Claude (MCP)", "fingerprint": ""]
+                                       "songs": songs().count, "sets": sets().count, "device": "AI assistant (MCP)", "fingerprint": ""]
         try JSONSerialization.data(withJSONObject: manifest).write(to: dest.appendingPathComponent("backup.json"))
     }
 }
@@ -113,7 +113,9 @@ final class Server {
 
     init(lib: Library) { self.lib = lib }
 
-    let tools: [[String: Any]] = [
+    var tools: [[String: Any]] { Self.libraryTools + Self.rigTools + Self.liveTools }
+
+    static let libraryTools: [[String: Any]] = [
         tool("search_songs", "Find songs in the StageCharts library by title, artist, CCLI number, keyword or words in the lyrics. Returns each song's id (use it with the other tools), the key it's written in and the key it's played in.",
              ["query": str("Words to look for; empty lists every song."), "limit": int("Most results (default 25).")], required: []),
         tool("get_song", "A song's chart as ChordPro, with its settings (the key it's played in, capo, tempo, length) and when it was played. Optionally transposed to another key.",
@@ -140,9 +142,13 @@ final class Server {
              ["id": str("The song's id."), "chordpro": str("The new chart.")], required: ["id", "chordpro"]),
     ]
 
-    static func tool(_ name: String, _ description: String, _ props: [String: Any], required: [String]) -> [String: Any] {
-        ["name": name, "description": description,
-         "inputSchema": ["type": "object", "properties": props, "required": required]]
+    static func tool(_ name: String, _ description: String, _ props: [String: Any], required: [String],
+                     readOnly: Bool? = nil, destructive: Bool = false) -> [String: Any] {
+        let ro = readOnly ?? !["create_set", "add_song", "update_song", "replace_chart"].contains(name)
+        return ["name": name, "description": description,
+                "inputSchema": ["type": "object", "properties": props, "required": required],
+                "annotations": ["readOnlyHint": ro, "destructiveHint": destructive || name == "replace_chart",
+                                "openWorldHint": false]]
     }
     static func str(_ d: String) -> [String: Any] { ["type": "string", "description": d] }
     static func int(_ d: String) -> [String: Any] { ["type": "integer", "description": d] }
@@ -160,11 +166,14 @@ final class Server {
         case "add_song": return try addSong(try need(a, "chordpro"))
         case "update_song": return try updateSong(a)
         case "replace_chart": return try replaceChart(try need(a, "id"), try need(a, "chordpro"))
-        default: throw ToolError.message("No tool called \(name).")
+        default:
+            if let r = try rigCall(name, a) { return r }
+            if let r = try liveCall(name, a) { return r }
+            throw ToolError.message("No tool called \(name).")
         }
     }
 
-    private func need(_ a: [String: Any], _ k: String) throws -> String {
+    func need(_ a: [String: Any], _ k: String) throws -> String {
         guard let v = a[k] as? String, !v.isEmpty else { throw ToolError.message("Missing \(k).") }
         return v
     }
@@ -316,6 +325,8 @@ final class Server {
 
     // MARK: Changing
 
+    func backUpForTools(_ reason: String) throws { try backUp(reason) }
+
     private func backUp(_ reason: String) throws {
         // Several changes in a row need one backup.
         guard Date().timeIntervalSince(lastBackup) > 600 else { return }
@@ -324,7 +335,7 @@ final class Server {
     }
 
     private func stamp() -> [String: Any] {
-        ["by": "Claude (MCP)", "at": Date().timeIntervalSinceReferenceDate, "how": "mcp"]
+        ["by": "AI assistant (MCP)", "at": Date().timeIntervalSinceReferenceDate, "how": "mcp"]
     }
 
     func createSet(_ a: [String: Any]) throws -> String {
@@ -342,13 +353,13 @@ final class Server {
                     var semis = written.semitones(to: k)
                     if semis > 6 { semis -= 12 }
                     item["semitones"] = semis
-                    item["keySet"] = ["by": "Claude (MCP)", "at": ISO8601DateFormatter().string(from: Date()), "how": "mcp"]
+                    item["keySet"] = ["by": "AI assistant (MCP)", "at": ISO8601DateFormatter().string(from: Date()), "how": "mcp"]
                 } else { notes.append("\(s.song.title) can't be transposed (no key or a document)") }
             }
             items.append(item)
         }
         guard !items.isEmpty else { throw ToolError.message("None of those songs are in the library. " + notes.joined(separator: "; ")) }
-        try backUp("Before Claude made the set “\(name)”")
+        try backUp("Before an AI assistant made the set “\(name)”")
         var set: [String: Any] = ["id": UUID().uuidString, "name": name, "items": items]
         if let ds = a["date"] as? String, let d = Self.parseDay(ds) {
             set["date"] = ISO8601DateFormatter().string(from: d)
@@ -368,7 +379,7 @@ final class Server {
         if let ccli = song.ccli, let same = lib.songs().first(where: { $0.song.ccli == ccli }) {
             throw ToolError.message("“\(same.song.title)” (id \(same.id)) already has CCLI \(ccli). Use replace_chart to change it.")
         }
-        try backUp("Before Claude added “\(song.title)”")
+        try backUp("Before an AI assistant added “\(song.title)”")
         let safe = song.title.components(separatedBy: CharacterSet(charactersIn: "/\\:?%*|\"<>")).joined(separator: "-").trimmingCharacters(in: .whitespaces)
         let taken = Set(((try? FileManager.default.contentsOfDirectory(atPath: lib.songsDir.path)) ?? []).map { $0.lowercased() })
         var name = "\(safe.isEmpty ? "Untitled" : safe).chordpro", n = 2
@@ -396,7 +407,7 @@ final class Server {
         if let t = a["tempo"] as? Int { st["tempo"] = t; done.append("\(t) BPM") }
         if let l = a["length_seconds"] as? Int { st["scrollSeconds"] = l; done.append("length \(l / 60):\(String(format: "%02d", l % 60))") }
         guard !done.isEmpty else { return "Nothing to change." }
-        try backUp("Before Claude changed “\(s.song.title)”")
+        try backUp("Before an AI assistant changed “\(s.song.title)”")
         all[id] = st
         try lib.saveSettings(all)
         return "\(s.song.title): " + done.joined(separator: ", ") + ". StageCharts shows it when the app is next brought to the front."
@@ -405,7 +416,7 @@ final class Server {
     func replaceChart(_ id: String, _ chordpro: String) throws -> String {
         guard let s = lib.songs().first(where: { $0.id == id }) else { throw ToolError.message("No song with id \(id).") }
         guard s.song.source != .pdfDocument || !ChordProSong(chordpro).sections.isEmpty else { throw ToolError.message("That chart is empty.") }
-        try backUp("Before Claude replaced the chart of “\(s.song.title)”")
+        try backUp("Before an AI assistant replaced the chart of “\(s.song.title)”")
         try Data(chordpro.utf8).write(to: lib.songsDir.appendingPathComponent(id), options: .atomic)
         return "Replaced the chart of “\(s.song.title)”. The old one is in its Song history (and the backup made just before)."
     }
@@ -450,7 +461,7 @@ while let line = readLine(strippingNewline: true) {
             "protocolVersion": params["protocolVersion"] as? String ?? "2025-06-18",
             "capabilities": ["tools": ["listChanged": false]],
             "serverInfo": ["name": "stagecharts", "version": "1.0"],
-            "instructions": "Tools for the StageCharts library on this Mac: songs (ChordPro charts, keys, tempos), set lists, play history and the CCLI report. Find ids with search_songs and list_sets first. Changes are backed up first and show in StageCharts when it's next brought to the front.",
+            "instructions": "Tools for the StageCharts library on this Mac: songs (ChordPro charts, keys, tempos), set lists, play history, the CCLI report, and the rig (devices, MIDI rules, per-song MIDI values, MIDI map notes). Find ids with search_songs, list_sets and get_rig first. Changes are backed up first and show in StageCharts when it's next brought to the front. Live tools (stage_status, midi_status, list_devices, and with full control open_song, stage_action, go_to_section, device_command for the mixer, video switchers, ProPresenter and MIDI devices, and send_midi) work only while StageCharts is open with live control turned on in Settings → AI; during a service, check with the person before changing anything live.",
         ]])
     case "ping":
         send(["jsonrpc": "2.0", "id": id, "result": [:] as [String: Any]])

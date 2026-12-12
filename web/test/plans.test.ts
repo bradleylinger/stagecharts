@@ -192,3 +192,22 @@ test("storage cleanup only ever picks files no sent set lists, after a week", as
   assert.ok(!unused.includes("8".repeat(64)));
   assert.ok(!unused.includes("ab".repeat(32)));
 });
+
+test("leaders see what lets their team receive sets", async () => {
+  const { teamPlanStatus } = await import("@/lib/plans");
+  await people("ps1", "ps2");
+  const team = await T.createTeam("ps1", "Status");
+  await T.joinTeam(team.invite!.code, "ps2");
+  assert.equal((await teamPlanStatus(team.team.id)).from, "beta");
+  assert.equal((await T.teamDetail(team.team.id, "ps1")).plan?.receives, true);
+  assert.equal("plan" in (await T.teamDetail(team.team.id, "ps2")), false); // band doesn't see it
+  await setOwnerSetting("betaLeaderForEveryone", false, "owner");
+  assert.deepEqual(await teamPlanStatus(team.team.id), { receives: false, from: "none" });
+  await recordEntitlement({ userId: "ps1", plan: "leader", source: "grant", externalId: "grant:ps1", status: "active", endsAt: null, renews: false });
+  assert.equal((await teamPlanStatus(team.team.id)).from, "leader");
+  await recordEntitlement({ teamId: team.team.id, plan: "church", source: "stripe", externalId: "sub_ps", status: "active", endsAt: later(20), renews: true });
+  const s = await teamPlanStatus(team.team.id);
+  assert.equal(s.from, "team");
+  assert.equal(s.renews, true);
+  await setOwnerSetting("betaLeaderForEveryone", true, "owner");
+});

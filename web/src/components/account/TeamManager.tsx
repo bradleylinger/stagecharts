@@ -13,7 +13,18 @@ export type Detail = {
   invite?: { code: string; url: string } | null;
   settings: { sendSets: SendSets; sendSetsChosen?: boolean };
   can: { sendSets: boolean; manage: boolean };
+  plan?: { receives: boolean; from: "team" | "leader" | "beta" | "none"; until?: string | null; renews?: boolean };
 };
+
+const longDay = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+
+/** For leaders: what lets the team receive new sets. Sets already sent stay readable whatever this says. */
+function planText(p: NonNullable<Detail["plan"]>): string {
+  if (p.from === "team") return `This team has the Church team plan${p.until ? `, which ${p.renews ? "renews" : "ends"} ${longDay(p.until)}` : ""}. Its first three leaders get the plan, too.`;
+  if (p.from === "leader") return "A leader of this team has a Leader plan, so the team can receive new sets.";
+  if (p.from === "beta") return "Free during the beta: this team can receive new sets.";
+  return "No leader here has a plan, so sending new sets is paused. Everything already sent stays on the band's page.";
+}
 type SendSets = "leaders" | "leaders-production";
 
 const roleName: Record<Role, string> = { leader: "Leader", band: "Band", production: "Production" };
@@ -212,6 +223,15 @@ export function TeamManager({ initial, children }: { initial: Detail; children?:
               </label>
             ))}
           </fieldset>
+        </section>
+      )}
+
+      {leader && d.plan && (
+        <section aria-labelledby="plan" className={section}>
+          <h2 id="plan" className="text-2xl font-extrabold tracking-tight">
+            Plan
+          </h2>
+          <p className="mt-3 max-w-xl text-lg text-[#33415F]">{planText(d.plan)}</p>
         </section>
       )}
 

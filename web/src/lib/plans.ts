@@ -101,6 +101,36 @@ async function holdsSeat(teamId: string, userId: string): Promise<boolean> {
   return leaders.some((l) => l.userId === userId);
 }
 
+/** What lets a team receive new sets, for its leaders: its own Church team plan, a leader's plan, or the beta. */
+export type TeamPlanStatus = {
+  receives: boolean;
+  from: "team" | "leader" | "beta" | "none";
+  until?: string | null;
+  renews?: boolean;
+};
+
+export async function teamPlanStatus(teamId: string): Promise<TeamPlanStatus> {
+  const d = await db();
+  const [own] = await d
+    .select()
+    .from(entitlements)
+    .where(and(eq(entitlements.teamId, teamId), activeNow()))
+    .orderBy(desc(entitlements.endsAt))
+    .limit(1);
+  if (own) return { receives: true, from: "team", until: own.endsAt?.toISOString() ?? null, renews: own.renews === 1 };
+  const leaders = await d
+    .select({ userId: memberships.userId })
+    .from(memberships)
+    .where(and(eq(memberships.teamId, teamId), eq(memberships.role, "leader")));
+  let beta = false;
+  for (const l of leaders) {
+    const p = await planFor(l.userId);
+    if (p.name === "leader" && p.source !== "beta") return { receives: true, from: "leader" };
+    if (p.source === "beta") beta = true;
+  }
+  return beta ? { receives: true, from: "beta" } : { receives: false, from: "none" };
+}
+
 /** Whether the person can lead (start teams, send sets): any paid plan, or the beta. */
 export async function canLead(userId: string): Promise<boolean> {
   return (await planFor(userId)).name === "leader";

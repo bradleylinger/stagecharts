@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { memberships, teams, users } from "@/db/schema";
 import { ensureUser, type TeamRole } from "@/lib/account";
 import { brand } from "@/lib/brand";
-import { canLead } from "@/lib/plans";
+import { canLead, teamPlanStatus, type TeamPlanStatus } from "@/lib/plans";
 import { canSendSets, chooseTeamSettings, ownerSetting, teamSettings, type SendSets } from "@/lib/settings";
 
 // Teams, their members and their invite links. The app's /api/v1/teams routes and the web pages both call these,
@@ -35,6 +35,8 @@ export type TeamDetail = {
    * that doesn't have this yet should offer the action and show the website's answer.
    */
   can: { sendSets: boolean; manage: boolean };
+  /** Leaders only: whether the team can receive new sets, and which plan lets it. */
+  plan?: TeamPlanStatus;
 };
 
 const notFound = () => new TeamError(404, "That team doesn't exist, or you're not on it.");
@@ -130,6 +132,7 @@ export async function teamDetail(teamId: string, userId: string): Promise<TeamDe
     ...(leader ? { invite: invite(t.inviteCode) } : {}),
     settings: leader ? { sendSets: s.sendSets, sendSetsChosen: Boolean(s.chosen.sendSets) } : { sendSets: s.sendSets },
     can: { sendSets: canSendSets(role, s), manage: leader },
+    ...(leader ? { plan: await teamPlanStatus(teamId) } : {}),
   };
 }
 

@@ -5,6 +5,7 @@ import { db } from "@/db";
 import { memberships, users } from "@/db/schema";
 import { appleIDs } from "@/lib/apple";
 import { entitlementByExternalId, recordEntitlement, type PlanName } from "@/lib/plans";
+import { ownerSetting } from "@/lib/settings";
 import { TeamError } from "@/lib/teams";
 
 // App Store purchases (iPad and iPhone, StoreKit 2). Apple signs every transaction and notification as a JWS whose
@@ -69,10 +70,15 @@ function readJWS<T>(jws: string, now: number): T {
   const [leaf, middle, top] = header.x5c.map((c) => new X509Certificate(Buffer.from(c, "base64")));
   if (!top.raw.equals(root.raw)) throw new Error("not Apple's root");
   if (!middle.verify(root.publicKey) || !leaf.verify(middle.publicKey)) throw new Error("broken chain");
+  if (!middle.ca || leaf.ca || leaf.publicKey.asymmetricKeyType !== "ec") throw new Error("unexpected certificate");
   if (!hasExtension(leaf, leafOID) || !hasExtension(middle, intermediateOID)) throw new Error("not an App Store certificate");
   const payload = JSON.parse(b64url(p).toString("utf8")) as T & { signedDate?: number };
   const at = typeof payload.signedDate === "number" ? payload.signedDate : now;
-  for (const c of [leaf, middle]) if (at < Date.parse(c.validFrom) || at > Date.parse(c.validTo)) throw new Error("certificate out of date");
+  for (const c of [leaf, middle]) {
+    const from = Date.parse(c.validFrom);
+    const to = Date.parse(c.validTo);
+    if (!Number.isFinite(from) || !Number.isFinite(to) || at < from || at > to) throw new Error("certificate out of date");
+  }
   const ok = verify("sha256", Buffer.from(`${h}.${p}`), { key: leaf.publicKey, dsaEncoding: "ieee-p1363" }, b64url(s));
   if (!ok) throw new Error("bad signature");
   return payload;
@@ -105,10 +111,25 @@ function statusOf(t: AppStoreTransaction, now = Date.now()) {
   return "active";
 }
 
-/** Records (or updates) the plan a verified transaction gives. `renews` from the renewal info when known. */
-export async function recordAppStoreTransaction(t: AppStoreTransaction, owner: { userId?: string; teamId?: string }, renews = true) {
+/** Whether a transaction should count: real purchases always, free test purchases only when owners allow them. */
+export async function countsAsPurchase(t: AppStoreTransaction): Promise<boolean> {
+  return t.environment === "Production" || (await ownerSetting("testPurchases"));
+}
+
+/**
+ * Records (or updates) the plan a verified transaction gives. `renews` from the renewal info when known. A transaction
+ * signed before the one already recorded is ignored, so an old copy can't undo a refund or a later change, and
+ * Apple's notifications can arrive in any order.
+ */
+export async function recordAppStoreTransaction(t: AppStoreTransaction, owner: { userId?: string; teamId?: string }, renewsNow?: boolean) {
   const plan = planOfProduct(t.productId);
   if (!plan) throw new TeamError(400, "That product isn't a Cues plan.");
+  if (!t.expiresDate) throw new TeamError(400, "That purchase isn't a Cues subscription.");
+  const had = await entitlementByExternalId(`apple:${t.originalTransactionId}`);
+  const hadSigned = Number((had?.detail as { signedDate?: number } | null)?.signedDate ?? 0);
+  if (had && (t.signedDate ?? 0) < hadSigned) return { plan: had.plan, status: had.status };
+  // Only Apple's renewal info says whether it renews; a purchase the app reports keeps what Apple last said.
+  const renews = renewsNow ?? (had ? had.renews === 1 : true);
   await recordEntitlement({
     userId: owner.teamId ? null : owner.userId,
     teamId: owner.teamId ?? null,
@@ -118,7 +139,13 @@ export async function recordAppStoreTransaction(t: AppStoreTransaction, owner: {
     status: statusOf(t),
     endsAt: t.expiresDate ? new Date(t.expiresDate) : null,
     renews: renews && !t.revocationDate,
-    detail: { productId: t.productId, environment: t.environment ?? null, transactionId: t.transactionId, boughtBy: owner.userId ?? null },
+    detail: {
+      productId: t.productId,
+      environment: t.environment ?? null,
+      transactionId: t.transactionId,
+      signedDate: t.signedDate ?? 0,
+      boughtBy: owner.userId ?? (had?.detail as { boughtBy?: string } | null)?.boughtBy ?? null,
+    },
   });
   return { plan, status: statusOf(t) };
 }
@@ -136,20 +163,29 @@ export async function claimAppStorePurchase(userId: string, signed: string, team
     throw new TeamError(400, "That purchase couldn't be checked with Apple. Try Restore purchases.");
   }
   if (t.bundleId !== appleIDs().app) throw new TeamError(400, "That purchase is for another app.");
+  if (!(await countsAsPurchase(t))) throw new TeamError(402, "That was a test purchase (TestFlight or sandbox), so it doesn't give a plan.");
   const d = await db();
   const [u] = await d.select({ token: users.appAccountToken }).from(users).where(eq(users.id, userId));
   if (!u) throw new TeamError(404, "Sign in again, then restore purchases.");
   if (t.appAccountToken && t.appAccountToken.toLowerCase() !== u.token) throw new TeamError(409, "That purchase belongs to another Cues account.");
-  let owner: { userId: string; teamId?: string } = { userId };
-  if (planOfProduct(t.productId) === "church" && teamId) {
+  const leads = async (team: string) => {
     const [m] = await d
       .select({ role: memberships.role })
       .from(memberships)
-      .where(and(eq(memberships.teamId, teamId), eq(memberships.userId, userId)));
-    if (m?.role !== "leader") throw new TeamError(403, "Only a leader of the team can put a Church team plan on it.");
-    owner = { userId, teamId };
+      .where(and(eq(memberships.teamId, team), eq(memberships.userId, userId)));
+    return m?.role === "leader";
+  };
+  // A purchase already recorded stays where it is: with its buyer, or on its team (moved only by one of the team's
+  // leaders, to another team they lead). Anyone else holding a copy gets a 409.
+  const had = await entitlementByExternalId(`apple:${t.originalTransactionId}`);
+  let owner: { userId?: string; teamId?: string } = had?.teamId ? { teamId: had.teamId } : { userId: had?.userId ?? userId };
+  if (had && !(had.teamId ? await leads(had.teamId) : had.userId === userId))
+    throw new TeamError(409, "That purchase is already in use by another Cues account or team.");
+  if (planOfProduct(t.productId) === "church" && teamId && teamId !== owner.teamId) {
+    if (!(await leads(teamId))) throw new TeamError(403, "Only a leader of the team can put a Church team plan on it.");
+    owner = { teamId };
   }
-  return recordAppStoreTransaction(t, owner);
+  return recordAppStoreTransaction(t, { ...owner, userId: owner.teamId ? userId : owner.userId });
 }
 
 /** The account an appAccountToken belongs to. */
@@ -177,6 +213,7 @@ export async function appStoreNotification(signedPayload: string): Promise<strin
   if (n.data.bundleId && n.data.bundleId !== appleIDs().app) return `${what}: another app`;
   const t = readAppStoreJWS<AppStoreTransaction>(n.data.signedTransactionInfo);
   if (t.bundleId !== appleIDs().app || !planOfProduct(t.productId)) return `${what}: not a plan`;
+  if (!(await countsAsPurchase(t))) return `${what}: test purchase, not counted`;
   const renewal = n.data.signedRenewalInfo ? readAppStoreJWS<{ autoRenewStatus?: number }>(n.data.signedRenewalInfo) : null;
   const renews = renewal ? renewal.autoRenewStatus === 1 : n.subtype !== "AUTO_RENEW_DISABLED";
   const had = await entitlementByExternalId(`apple:${t.originalTransactionId}`);

@@ -225,6 +225,7 @@ export function readSentSet(setId: string, raw: Obj): { name: string; day: strin
         chordPro: typeof s.chordPro === "string" ? s.chordPro.slice(0, 200_000) : "",
         tempo: int(s.tempo, 20, 400),
         recordingKey: cleanText(s.recordingKey, 12),
+        partShifts: partShifts(s.partShifts),
       })),
   };
   return { name, day, chart: { version: 1, items }, source };
@@ -241,6 +242,66 @@ const summary = (r: { teamId: string; id: string; name: string; day: string | nu
 });
 
 const summaryColumns = { teamId: sets.teamId, id: sets.id, name: sets.name, day: sets.day, songCount: sets.songCount, sentAt: sets.sentAt };
+
+/** Parts in another key than the recording: {label: semitones above it}, cleaned. Null when there are none. */
+function partShifts(v: unknown): Record<string, number> | null {
+  const o = obj(v);
+  if (!o) return null;
+  const out: Record<string, number> = {};
+  for (const [label, n] of Object.entries(o).slice(0, 24)) {
+    const clean = cleanText(label, 60);
+    const shift = int(n, -24, 24);
+    if (clean && shift !== null && shift !== 0) out[clean] = shift;
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+/**
+ * A sent set as the app imports it (like opening a .stageset): the set, and each song's ChordPro, tempo, practice
+ * keys, sticky notes and PDF reference. Anyone on the team. The app fetches PDFs from the set's files route.
+ */
+export type BundleSong = {
+  fileName: string;
+  chordPro: string;
+  tempo?: number;
+  recordingKey?: string;
+  partShifts?: Record<string, number>;
+  notes?: { section?: number; text: string; tint: StickyNote["tint"] }[];
+  pdf?: { sha256: string; size: number };
+};
+
+export async function setBundle(teamId: string, setId: string, userId: string): Promise<{ format: 1; sentAt: string; teamId: string; set: Obj; songs: BundleSong[] }> {
+  const missing = new TeamError(404, "That set doesn't exist, or you're not on its team.");
+  if (!uuid.test(setId)) throw missing;
+  if (!(await roleIn(teamId, userId))) throw missing;
+  const [row] = await (await db())
+    .select({ chart: sets.chart, source: sets.source, sentAt: sets.sentAt })
+    .from(sets)
+    .where(and(eq(sets.teamId, teamId), eq(sets.id, setId.toLowerCase())));
+  if (!row) throw missing;
+  const source = row.source as { format: number; set: Obj; songs: Obj[] };
+  const songItems = (row.chart as BandChart).items.filter((i): i is Extract<BandItem, { kind: "song" }> => i.kind === "song");
+  const firstItem = (fileName: unknown) => songItems.find((i) => i.songID === fileName);
+  return {
+    format: 1,
+    sentAt: row.sentAt.toISOString(),
+    teamId,
+    set: source.set,
+    songs: source.songs.map((song): BundleSong => {
+      const item = firstItem(song.fileName);
+      const notes = (item?.notes ?? []).map((n) => ({ ...(n.section === null ? {} : { section: n.section }), text: n.text, tint: n.tint }));
+      return {
+        fileName: String(song.fileName),
+        chordPro: typeof song.chordPro === "string" ? song.chordPro : "",
+        ...(typeof song.tempo === "number" ? { tempo: song.tempo } : {}),
+        ...(typeof song.recordingKey === "string" ? { recordingKey: song.recordingKey } : {}),
+        ...(song.partShifts ? { partShifts: song.partShifts as Record<string, number> } : {}),
+        ...(notes.length ? { notes } : {}),
+        ...(item?.pdf ? { pdf: item.pdf } : {}),
+      };
+    }),
+  };
+}
 
 /** Checks the person may send sets to this team right now, before anything is read or stored. */
 export async function mayPutSet(teamId: string, userId: string) {

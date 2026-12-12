@@ -45,6 +45,12 @@ export const ownerDefs = {
     help: "While on, every account can start teams and send sets. Turn off when plans go on sale.",
     default: true,
   },
+  testPurchases: {
+    kind: "switch",
+    label: "Count App Store test purchases",
+    help: "Purchases made in TestFlight and Apple's sandbox are free. Turn on only while testing buying a plan; they then count as real plans until they expire.",
+    default: false,
+  },
   teamSendSets: {
     kind: "choice",
     label: "Who can send sets, for teams that haven't chosen",

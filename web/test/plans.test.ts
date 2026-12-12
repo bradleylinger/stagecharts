@@ -146,3 +146,24 @@ test("owners give plans to people and teams, and can end only grants", async () 
   await assert.rejects(endGrant("sub_1"), /isn't a grant/);
   await setOwnerSetting("betaLeaderForEveryone", true, "owner");
 });
+
+test("band members get the sent set back as the app imports it", async () => {
+  await people("bl", "bb", "bx");
+  const team = await T.createTeam("bl", "Bundle");
+  await T.joinTeam(team.invite!.code, "bb");
+  const raw = sent();
+  raw.songs[0].partShifts = { Alto: 3, Tenor: 0, "": 2, Bass: 99 };
+  await S.putSet(team.team.id, setId, "bl", raw);
+  const b = await S.setBundle(team.team.id, setId.toUpperCase(), "bb");
+  assert.equal(b.format, 1);
+  assert.equal(b.teamId, team.team.id);
+  assert.equal((b.set as { name: string }).name, "Sunday morning");
+  assert.equal(b.songs.length, fixture.songs.length);
+  const first = b.songs.find((s) => s.fileName === fixture.songs[0].fileName)!;
+  assert.ok(first.chordPro.length > 0);
+  assert.deepEqual(first.partShifts, { Alto: 3 });
+  assert.ok(first.notes && first.notes.length > 0);
+  assert.ok(b.songs.some((s) => s.pdf?.sha256 === "ab".repeat(32)));
+  assert.equal(JSON.stringify(b).includes("<"), false, "no drawn HTML in the bundle");
+  await refused(S.setBundle(team.team.id, setId, "bx"), 404);
+});

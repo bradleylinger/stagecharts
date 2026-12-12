@@ -1,10 +1,11 @@
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq, gt, inArray, sum } from "drizzle-orm";
 import { del, get, head, issueSignedToken, parseStoreIdFromDelegationToken, presignUrl, rename } from "@vercel/blob";
 import { db } from "@/db";
 import { files, memberships, teams } from "@/db/schema";
 import { filesConfigured } from "@/lib/files";
+import { teamCanReceive } from "@/lib/plans";
 import { audioTypes } from "@/lib/sets";
 import { canSendSets, teamSettings } from "@/lib/settings";
 import { TeamError } from "@/lib/teams";
@@ -21,20 +22,32 @@ import { TeamError } from "@/lib/teams";
 /** The largest track the site takes. A long medley as WAV can pass 150 MB; the app converts WAV to AAC first. */
 export const maxTrackBytes = 300_000_000;
 const uploadHours = 2;
+/** What one person can add in a day: about 25 songs' recordings and parts as AAC, or a few long WAVs. */
+export const dailyUploadBytes = 3_000_000_000;
 const listenHours = 6;
 
 const audioPath = (sha256: string, type: string) => `audio/${sha256}.${audioTypes[type] ?? "audio"}`;
 const incomingPath = (userId: string, sha256: string, uploadId: string) =>
   `incoming/${createHash("sha256").update(userId).digest("hex").slice(0, 16)}/${sha256}-${uploadId}`;
 
+/** Whether the person can send sets to a team that can receive them (it has a plan). */
 async function senderAnywhere(userId: string) {
   const mine = await (await db())
-    .select({ role: memberships.role, settings: teams.settings })
+    .select({ teamId: teams.id, role: memberships.role, settings: teams.settings })
     .from(memberships)
     .innerJoin(teams, eq(teams.id, memberships.teamId))
     .where(eq(memberships.userId, userId));
-  for (const m of mine) if (canSendSets(m.role, await teamSettings(m.settings))) return true;
+  for (const m of mine) if (canSendSets(m.role, await teamSettings(m.settings)) && (await teamCanReceive(m.teamId))) return true;
   return false;
+}
+
+/** Bytes of tracks the person added in the last day. */
+async function addedToday(userId: string): Promise<number> {
+  const [r] = await (await db())
+    .select({ n: sum(files.size) })
+    .from(files)
+    .where(and(eq(files.uploadedBy, userId), gt(files.createdAt, new Date(Date.now() - 86_400_000))));
+  return Number(r?.n ?? 0);
 }
 
 export type UploadPlan =
@@ -59,6 +72,8 @@ export async function planUpload(userId: string, sha256: string, size: number, t
   if (size > maxTrackBytes) throw new TeamError(413, "That track is over 300 MB. Convert it to AAC (.m4a) and send it again.");
   const [have] = await (await db()).select({ sha256: files.sha256 }).from(files).where(eq(files.sha256, sha256));
   if (have) return { stored: true };
+  if ((await addedToday(userId)) + size > dailyUploadBytes)
+    throw new TeamError(429, "That's a lot of practice tracks for one day. Send the rest tomorrow; the set still sends without them.");
 
   const uploadId = randomUUID();
   const pathname = incomingPath(userId, sha256, uploadId);
@@ -101,7 +116,7 @@ export async function finishUpload(userId: string, sha256: string, uploadId: str
     await del(pathname).catch(() => {});
     return { stored: false };
   }
-  const r = await get(pathname, { access: "private" }).catch(() => null);
+  const r = await get(pathname, { access: "private", useCache: false }).catch(() => null);
   if (!r || r.statusCode !== 200) throw new TeamError(404, "The track hasn't arrived. Upload it again, then try this again.");
   const type = (r.blob.contentType ?? "").toLowerCase();
   const hash = createHash("sha256");
@@ -126,11 +141,11 @@ export async function finishUpload(userId: string, sha256: string, uploadId: str
 export async function storedTracks(sha256s: string[]): Promise<Map<string, { type: string; size: number }>> {
   const out = new Map<string, { type: string; size: number }>();
   if (!filesConfigured() || !sha256s.length) return out;
-  const d = await db();
-  for (const sha of new Set(sha256s)) {
-    const [r] = await d.select({ type: files.type, size: files.size }).from(files).where(eq(files.sha256, sha));
-    if (r && audioTypes[r.type]) out.set(sha, r);
-  }
+  const rows = await (await db())
+    .select({ sha256: files.sha256, type: files.type, size: files.size })
+    .from(files)
+    .where(inArray(files.sha256, [...new Set(sha256s)].slice(0, 1000)));
+  for (const r of rows) if (audioTypes[r.type]) out.set(r.sha256, { type: r.type, size: r.size });
   return out;
 }
 

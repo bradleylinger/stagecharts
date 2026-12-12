@@ -8,6 +8,7 @@ import { NotOpen } from "@/components/account/NotOpen";
 import { RequestTime } from "@/components/band/RequestTime";
 import { focus } from "@/components/site/SiteChrome";
 import { accountsConfigured, signedInUserID } from "@/lib/account";
+import { storedTracks } from "@/lib/audio";
 import { dayText } from "@/lib/days";
 import { bandSetOnce } from "@/lib/sets";
 import { signInFirst } from "@/lib/signin";
@@ -43,6 +44,9 @@ async function SetBody({ params }: { params: Promise<{ team: string; set: string
     if (e instanceof TeamError && e.status === 404) notFound();
     throw e;
   });
+  // Practice tracks that reached the website, so a song only says it has tracks people can play.
+  const stored = await storedTracks(s.items.flatMap((i) => (i.kind === "song" ? (i.tracks ?? []).map((t) => t.sha256) : [])));
+  const playable = (tracks?: { sha256: string }[]) => (tracks ?? []).filter((t) => stored.has(t.sha256)).length;
   let n = 0;
 
   return (
@@ -73,7 +77,7 @@ async function SetBody({ params }: { params: Promise<{ team: string; set: string
                   {it.key && <span className="block font-bold">{it.key}</span>}
                   {it.tempo && <span className="block">{it.tempo} BPM</span>}
                   {!it.chords.length && it.pdf && <span className="block">PDF</span>}
-                  {it.tracks && it.tracks.length > 0 && <span className="block">{it.tracks.length === 1 ? "Recording" : `${it.tracks.length} tracks`}</span>}
+                  {playable(it.tracks) > 0 && <span className="block">{playable(it.tracks) === 1 ? "1 track" : `${playable(it.tracks)} tracks`}</span>}
                 </span>
               </Link>
             </li>

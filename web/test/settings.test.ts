@@ -13,7 +13,7 @@ const fixture = JSON.parse(readFileSync(path.join(__dirname, "fixtures/set.json"
 const sent = () => structuredClone(fixture);
 
 test("owner settings: code defaults, changes, and back to default", async () => {
-  assert.deepEqual(await ownerSettings(), { sendingSets: true, joiningTeams: true, betaLeaderForEveryone: true, teamSendSets: "leaders" });
+  assert.deepEqual(await ownerSettings(), { sendingSets: true, joiningTeams: true, betaLeaderForEveryone: true, testPurchases: false, teamSendSets: "leaders" });
   await setOwnerSetting("teamSendSets", "leaders-production", "owner");
   assert.equal((await ownerSettings()).teamSendSets, "leaders-production");
   await setOwnerSetting("teamSendSets", "leaders", "owner");

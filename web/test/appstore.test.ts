@@ -31,7 +31,7 @@ const tx = (o: Partial<Record<string, unknown>> = {}) =>
     transactionId: "1000",
     originalTransactionId: "1000",
     expiresDate: Date.now() + 30 * day,
-    environment: "Sandbox",
+    environment: "Production",
     signedDate: Date.now(),
     ...o,
   });
@@ -66,9 +66,17 @@ test("a purchase from the app, then Apple's renewals, refunds and cancellations"
   await refused(claimAppStorePurchase("buyer", tx({ bundleId: "com.example.other" })), 400);
   await refused(claimAppStorePurchase("buyer", tx({ appAccountToken: (await account("other")).user.appAccountToken })), 409);
   await refused(claimAppStorePurchase("buyer", "garbage"), 400);
+  await refused(claimAppStorePurchase("buyer", tx({ environment: "Sandbox" })), 402); // free test purchases don't count…
+  await setOwnerSetting("testPurchases", true, "owner"); // …unless owners turn them on for testing
+  assert.equal((await claimAppStorePurchase("other", tx({ environment: "Sandbox", originalTransactionId: "sbx" }))).status, "active");
+  await setOwnerSetting("testPurchases", false, "owner");
+  await refused(claimAppStorePurchase("buyer", tx({ originalTransactionId: "lifetime", expiresDate: undefined })), 400);
+  const captured = tx({ appAccountToken: token, signedDate: Date.now() - 60_000 }); // an old copy, kept by the buyer
 
   assert.deepEqual(await claimAppStorePurchase("buyer", tx({ appAccountToken: token })), { plan: "leader", status: "active" });
   assert.equal((await planFor("buyer")).source, "apple");
+  // Someone else holding a copy can't take it over.
+  await refused(claimAppStorePurchase("other", tx()), 409);
 
   // Apple says renewal is off: still Leader until the period ends.
   const note = (type: string, t: string, renew?: number, subtype?: string) =>
@@ -83,8 +91,9 @@ test("a purchase from the app, then Apple's renewals, refunds and cancellations"
   assert.equal(p.name, "leader");
   assert.equal(p.renews, false);
 
-  // A refund ends it.
+  // A refund ends it, and replaying the old copy afterwards doesn't bring it back.
   await appStoreNotification(note("REFUND", tx({ appAccountToken: token, revocationDate: Date.now() })));
+  assert.equal((await claimAppStorePurchase("buyer", captured)).status, "refunded");
   assert.equal((await planFor("buyer")).name, "band");
 
   // A purchase Apple reports before the app does is filed under the account its token names.

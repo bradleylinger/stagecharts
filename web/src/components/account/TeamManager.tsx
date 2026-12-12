@@ -27,7 +27,8 @@ const youAre: Record<Role, string> = {
 };
 
 /** Everything on a team page that changes something. Each change goes to the API and shows the team it answers. */
-export function TeamManager({ initial }: { initial: Detail }) {
+/** `children` is the team's sets, drawn on the server, shown under the team's name. */
+export function TeamManager({ initial, children }: { initial: Detail; children?: React.ReactNode }) {
   const router = useRouter();
   const [d, setD] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -71,6 +72,8 @@ export function TeamManager({ initial }: { initial: Detail }) {
           {error}
         </p>
       )}
+
+      {children}
 
       {leader && d.invite !== undefined && (
         <section aria-labelledby="invite" className={section}>

@@ -56,6 +56,8 @@ export function PracticePlayer({ tracks, dark }: { tracks: PlayerTrack[]; dark: 
   const [volume, setVolume] = useState<number[]>(() => tracks.map(() => 1));
   const canVolume = useSyncExternalStore(noChange, canSetVolume, () => true);
   const [failed, setFailed] = useState(false);
+  /** A section to repeat: set its start, then its end, while listening. */
+  const [loop, setLoop] = useState<{ from: number; to: number | null } | null>(null);
 
   /** The tracks that can play, in order; the first leads and the others follow it. */
   const playable = () => audio.current.filter((a): a is HTMLAudioElement => Boolean(a && !a.error));
@@ -84,6 +86,10 @@ export function PracticePlayer({ tracks, dark }: { tracks: PlayerTrack[]; dark: 
     const lead = leader();
     if (!lead) return;
     setTime(lead.currentTime);
+    if (loop?.to != null && lead.currentTime >= loop.to) {
+      seek(loop.from);
+      return;
+    }
     if (!lead.paused)
       for (const a of playable().slice(1)) if (Math.abs(a.currentTime - lead.currentTime) > 0.08) a.currentTime = lead.currentTime;
   }
@@ -244,6 +250,22 @@ export function PracticePlayer({ tracks, dark }: { tracks: PlayerTrack[]; dark: 
             </option>
           ))}
         </select>
+        <button
+          type="button"
+          onClick={() => {
+            const now = leader()?.currentTime ?? 0;
+            if (!loop) setLoop({ from: now, to: null });
+            else if (loop.to === null && now > loop.from + 0.5) {
+              setLoop({ ...loop, to: now });
+              seek(loop.from);
+            } else setLoop(null);
+          }}
+          aria-pressed={Boolean(loop?.to != null)}
+          className={`${control} ${loop ? on : ""}`}
+        >
+          {!loop ? "Loop from here" : loop.to === null ? `Loop to here (from ${clock(loop.from)})` : `Looping ${clock(loop.from)}–${clock(loop.to)}`}
+          {loop?.to != null && <span className="sr-only">. Press to stop looping.</span>}
+        </button>
         {parts && (
           <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className={`${control} ${open ? on : ""}`}>
             Parts ({tracks.length})

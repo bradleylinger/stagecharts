@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { account } from "@/lib/account";
-import { planFor, recordEntitlement, teamCanReceive, updateEntitlement } from "@/lib/plans";
+import { endGrant, grantPlan, planFor, planList, recordEntitlement, teamCanReceive, updateEntitlement } from "@/lib/plans";
 import * as S from "@/lib/sets";
 import { setOwnerSetting } from "@/lib/settings";
 import * as T from "@/lib/teams";
@@ -119,4 +119,30 @@ test("practice tracks in the band copy", async () => {
   assert.equal(await S.setHasFile(team.team.id, setId, "tband", a), true);
   assert.equal(await S.setHasFile(team.team.id, setId, "tband", "5".repeat(64)), false);
   await refused(S.setHasFile(team.team.id, setId, "toutsider", a), 404);
+});
+
+test("owners give plans to people and teams, and can end only grants", async () => {
+  await people("g1", "g2");
+  const team = await T.createTeam("g2", "Granted");
+  await setOwnerSetting("betaLeaderForEveryone", false, "owner");
+
+  const id = await grantPlan({ who: "G1@Example.com", plan: "leader", months: 3, by: "owner", note: "beta tester" });
+  const p = await planFor("g1");
+  assert.equal(p.source, "grant");
+  assert.ok(p.until && new Date(p.until) > new Date(Date.now() + 80 * 86_400_000));
+
+  await grantPlan({ who: team.team.id, plan: "church", months: null, by: "owner" });
+  assert.equal((await planFor("g2")).source, "team");
+  await assert.rejects(grantPlan({ who: team.team.id, plan: "leader", months: 1, by: "owner" }), /Church team/);
+  await assert.rejects(grantPlan({ who: "nobody@example.com", plan: "leader", months: 1, by: "owner" }), /signed in/);
+  await assert.rejects(grantPlan({ who: "g1", plan: "leader", months: 0, by: "owner" }), /Months/);
+
+  const rows = await planList();
+  assert.ok(rows.some((r) => r.externalId === id && r.userEmail === "g1@example.com"));
+  assert.ok(rows.some((r) => r.teamName === "Granted"));
+
+  await endGrant(id);
+  assert.equal((await planFor("g1")).name, "band");
+  await assert.rejects(endGrant("sub_1"), /isn't a grant/);
+  await setOwnerSetting("betaLeaderForEveryone", true, "owner");
 });

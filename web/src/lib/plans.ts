@@ -1,7 +1,8 @@
 import "server-only";
-import { and, asc, desc, eq, inArray, isNull, or, gt } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, or, gt, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { entitlements, memberships, teams } from "@/db/schema";
+import { randomUUID } from "node:crypto";
+import { entitlements, memberships, teams, users } from "@/db/schema";
 import { ownerSetting } from "@/lib/settings";
 
 // What someone has paid for (or been given), from the entitlements table. Purchases arrive from Stripe (Mac and
@@ -174,7 +175,61 @@ export async function entitlementByExternalId(externalId: string) {
   return r ?? null;
 }
 
-/** Every entitlement, newest first, for the owners' page. */
-export async function allEntitlements(limit = 50) {
-  return (await db()).select().from(entitlements).orderBy(desc(entitlements.createdAt)).limit(limit);
+
+/**
+ * An owner's gift of a plan, from /admin: to a person (by email or user ID) or a team (by ID), for some months or
+ * with no end. Returns the new grant's ID.
+ */
+export async function grantPlan(g: { who: string; plan: PlanName; months: number | null; by: string; note?: string }): Promise<string> {
+  const d = await db();
+  const who = g.who.trim();
+  let owner: { userId?: string; teamId?: string } | null = null;
+  if (/^[0-9a-f-]{36}$/i.test(who)) {
+    const [t] = await d.select({ id: teams.id }).from(teams).where(eq(teams.id, who.toLowerCase()));
+    if (t) owner = { teamId: t.id };
+  }
+  if (!owner) {
+    const [u] = await d
+      .select({ id: users.id })
+      .from(users)
+      .where(or(eq(users.id, who), eq(sql`lower(${users.email})`, who.toLowerCase())));
+    if (u) owner = { userId: u.id };
+  }
+  if (!owner) throw new Error("No person with that email or user ID, and no team with that ID, has signed in yet.");
+  if (g.plan !== "leader" && g.plan !== "church") throw new Error("Choose Leader or Church team.");
+  if (owner.teamId && g.plan !== "church") throw new Error("A team can only get the Church team plan.");
+  if (g.months !== null && (!Number.isInteger(g.months) || g.months < 1 || g.months > 120)) throw new Error("Months must be 1 to 120, or no end.");
+  const endsAt = g.months === null ? null : new Date(Date.now() + g.months * 30.44 * 86_400_000);
+  const externalId = `grant:${randomUUID()}`;
+  await recordEntitlement({ ...owner, plan: g.plan, source: "grant", externalId, status: "active", endsAt, renews: false, detail: { by: g.by, note: g.note?.slice(0, 200) ?? null } });
+  return externalId;
+}
+
+/** Ends an owner's grant now. Purchases can't be ended here: they follow Stripe and the App Store. */
+export async function endGrant(externalId: string) {
+  const row = await entitlementByExternalId(externalId);
+  if (!row || row.source !== "grant") throw new Error("That isn't a grant.");
+  await updateEntitlement(externalId, { status: "canceled", endsAt: new Date(), renews: false });
+}
+
+/** Plans for the owners' page: who has them, newest first. */
+export async function planList(limit = 50) {
+  return (await db())
+    .select({
+      externalId: entitlements.externalId,
+      plan: entitlements.plan,
+      source: entitlements.source,
+      status: entitlements.status,
+      endsAt: entitlements.endsAt,
+      renews: entitlements.renews,
+      createdAt: entitlements.createdAt,
+      userEmail: users.email,
+      userName: users.name,
+      teamName: teams.name,
+    })
+    .from(entitlements)
+    .leftJoin(users, eq(users.id, entitlements.userId))
+    .leftJoin(teams, eq(teams.id, entitlements.teamId))
+    .orderBy(desc(entitlements.createdAt))
+    .limit(limit);
 }

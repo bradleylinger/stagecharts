@@ -39,13 +39,10 @@ async function AccountBody() {
 
       <section aria-labelledby="plan" className="mt-12 border-t-2 border-[#13203B] pt-4">
         <h2 id="plan" className="text-2xl font-extrabold tracking-tight">Plan</h2>
-        <p className="mt-3 text-lg text-[#33415F]">
-          {a.plan.source === "beta"
-            ? "Leader, free while the beta lasts."
-            : a.plan.name === "leader"
-              ? "Leader."
-              : "Band, free."}
-        </p>
+        <p className="mt-3 text-lg text-[#33415F]">{planLine(a.plan)}</p>
+        {a.plan.source === "apple" && (
+          <p className="mt-1 text-[15px] text-[#4A5878]">Bought in the App Store. Change or cancel it in Settings on your iPad or iPhone: your name, then Subscriptions.</p>
+        )}
       </section>
 
       <section aria-labelledby="teams" className="mt-12 border-t-2 border-[#13203B] pt-4">
@@ -95,4 +92,16 @@ async function AccountBody() {
       </section>
     </div>
   );
+}
+
+const longDay = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+
+/** The plan in a sentence: what it is, where it comes from, and when it renews or ends. */
+function planLine(p: Awaited<ReturnType<typeof account>>["plan"]): string {
+  if (p.source === "beta") return "Leader, free while the beta lasts.";
+  if (p.name === "band") return "Band, free. Joining teams and reading sets are always free.";
+  const name = p.tier === "church" ? "Church team" : "Leader";
+  const from = p.source === "team" && p.team ? `${name}, through ${p.team.name}, as one of its leaders.` : p.source === "grant" ? `${name}, given by Cues.` : `${name}.`;
+  const when = p.until ? ` ${p.renews ? "Renews" : "Ends"} ${longDay(p.until)}.` : "";
+  return from + when;
 }

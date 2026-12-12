@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
+import { OwnerPlans } from "@/components/admin/OwnerPlans";
 import { OwnerSettings, type SettingDef } from "@/components/admin/OwnerSettings";
 import { NotOpen } from "@/components/account/NotOpen";
 import { focus } from "@/components/site/SiteChrome";
@@ -9,6 +10,7 @@ import { checkAppleKey } from "@/lib/apple";
 import { filesConfigured } from "@/lib/files";
 import { resendConfigured } from "@/lib/resend";
 import { isOwner, overview } from "@/lib/owners";
+import { planList } from "@/lib/plans";
 import { ownerDefs, ownerSettings } from "@/lib/settings";
 import { signInFirst } from "@/lib/signin";
 
@@ -31,7 +33,13 @@ async function AdminBody({ searchParams }: { searchParams: Promise<Record<string
   if (!id) signInFirst("/admin");
   if (!isOwner(id)) notFound();
   const q = typeof (await searchParams).q === "string" ? ((await searchParams).q as string).slice(0, 100) : "";
-  const [values, o, apple] = await Promise.all([ownerSettings(), overview(q), checkAppleKey()]);
+  const [values, o, apple, plans] = await Promise.all([ownerSettings(), overview(q), checkAppleKey(), planList()]);
+  const planRows = plans.map((p) => ({
+    ...p,
+    endsAt: p.endsAt?.toISOString() ?? null,
+    createdAt: p.createdAt.toISOString(),
+    who: p.teamName ? `${p.teamName} (team)` : (p.userName ?? p.userEmail ?? "Someone"),
+  }));
   const services = [
     { name: "Sign in with Apple key", ...apple },
     filesConfigured() ? { name: "PDF storage", ok: true, message: "Connected." } : { name: "PDF storage", ok: false, message: "No Blob store connected." },
@@ -52,6 +60,17 @@ async function AdminBody({ searchParams }: { searchParams: Promise<Record<string
           Settings
         </h2>
         <OwnerSettings defs={defs} initial={values} />
+      </section>
+
+      <section aria-labelledby="plans" className={section}>
+        <h2 id="plans" className="text-2xl font-extrabold tracking-tight">
+          Plans
+        </h2>
+        <p className="mt-2 max-w-xl text-[15px] text-[#4A5878]">
+          Purchases from the App Store and Stripe show here as they come in. Give a plan to a tester or a church; grants you give can
+          be ended here, purchases can&rsquo;t.
+        </p>
+        <OwnerPlans rows={planRows} />
       </section>
 
       <section aria-labelledby="services" className={section}>
@@ -121,6 +140,7 @@ async function AdminBody({ searchParams }: { searchParams: Promise<Record<string
                 <p className="text-[15px] text-[#4A5878]">
                   {t.members} {t.members === 1 ? "member" : "members"}, {t.sets} {t.sets === 1 ? "set" : "sets"}, started {date(t.createdAt)}
                 </p>
+                <p className="text-[13px] text-[#4A5878]">{t.id}</p>
               </li>
             ))}
           </ul>

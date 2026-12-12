@@ -2,7 +2,8 @@ import { body, fail } from "@/lib/api";
 import { missingFiles } from "@/lib/sets";
 import { signedIn } from "@/lib/v1";
 
-// POST {"sha256": ["…", …]}: which of these PDFs the website doesn't have yet, so Send to band uploads only those.
+// POST {"sha256": ["…", …]}: which of these PDFs and practice tracks the website doesn't have yet, so Send to band
+// uploads only those.
 // Answers {"missing": […]}.
 
 export async function POST(req: Request) {

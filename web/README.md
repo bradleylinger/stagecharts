@@ -1,7 +1,7 @@
-# StageCharts website
+# Cues website
 
-The StageCharts site (Next.js, hosted on Vercel). For now it's the server the app talks to for feedback tickets;
-the public site and a web viewer will grow here.
+The Cues site (Next.js, hosted on Vercel): the public pages, help, accounts and teams, the band's set pages with
+practice tracks, plans, and the API the app uses. Every route the app calls is listed in [API.md](API.md).
 
 ## Feedback tickets (`/api/v1/tickets`)
 

@@ -57,15 +57,28 @@ const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const int = (v: unknown, lo: number, hi: number) => (typeof v === "number" && Number.isInteger(v) && v >= lo && v <= hi ? v : null);
 const bad = (message: string) => new TeamError(400, message);
 
-/** "{title: Amazing Grace}" in the ChordPro text, for a song the app sent without a title. */
+/**
+ * "{title: Amazing Grace}" in the ChordPro text, for a song the app sent without a title. Looks only at short lines
+ * near the top, with a pattern that can't backtrack, so a hostile song can't stall the server.
+ */
 function chordProTitle(text: unknown): string | null {
   if (typeof text !== "string") return null;
-  return cleanText(/^\{\s*(?:title|t)\s*:\s*(.+?)\s*\}\s*$/im.exec(text)?.[1], 200);
+  for (const line of text.slice(0, 20_000).split("\n", 200)) {
+    if (line.length > 300) continue;
+    const m = /^\{[ \t]*(?:title|t)[ \t]*:([^}]{1,250})\}/i.exec(line.trim());
+    if (m) return cleanText(m[1], 200);
+  }
+  return null;
 }
 
-function chartHTML(v: unknown): string | null {
+/** All the chart HTML in one set may come to at most this much (about 40 songs drawn 9 ways). */
+const maxChartBytes = 12_000_000;
+
+function chartHTML(v: unknown, budget: { left: number }): string | null {
   if (typeof v !== "string" || !v.trim()) return null;
   if (v.length > 300_000) throw bad("One of the charts is too long to send. Try splitting the song.");
+  budget.left -= v.length;
+  if (budget.left < 0) throw new TeamError(413, "That set has too much in it to send in one go. Try sending fewer songs.");
   return cleanChart(v) || null;
 }
 
@@ -97,10 +110,14 @@ export function readSentSet(setId: string, raw: Obj): { name: string; day: strin
   if (rawItems.length > 200) throw bad("A set can have at most 200 songs and moments.");
   const items: BandItem[] = [];
   const sourceItems: Obj[] = [];
+  const seen = new Set<string>();
+  const budget = { left: maxChartBytes };
   for (const it of rawItems) {
     const o = obj(it);
     if (!o || typeof o.id !== "string" || !uuid.test(o.id)) continue;
     const id = o.id.toLowerCase();
+    if (seen.has(id)) continue; // a repeated item would only repeat its charts
+    seen.add(id);
     const moment = obj(o.moment);
     if (moment) {
       items.push({ kind: "moment", id, title: cleanText(moment.title, 200) ?? "Moment", notes: cleanText(moment.notes, 4000) });
@@ -131,9 +148,9 @@ export function readSentSet(setId: string, raw: Obj): { name: string; day: strin
       tempo: int(w.tempo, 20, 400) ?? int(song.tempo, 20, 400),
       chords: arr(w.chords)
         .slice(0, 8)
-        .map(chartHTML)
+        .map((h) => chartHTML(h, budget))
         .filter((h): h is string => Boolean(h)),
-      words: chartHTML(w.words),
+      words: chartHTML(w.words, budget),
       pdf: pdf && typeof pdf.sha256 === "string" && sha.test(pdf.sha256) && int(pdf.size, 1, 50_000_000) ? { sha256: pdf.sha256, size: pdf.size as number } : null,
       notes,
     });

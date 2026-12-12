@@ -21,6 +21,32 @@ export async function body(req: Request): Promise<Record<string, unknown> | null
   }
 }
 
+class TooBig extends Error {}
+
+/** Decompresses, stopping as soon as the output passes `limit` bytes, so a small "zip bomb" can't fill memory. */
+async function inflate(raw: Uint8Array<ArrayBuffer>, format: CompressionFormat, limit: number): Promise<Uint8Array<ArrayBuffer>> {
+  const reader = new Blob([raw]).stream().pipeThrough(new DecompressionStream(format)).getReader();
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > limit) {
+      await reader.cancel().catch(() => {});
+      throw new TooBig();
+    }
+    parts.push(value);
+  }
+  const out = new Uint8Array(size);
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.length;
+  }
+  return out;
+}
+
 /**
  * A larger JSON body (Send to band), up to `max` bytes as sent. The app may gzip it (Content-Encoding: gzip), which
  * makes a set about a tenth of the size. Raw or zlib deflate (Content-Encoding: deflate) works too. Returns the object, or a Response to send instead.
@@ -36,14 +62,20 @@ export async function largeBody(req: Request, max = 4_400_000): Promise<Record<s
     // "deflate" is meant to be zlib-wrapped, but Foundation's .zlib gives raw deflate, so both are tried.
     const formats: CompressionFormat[] = encoding === "gzip" ? ["gzip"] : ["deflate", "deflate-raw"];
     let out: Uint8Array<ArrayBuffer> | null = null;
+    let tooBig = false;
     for (const f of formats) {
       try {
-        out = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream(f))).arrayBuffer());
+        out = await inflate(raw, f, 40_000_000);
         break;
-      } catch {}
+      } catch (e) {
+        if (e instanceof TooBig) {
+          tooBig = true;
+          break;
+        }
+      }
     }
+    if (tooBig) return fail(413, "That set is too big to send.");
     if (!out) return fail(400, "The set didn't arrive whole. Send it again.");
-    if (out.length > 40_000_000) return fail(413, "That set is too big to send.");
     bytes = out;
   }
   try {

@@ -81,6 +81,20 @@ export async function deleteAccount(id: string) {
     if (!other) await d.delete(teams).where(eq(teams.id, teamId));
   }
   await d.delete(users).where(eq(users.id, id));
+  // Two co-leaders deleting their accounts at the same moment could each see the other still leading. Any team left
+  // with members but no leader gets its longest-standing member as leader, so it never ends up locked.
+  for (const { teamId } of led) {
+    const rows = await d
+      .select({ userId: memberships.userId, role: memberships.role })
+      .from(memberships)
+      .where(eq(memberships.teamId, teamId))
+      .orderBy(asc(memberships.createdAt));
+    if (rows.length && !rows.some((r) => r.role === "leader"))
+      await d
+        .update(memberships)
+        .set({ role: "leader" })
+        .where(and(eq(memberships.teamId, teamId), eq(memberships.userId, rows[0].userId)));
+  }
   // To do when Sign in with Apple is switched on: Apple requires revoking the person's Apple token on deletion.
   // Clerk doesn't document doing it, so call Apple's /auth/revoke here with the token Clerk holds.
   try {

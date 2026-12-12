@@ -1,5 +1,6 @@
 import { largeBody } from "@/lib/api";
 import { bandSet, deleteSet, putSet } from "@/lib/sets";
+import { leaderOf } from "@/lib/teams";
 import { person, refusal, signedIn } from "@/lib/v1";
 import { ok } from "@/lib/api";
 
@@ -11,9 +12,11 @@ export async function PUT(req: Request, ctx: RouteContext<"/api/v1/teams/[team]/
   const { team, set } = await ctx.params;
   const id = await person();
   if (id instanceof Response) return id;
-  const b = await largeBody(req);
-  if (b instanceof Response) return b;
   try {
+    // Only a leader's body is read, so nobody else can make the server unpack a large upload.
+    await leaderOf(team, id);
+    const b = await largeBody(req);
+    if (b instanceof Response) return b;
     return ok(await putSet(team, set, id, b));
   } catch (e) {
     return refusal(e);

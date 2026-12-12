@@ -147,7 +147,19 @@ export async function ownTeam(userId: string): Promise<{ detail: TeamDetail; cre
   if (led) return { detail: await teamDetail(led.id, userId), created: false };
   const u = await ensureUser(userId);
   const first = u.name?.split(" ")[0];
-  return { detail: await createTeam(userId, first ? `${first}'s team` : "My team"), created: true };
+  const made = await createTeam(userId, first ? `${first}'s team` : "My team");
+  // Two taps (or two devices) at once can each make a team. The earliest wins; the other, still empty, goes.
+  const [earliest] = await d
+    .select({ id: memberships.teamId })
+    .from(memberships)
+    .where(and(eq(memberships.userId, userId), eq(memberships.role, "leader")))
+    .orderBy(asc(memberships.createdAt), asc(memberships.teamId))
+    .limit(1);
+  if (earliest && earliest.id !== made.team.id && made.members.length === 1) {
+    await d.delete(teams).where(eq(teams.id, made.team.id));
+    return { detail: await teamDetail(earliest.id, userId), created: false };
+  }
+  return { detail: made, created: true };
 }
 
 export async function renameTeam(teamId: string, userId: string, rawName: unknown): Promise<TeamDetail> {
@@ -207,10 +219,15 @@ export async function setRole(teamId: string, userId: string, memberId: string, 
   if (!current) throw new TeamError(404, "That person isn't on this team.");
   if (current === "leader" && role !== "leader" && (await leaderCount(teamId)) < 2)
     throw new TeamError(409, "A team needs a leader. Make someone else a leader first.");
-  await (await db())
-    .update(memberships)
-    .set({ role })
-    .where(and(eq(memberships.teamId, teamId), eq(memberships.userId, memberId)));
+  const d = await db();
+  const where = and(eq(memberships.teamId, teamId), eq(memberships.userId, memberId));
+  await d.update(memberships).set({ role }).where(where);
+  // Two leaders stepping down at the same moment could each see the other still leading. Without transactions on
+  // the database driver, check again afterwards and undo this change if the team was left without a leader.
+  if (current === "leader" && role !== "leader" && (await leaderCount(teamId)) === 0) {
+    await d.update(memberships).set({ role: "leader" }).where(where);
+    throw new TeamError(409, "A team needs a leader. Make someone else a leader first.");
+  }
   return teamDetail(teamId, userId);
 }
 
@@ -231,8 +248,16 @@ export async function removeMember(teamId: string, userId: string, memberId: str
     await d.delete(teams).where(eq(teams.id, teamId));
     return { teamDeleted: true };
   }
-  if (role === "leader" && (await leaderCount(teamId)) < 2)
-    throw new TeamError(409, "A team needs a leader. Make someone else a leader first, or delete the team.");
-  await d.delete(memberships).where(and(eq(memberships.teamId, teamId), eq(memberships.userId, memberId)));
+  const needsLeader = new TeamError(409, "A team needs a leader. Make someone else a leader first, or delete the team.");
+  if (role === "leader" && (await leaderCount(teamId)) < 2) throw needsLeader;
+  const [gone] = await d
+    .delete(memberships)
+    .where(and(eq(memberships.teamId, teamId), eq(memberships.userId, memberId)))
+    .returning();
+  // As in setRole: if a simultaneous change left nobody leading, put this person back and refuse.
+  if (gone && role === "leader" && (await leaderCount(teamId)) === 0) {
+    await d.insert(memberships).values(gone).onConflictDoNothing();
+    throw needsLeader;
+  }
   return { teamDeleted: false };
 }

@@ -59,18 +59,22 @@ export function PracticePlayer({ tracks, dark }: { tracks: PlayerTrack[]; dark: 
   /** A section to repeat: set its start, then its end, while listening. */
   const [loop, setLoop] = useState<{ from: number; to: number | null } | null>(null);
 
+  /** Some phone browsers play one audio track at a time; then the person picks which. */
+  const [single, setSingle] = useState<number | null>(null);
+
   /** The tracks that can play, in order; the first leads and the others follow it. */
-  const playable = () => audio.current.filter((a): a is HTMLAudioElement => Boolean(a && !a.error));
+  const playable = () =>
+    (single === null ? audio.current : [audio.current[single]]).filter((a): a is HTMLAudioElement => Boolean(a && !a.error));
   const leader = () => playable()[0] ?? null;
 
   // Mute, solo and volume.
   useEffect(() => {
     audio.current.forEach((a, i) => {
       if (!a) return;
-      a.muted = solo !== null ? solo !== i : muted[i];
-      if (canVolume) a.volume = volume[i];
+      a.muted = single !== null ? false : solo !== null ? solo !== i : muted[i];
+      if (canVolume) a.volume = single !== null ? 1 : volume[i];
     });
-  }, [muted, solo, volume, canVolume]);
+  }, [muted, solo, volume, canVolume, single]);
 
   // Slowing down keeps the pitch.
   useEffect(() => {
@@ -103,6 +107,15 @@ export function PracticePlayer({ tracks, dark }: { tracks: PlayerTrack[]; dark: 
     try {
       await Promise.all(all.map((a) => a.play()));
       setPlaying(true);
+      // A browser that plays one track at a time pauses the others straight away: switch to one track, the leader's.
+      if (all.length > 1)
+        setTimeout(() => {
+          if (!all[0].paused && all.slice(1).some((a) => a.paused)) {
+            for (const a of all.slice(1)) a.pause();
+            setSingle(audio.current.indexOf(all[0]));
+            setOpen(true);
+          }
+        }, 700);
     } catch {
       for (const a of all) a.pause();
       setPlaying(false);
@@ -112,6 +125,18 @@ export function PracticePlayer({ tracks, dark }: { tracks: PlayerTrack[]; dark: 
   function pause() {
     for (const a of audio.current) a?.pause();
     setPlaying(false);
+  }
+
+  /** In one-track-at-a-time mode: switch to another track at the same point. */
+  function choose(i: number) {
+    const at = leader()?.currentTime ?? 0;
+    const was = playing;
+    pause();
+    setSingle(i);
+    const a = audio.current[i];
+    if (!a) return;
+    a.currentTime = at;
+    if (was) a.play().then(() => setPlaying(true), () => setPlaying(false));
   }
 
   function seek(to: number) {
@@ -174,20 +199,29 @@ export function PracticePlayer({ tracks, dark }: { tracks: PlayerTrack[]; dark: 
       {open && parts && (
         <ul className="mx-auto max-h-[40vh] w-full max-w-4xl overflow-y-auto px-4 pt-3">
           {tracks.map((t, i) => {
-            const silent = solo !== null ? solo !== i : muted[i];
+            const silent = single !== null ? single !== i : solo !== null ? solo !== i : muted[i];
             return (
               <li key={t.sha256} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5">
                 <span className={`min-w-0 flex-1 truncate text-[16px] font-bold ${silent ? "opacity-50" : ""}`}>
                   {t.label}
                   {t.keyShift !== 0 && <span className="ml-2 text-[13px] font-normal opacity-75">{shiftNote(t.keyShift)}</span>}
                 </span>
-                <button type="button" aria-pressed={muted[i]} onClick={() => setMuted((m) => m.map((x, j) => (j === i ? !x : x)))} className={`${control} ${muted[i] ? on : ""}`}>
-                  Mute<span className="sr-only"> {t.label}</span>
-                </button>
-                <button type="button" aria-pressed={solo === i} onClick={() => setSolo((s) => (s === i ? null : i))} className={`${control} ${solo === i ? on : ""}`}>
-                  Solo<span className="sr-only"> {t.label}</span>
-                </button>
-                {canVolume && (
+                {single !== null ? (
+                  <button type="button" aria-pressed={single === i} onClick={() => choose(i)} className={`${control} ${single === i ? on : ""}`}>
+                    {single === i ? "Playing" : "Play this"}
+                    <span className="sr-only"> {t.label}</span>
+                  </button>
+                ) : (
+                  <>
+                    <button type="button" aria-pressed={muted[i]} onClick={() => setMuted((m) => m.map((x, j) => (j === i ? !x : x)))} className={`${control} ${muted[i] ? on : ""}`}>
+                      Mute<span className="sr-only"> {t.label}</span>
+                    </button>
+                    <button type="button" aria-pressed={solo === i} onClick={() => setSolo((s) => (s === i ? null : i))} className={`${control} ${solo === i ? on : ""}`}>
+                      Solo<span className="sr-only"> {t.label}</span>
+                    </button>
+                  </>
+                )}
+                {canVolume && single === null && (
                   <input
                     type="range"
                     min={0}
@@ -202,6 +236,9 @@ export function PracticePlayer({ tracks, dark }: { tracks: PlayerTrack[]; dark: 
               </li>
             );
           })}
+          {single !== null && (
+            <li className="pt-1 text-[14px]">This browser plays one track at a time. Choose the one to hear; the app plays them together.</li>
+          )}
           <li className="pt-1 pb-2 text-[13px] opacity-70">Practice tracks are for your team&rsquo;s rehearsal only.</li>
         </ul>
       )}

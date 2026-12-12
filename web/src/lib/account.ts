@@ -3,6 +3,7 @@ import { auth, clerkClient } from "@clerk/nextjs/server";
 import { and, asc, eq, ne } from "drizzle-orm";
 import { db } from "@/db";
 import { memberships, teams, users } from "@/db/schema";
+import { revokeAppleSignIn, type AppleEvent } from "@/lib/apple";
 
 // Sign-in is Clerk's; everything else about a person (teams, later sets and plans) is in our database.
 // Set on Vercel by the Clerk integration: NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY and CLERK_SECRET_KEY.
@@ -66,7 +67,7 @@ export async function account(id: string): Promise<Account> {
  * Deletes the person everywhere: teams they lead alone (and everything in them), their memberships, their row,
  * then their Clerk user. Our data goes first, so a failure part-way never leaves data without an account.
  */
-export async function deleteAccount(id: string) {
+export async function deleteAccount(id: string, opts: { appleAuthorizationCode?: string; skipApple?: boolean } = {}) {
   const d = await db();
   const led = await d
     .select({ teamId: memberships.teamId })
@@ -95,11 +96,63 @@ export async function deleteAccount(id: string) {
         .set({ role: "leader" })
         .where(and(eq(memberships.teamId, teamId), eq(memberships.userId, rows[0].userId)));
   }
-  // To do when Sign in with Apple is switched on: Apple requires revoking the person's Apple token on deletion.
-  // Clerk doesn't document doing it, so call Apple's /auth/revoke here with the token Clerk holds.
+  const clerk = await clerkClient();
+  // Apple requires apps with Sign in with Apple to revoke the person's Apple sign-in when they delete their account.
+  if (!opts.skipApple) {
+    const apple = await revokeAppleSignIn(id, {
+      authorizationCode: opts.appleAuthorizationCode,
+      clerkTokens: async () => {
+        const u = await clerk.users.getUser(id).catch(() => null);
+        if (!u?.externalAccounts.some((x) => x.provider.endsWith("apple"))) return [];
+        const r = await clerk.users.getUserOauthAccessToken(id, "apple").catch(() => null);
+        return (r?.data ?? []).map((t) => t.token).filter(Boolean);
+      },
+    });
+    if (apple !== "none") console.info(`Deleting ${id}: Apple sign-in ${apple}`);
+  }
   try {
-    await (await clerkClient()).users.deleteUser(id);
+    await clerk.users.deleteUser(id);
   } catch (e) {
     if ((e as { status?: number }).status !== 404) throw e;
   }
+}
+
+const relay = /@privaterelay\.appleid\.com$/i;
+
+/**
+ * Acts on one of Apple's notifications about a person who signs in with Apple. They stopped using Apple with Cues:
+ * sign them out everywhere. They deleted their Apple Account: if they have another way in (a real email address),
+ * take Apple off their account and sign them out; if Apple was their only way in, delete the account.
+ */
+export async function appleEvent(e: AppleEvent): Promise<string> {
+  if (e.type !== "consent-revoked" && e.type !== "account-delete") return "nothing to do";
+  const clerk = await clerkClient();
+  const { data: found } = await clerk.users.searchUsers({ provider: "oauth_apple", providerUserId: [e.sub], limit: 5 });
+  if (!found.length) return "no such person";
+  const done: string[] = [];
+  for (const u of found) {
+    const signOut = async () => {
+      const { data: sessions } = await clerk.sessions.getSessionList({ userId: u.id, status: "active", limit: 100 });
+      await Promise.all(sessions.map((s) => clerk.sessions.revokeSession(s.id).catch(() => null)));
+    };
+    if (e.type === "consent-revoked") {
+      await signOut();
+      done.push(`${u.id} signed out`);
+      continue;
+    }
+    const otherWayIn =
+      u.emailAddresses.some((m) => m.verification?.status === "verified" && !relay.test(m.emailAddress)) ||
+      u.externalAccounts.some((x) => !x.provider.endsWith("apple")) ||
+      u.passwordEnabled;
+    if (otherWayIn) {
+      for (const x of u.externalAccounts.filter((x) => x.provider.endsWith("apple")))
+        await clerk.users.deleteUserExternalAccount({ userId: u.id, externalAccountId: x.id });
+      await signOut();
+      done.push(`${u.id} unlinked from Apple`);
+    } else {
+      await deleteAccount(u.id, { skipApple: true });
+      done.push(`${u.id} deleted`);
+    }
+  }
+  return done.join(", ");
 }

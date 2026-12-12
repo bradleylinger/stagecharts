@@ -22,12 +22,22 @@ export async function GET() {
   }
 }
 
-/** Deletes the account and everything that belongs only to it. The app asks first; this doesn't. */
-export async function DELETE() {
+/**
+ * Deletes the account and everything that belongs only to it. The app asks first; this doesn't. The app may send
+ * `{"appleAuthorizationCode": "…"}` from asking the person to confirm with Apple, so their Apple sign-in for Cues
+ * is revoked for certain; without it the website uses the token Clerk holds.
+ */
+export async function DELETE(req: Request) {
   const id = await who();
   if (id instanceof Response) return id;
+  let appleAuthorizationCode: string | undefined;
   try {
-    await deleteAccount(id);
+    const text = (await req.text()).slice(0, 10_000);
+    const code = text ? JSON.parse(text)?.appleAuthorizationCode : undefined;
+    if (typeof code === "string" && code.length < 2000) appleAuthorizationCode = code;
+  } catch {}
+  try {
+    await deleteAccount(id, { appleAuthorizationCode });
     return ok({ deleted: true });
   } catch (e) {
     console.error(e);

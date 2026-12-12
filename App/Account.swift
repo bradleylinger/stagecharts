@@ -22,6 +22,12 @@ struct AccountInfo: Codable, Equatable {
         var id: String
         var name: String
         var role: String          // "leader" | "band" | "production"
+        /// What the website lets this person do on the team (nil from an older answer: go by the role).
+        var can: Can?
+        struct Can: Codable, Equatable { var sendSets: Bool?; var manage: Bool? }
+
+        /// Offered Send to band for it. The website checks again and says why if not.
+        var sends: Bool { can?.sendSets ?? (role == "leader") }
     }
     var user: User
     var plan: Plan?
@@ -65,6 +71,9 @@ final class AccountStore: ObservableObject {
     @Published private(set) var info: AccountInfo?
     @Published private(set) var working = false
     @Published var problem: String?
+    /// An invite code from a link opened in the app (https://www.usecues.app/join/…), waiting to be shown.
+    @Published var pendingInvite: PendingInvite?
+    struct PendingInvite: Identifiable { let id: String }
 
     private static let infoKey = "accountInfo"
     private var started = false
@@ -162,12 +171,22 @@ final class AccountStore: ObservableObject {
 
     /// Calls the website's /api/v1 with the account's token. The site's "error" text is shown as it is.
     func call(_ method: String, _ path: String, json: Data? = nil) async throws -> Data {
+        try await call(method, path, body: json, type: json == nil ? nil : "application/json")
+    }
+
+    /// The same with any body: `type` is its Content-Type, `encoding` its Content-Encoding ("deflate").
+    func call(_ method: String, _ path: String, body: Data?, type: String?, encoding: String? = nil,
+              timeout: TimeInterval = 30) async throws -> Data {
         guard let base = Feedback.serviceURL else { throw AccountError(message: "Accounts aren't set up in this build.") }
-        var req = URLRequest(url: base.appendingPathComponent(path), timeoutInterval: 30)
+        var req = URLRequest(url: base.appendingPathComponent(path), timeoutInterval: timeout)
         req.httpMethod = method
         req.setValue("Bearer \(try await token())", forHTTPHeaderField: "Authorization")
         req.setValue("application/json", forHTTPHeaderField: "Accept")
-        if let json { req.httpBody = json; req.setValue("application/json", forHTTPHeaderField: "Content-Type") }
+        if let body {
+            req.httpBody = body
+            if let type { req.setValue(type, forHTTPHeaderField: "Content-Type") }
+            if let encoding { req.setValue(encoding, forHTTPHeaderField: "Content-Encoding") }
+        }
         let data: Data, response: URLResponse
         do { (data, response) = try await URLSession.shared.data(for: req) }
         catch { throw AccountError(message: "Couldn't reach the website. Check the internet connection and try again.") }
@@ -332,19 +351,7 @@ struct AccountSections: View {
             }
         }
 
-        Section {
-            if let teams = store.info?.teams, !teams.isEmpty {
-                ForEach(teams) { t in
-                    LabeledContent(t.name, value: t.roleTitle)
-                }
-            } else {
-                Text("No teams yet").foregroundStyle(.secondary)
-            }
-        } header: {
-            Text("Teams")
-        } footer: {
-            Text("Your band and production team will join through an invite link you send them. Coming soon.")
-        }
+        TeamsSection()
 
         Section {
             Button("Check again") { Task { await store.refresh() } }
@@ -371,7 +378,7 @@ struct AccountSections: View {
 
 /// Clerk's sign-in, or a note when Clerk can't load its settings (offline, or the service refused): without them
 /// its view is an empty box.
-private struct SignInSheet: View {
+struct SignInSheet: View {
     let clerk: Clerk
     let done: () -> Void
     @State private var waitedLong = false

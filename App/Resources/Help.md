@@ -964,7 +964,7 @@ Your reports are kept on this device only, so a report sent from your iPad shows
 
 ## Sign in to a StageCharts account
 Keywords: account, sign in, log in, sign up, create account, apple, email code, plan, team, delete account, sign out
-An account is optional. Every chart, set and piece of stage gear works signed out and offline. Signing in will let you send sets to your band's web page, join your team, and keep your plan on every device.
+An account is optional. Every chart, set and piece of stage gear works signed out and offline. Signing in lets you send sets to your band's web page, invite your band or join a team, and keep your plan on every device.
 
 1. Go to Settings → Account.
 2. Tap **Sign in or create an account**.
@@ -977,3 +977,33 @@ Your account is separate from Google Drive library sync and from Planning Center
 To sign out, tap **Sign out**. Your charts, sets and rig stay on the device.
 
 To delete your account, tap **Delete account…** and confirm. This deletes it on every device, along with any team you lead on your own and the sets sent to it. Your charts, sets and rig on your devices stay. It can't be undone.
+
+## Invite your band to your team
+Keywords: team, invite, band, join, link, members, roles, leader, production, remove, leave
+Your team is the people who see the sets you send: your band, and your sound and slides people. They don't need the app. They see each set on the website.
+
+1. Sign in, then go to Settings → Account.
+2. Under Teams, tap **Invite your band**. This makes your team and an invite link.
+3. Tap **Send the invite link…** and send it to your band, in your group chat for example.
+
+People who open the link sign in with their email and join as Band. Tap your team to see who's on it. Tap a person to make them a Leader, Band or Production, or to take them off the team. Leaders send sets and manage the team. To let Production members send sets too, tap your team and set **Who can send sets** to Leaders and production. A team always keeps at least one leader.
+
+Anyone with the link can join, so if it gets passed around, tap **New link…**: the old link stops working, and people already on the team stay. **Turn off the link** stops new people joining.
+
+Got an invite link from your leader? Go to Settings → Account, tap **Join a team…**, paste the link and tap **Find the team**, then **Join**.
+
+## Send a set to your band's web page
+Keywords: send to band, band page, website, web, share set, team, PDF, capo, chords, words
+Send to band puts a set on your team's page on the website, where everyone on the team can see it on any phone, tablet or computer, without the app.
+
+1. In Plan, open the set.
+2. Choose Set → **Send to band…**.
+3. Tap **Send**. If you have more than one team, choose the team first.
+
+The band sees each song in the set's key. Each person can choose a capo, chords or words only, and light or dark, and the page remembers their choices. Sticky notes, tempos and moments (Welcome, Prayer…) go too. PDF-only songs send their PDF, up to 4 MB each. A bigger PDF is left out, and the app tells you which.
+
+Your rig, Helix, console and Planning Center details stay on your device.
+
+Changed the set? Send it again to update the band's copy. To see the sets you've sent, or take one off the website, go to Settings → Account and tap your team.
+
+To send the set as a file that band members open in StageCharts, with practice tracks if you want, use **Send set list…** instead.

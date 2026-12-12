@@ -25,6 +25,7 @@
 		204EAC54EB683347576A3802 /* ClickViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E5441656FC78FAF642365D2 /* ClickViews.swift */; };
 		215091E880A8891F472FE7EC /* ActionViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 258ACFEC6556966A7417BC71 /* ActionViewController.swift */; };
 		21E310C2C080D23C286791D1 /* PlaybackSyncEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64D26BC6C6E3018DC56ED470 /* PlaybackSyncEngine.swift */; };
+		2228FCFBFD70F0D198EED41C /* SendToBand.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8269E6D6E64538182ABAEF11 /* SendToBand.swift */; };
 		224567B4B404AEACF9E16E18 /* ControlConnectionEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C61AC4BCAE329D64628DAE0 /* ControlConnectionEditor.swift */; };
 		23037C44399D87BACDBB5E5C /* Feedback.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A3C834CF5B2B3A94B90D7D8 /* Feedback.swift */; };
 		2EF3C70C5C943BC762437527 /* GoogleDriveSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = F610E83180951504B6804CAF /* GoogleDriveSync.swift */; };
@@ -138,6 +139,7 @@
 		DF54F660F86945CD7F029DA7 /* Live.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6194D3BE2F5B127291D4296 /* Live.swift */; };
 		E319F1A3405E4E817C2A4D91 /* NetworkJoin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 216BBBCFB9AFFFDB59CBF438 /* NetworkJoin.swift */; };
 		E5AF3756A5F6FDD5F84686F0 /* SetSharing.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8A2F22BDB2812B05F09E872 /* SetSharing.swift */; };
+		EBFD90A1922EF6ECE05FC5D7 /* Teams.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C93769AFE376E8C4CD7A2D7 /* Teams.swift */; };
 		EE8D50D6699336D38D9FE9F8 /* SwitcherViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06198FDD7AFACE55723B1A67 /* SwitcherViews.swift */; };
 		F4354D9EC2B4C9806AE1E48E /* This Is How I Thank The Lord-chords-G.pdf in Resources */ = {isa = PBXBuildFile; fileRef = 188AD18ACA037E4C924A1943 /* This Is How I Thank The Lord-chords-G.pdf */; };
 		F81089CCCBC3A6EF5B96D9D0 /* BluetoothMIDI.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC4438900E261297DD1A442D /* BluetoothMIDI.swift */; };
@@ -201,6 +203,7 @@
 		188AD18ACA037E4C924A1943 /* This Is How I Thank The Lord-chords-G.pdf */ = {isa = PBXFileReference; lastKnownFileType = image.pdf; path = "This Is How I Thank The Lord-chords-G.pdf"; sourceTree = "<group>"; };
 		18F217431FCFBDA2D948BF85 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		1A60633CCE04B60462937752 /* Guitars.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Guitars.swift; sourceTree = "<group>"; };
+		1C93769AFE376E8C4CD7A2D7 /* Teams.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Teams.swift; sourceTree = "<group>"; };
 		1DB04444EAE1AF678B06E54D /* SongSelectImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongSelectImport.swift; sourceTree = "<group>"; };
 		216BBBCFB9AFFFDB59CBF438 /* NetworkJoin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkJoin.swift; sourceTree = "<group>"; };
 		21A29976A890994F13ECF760 /* ChartStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChartStyle.swift; sourceTree = "<group>"; };
@@ -246,6 +249,7 @@
 		7C20ECBA4223D37F298DDFDD /* DeviceMappingViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceMappingViews.swift; sourceTree = "<group>"; };
 		7C61AC4BCAE329D64628DAE0 /* ControlConnectionEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlConnectionEditor.swift; sourceTree = "<group>"; };
 		819548E19474BA1CE0510CBE /* MIDIClock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MIDIClock.swift; sourceTree = "<group>"; };
+		8269E6D6E64538182ABAEF11 /* SendToBand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SendToBand.swift; sourceTree = "<group>"; };
 		82BF9C0C1274CADFE2BEFF01 /* WebViewer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebViewer.swift; sourceTree = "<group>"; };
 		835FF201BACD215B8E46EB27 /* RigViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RigViews.swift; sourceTree = "<group>"; };
 		848C1F223AC098EBA0FBA387 /* HelixHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HelixHistory.swift; sourceTree = "<group>"; };
@@ -479,6 +483,7 @@
 				13693EA47E733A6C98654869 /* ProPresenterViews.swift */,
 				835FF201BACD215B8E46EB27 /* RigViews.swift */,
 				8D19387FF7C303C777F0A1FA /* SafetySelfTest.swift */,
+				8269E6D6E64538182ABAEF11 /* SendToBand.swift */,
 				63C89E9B9AE9CABFE7015525 /* SetEditing.swift */,
 				632281883DC5E105CAF56FC7 /* SetList.swift */,
 				703C65D19E43CCC10732E456 /* SetMoments.swift */,
@@ -501,6 +506,7 @@
 				F96107EE1166EC135A79D5CE /* SwitcherRuleViews.swift */,
 				75854DD51E5126C7AD806B3B /* Switchers.swift */,
 				06198FDD7AFACE55723B1A67 /* SwitcherViews.swift */,
+				1C93769AFE376E8C4CD7A2D7 /* Teams.swift */,
 				85DF11484BEEE6BFEB620B20 /* Viewer.swift */,
 				F5F35304E15E0B1DA614F180 /* VoiceListening.swift */,
 				82BF9C0C1274CADFE2BEFF01 /* WebViewer.swift */,
@@ -798,6 +804,7 @@
 				05B8C3577E005BE1D2B91089 /* ProPresenterViews.swift in Sources */,
 				0FE9DB52B082178D3A6C8F92 /* RigViews.swift in Sources */,
 				95B91DD2E7377714737BFB3F /* SafetySelfTest.swift in Sources */,
+				2228FCFBFD70F0D198EED41C /* SendToBand.swift in Sources */,
 				B9C1AA0C9D3BC168F4B7E66E /* SetEditing.swift in Sources */,
 				C2BD641BB4A6A8BA4DBAD647 /* SetList.swift in Sources */,
 				1632B15906B944DFC8680726 /* SetMoments.swift in Sources */,
@@ -817,6 +824,7 @@
 				B55AEB89755C1DB2E8E53063 /* SwitcherRuleViews.swift in Sources */,
 				EE8D50D6699336D38D9FE9F8 /* SwitcherViews.swift in Sources */,
 				17011D238047971AEE12DE62 /* Switchers.swift in Sources */,
+				EBFD90A1922EF6ECE05FC5D7 /* Teams.swift in Sources */,
 				834E05197C2DBE3C8BD7938D /* Viewer.swift in Sources */,
 				6D7F39DB1FFDF0F5BF474D03 /* VoiceListening.swift in Sources */,
 				848E788FEC18E0762D5ACAE5 /* WebViewer.swift in Sources */,

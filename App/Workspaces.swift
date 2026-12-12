@@ -182,6 +182,7 @@ struct RootView: View {
     @EnvironmentObject private var band: BandSync
     @EnvironmentObject private var session: PerformSession
     @EnvironmentObject private var model: WorkspaceModel
+    @ObservedObject private var account = AccountStore.shared
     @AppStorage(DeviceRole.key) private var roleRaw = ""
 
     private var role: DeviceRole { DeviceRole(rawValue: roleRaw) ?? .lead }
@@ -222,9 +223,17 @@ struct RootView: View {
                     .accessibilityHidden(true)
             }
             .onOpenURL { url in openReceived(url) }
+            .sheet(item: $account.pendingInvite) { JoinTeamSheet(code: $0.id) }
             .task { ProPresenterStore.shared.startAll() }      // stays connected; reconnects by itself
             .onReceive(library.$songs) { SongSearchIndex.shared.update($0) }   // read new PDFs' text for search
             #if DEBUG
+            .task {   // testing: -openLink <url> as if the link was opened in the app
+                let a = ProcessInfo.processInfo.arguments
+                if let i = a.firstIndex(of: "-openLink"), i + 1 < a.count, let url = URL(string: a[i + 1]) {
+                    try? await Task.sleep(for: .seconds(2))
+                    openReceived(url)
+                }
+            }
             .task {   // testing: -switchTo <workspace> a few seconds after launch (switching, not launching into it)
                 let a = ProcessInfo.processInfo.arguments
                 guard let i = a.firstIndex(of: "-switchTo"), i + 1 < a.count, let w = Workspace(rawValue: a[i + 1]) else { return }
@@ -301,6 +310,13 @@ struct RootView: View {
 
     /// A file opened from AirDrop / Files / Mail: a .stageset loads the set; charts/PDFs import as songs.
     private func openReceived(_ url: URL) {
+        if let host = url.host?.lowercased(), host == "www.usecues.app" || host == "usecues.app" {
+            if url.pathComponents.count >= 3, url.pathComponents[1] == "join",
+               let code = AccountStore.inviteCode(from: url.pathComponents[2]) {
+                AccountStore.shared.pendingInvite = .init(id: code)
+            }
+            return      // only /join/ links come to the app
+        }
         if url.pathExtension.lowercased() == "stageset" {
             do {
                 let id = try library.importSetBundle(url)

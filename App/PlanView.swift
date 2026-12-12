@@ -51,6 +51,7 @@ struct PlanView: View {
     @State private var practiceFile: SongFile?
     @State private var practiceSemitones: Int?
     @State private var sendingTracks: SetList?
+    @State private var sendingToBand: SetList?
     @State private var editingMoment: MomentTarget?
     @State private var practiceDemo = ProcessInfo.processInfo.arguments.contains("-practice")   // testing
 
@@ -87,6 +88,7 @@ struct PlanView: View {
         .sheet(item: $addingToSet) { AddSongsToSetSheet(setID: $0.id) }
         .sheet(isPresented: $showCCLI) { CCLIReportView() }
         .sheet(item: $sendingTracks) { SendSetSheet(setID: $0.id) }
+        .sheet(item: $sendingToBand) { SendToBandSheet(setID: $0.id) }
         .sheet(item: $editingMoment) { t in MomentEditorSheet(setID: t.setID, itemID: t.itemID, after: t.after) }
         .sheet(isPresented: $showUpgradeQueue) { UpgradeQueueView() }
         .sheet(item: $helixSet) { set in HelixPresetView(setID: set.id) }
@@ -114,6 +116,26 @@ struct PlanView: View {
             #if DEBUG
             let a = ProcessInfo.processInfo.arguments   // testing: sending a set with practice tracks
             if a.contains("-sendTracks") { sendingTracks = library.setLists.first }
+            if a.contains("-sendToBand") { sendingToBand = library.setLists.first }
+            if a.contains("-bandSendTest"), let set = library.setLists.first {     // whole send, logged to Documents/band-test.txt
+                Task {
+                    var log: [String] = []
+                    for _ in 0..<60 where AccountStore.shared.clerk.map({ !$0.isLoaded }) ?? false {    // Clerk loading
+                        try? await Task.sleep(nanoseconds: 250_000_000)
+                    }
+                    do {
+                        let team = try await AccountStore.shared.ownTeam()
+                        let r = try await AccountStore.shared.sendToBand(library.bandPackage(set), team: team.team.id) { log.append($0) }
+                        log.append("sent \(r.set.name) \(r.set.url) songs \(r.set.songCount) pdfs \(r.pdfsSent) problem \(r.pdfProblem ?? "-")")
+                    } catch { log.append("error \(error.localizedDescription)") }
+                    let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("band-test.txt")
+                    try? log.joined(separator: "\n").write(to: url, atomically: true, encoding: .utf8)
+                }
+            }
+            if let i = a.firstIndex(of: "-bandPayload"), i + 1 < a.count, let set = library.setLists.first,
+               let json = try? SongLibrary.bandJSON(library.bandPackage(set).upload) {
+                try? json.write(to: URL(fileURLWithPath: a[i + 1]))
+            }
             if let i = a.firstIndex(of: "-exportSetTracks"), i + 1 < a.count, let set = library.setLists.first,
                let url = try? library.exportSetBundle(set, withTracks: true) {
                 try? FileManager.default.removeItem(atPath: a[i + 1])
@@ -449,6 +471,7 @@ struct PlanView: View {
                 }
             }
             Section("Share") {
+                Button("Send to band…", systemImage: "person.2.wave.2") { sendingToBand = set }
                 Button("Send set list…", systemImage: "paperplane") { sendingTracks = set }
                 Button("Print set list…", systemImage: "printer") {
                     ChartPDF.print(ChartPDF.file(for: rendered(set), name: set.name, setTitle: set.name), jobName: set.name)

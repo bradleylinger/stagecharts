@@ -14,10 +14,12 @@
   "dependencies": {
     "@clerk/nextjs": "^7.14.0",
     "@neondatabase/serverless": "^1.2.2",
+    "@vercel/blob": "^2.9.0",
     "drizzle-orm": "^0.45.4",
     "next": "16.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "sanitize-html": "^2.18.2",
     "server-only": "^0.0.1"
   },
   "devDependencies": {
@@ -26,6 +28,7 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/sanitize-html": "^2.16.2",
     "drizzle-kit": "^0.31.11",
     "eslint": "^10",
     "eslint-config-next": "16.5.1",

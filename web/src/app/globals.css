@@ -17,3 +17,45 @@ body {
   color: var(--foreground);
   font-family: var(--font-atkinson), system-ui, sans-serif;
 }
+
+/* Charts on the band pages. The HTML comes from the app's renderer (ChordProHTML.fragment), so these class names
+   match it: .l a line, .c a line with chords, .w a word with its chord (<b>) above its text (<i>). */
+.chart {
+  --chord: #c2410c;
+  --rule: #13203b33;
+  font-size: var(--chart-size, 20px);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.chart.dark {
+  --chord: #fbbf24;
+  --rule: #ffffff40;
+}
+.chart h1 { font-size: 1.6em; font-weight: 800; letter-spacing: -0.01em; line-height: 1.15; margin: 0 0 0.15em; }
+.chart .by { opacity: 0.7; }
+.chart .meta { font-weight: 700; margin: 0.3em 0 1em; }
+.chart h2 { font-size: 0.8em; font-weight: 800; letter-spacing: 0.06em; margin: 1.2em 0 0.3em; }
+.chart h3 { font-size: 0.75em; font-weight: 800; letter-spacing: 0.04em; margin: 0.6em 0 0.2em; }
+.chart section { margin-bottom: 0.6em; break-inside: avoid; }
+.chart section.chorus { border-left: 3px solid var(--rule); padding-left: 0.6em; }
+.chart .l { margin: 0.15em 0 0.15em 1em; white-space: pre-wrap; }
+.chart .l.c { white-space: normal; }
+.chart .w { display: inline-flex; flex-direction: column; vertical-align: bottom; }
+.chart .w b { color: var(--chord); font-weight: 700; min-height: 1.2em; padding-right: 0.35em; }
+.chart .w i { font-style: normal; white-space: pre; }
+.chart .note { font-style: italic; opacity: 0.75; margin: 0.2em 0 0.2em 1em; }
+.chart .gap { height: 0.5em; }
+.chart .sticky {
+  display: inline-block;
+  max-width: 28em;
+  margin: 0.2em 0 0.5em 1em;
+  padding: 0.35em 0.6em;
+  border-radius: 0.4em;
+  font-size: 0.8em;
+  color: #13203b;
+  white-space: pre-wrap;
+}
+.chart .t-yellow { background: #fde68a; }
+.chart .t-pink { background: #fbcfe8; }
+.chart .t-blue { background: #bfdbfe; }
+.chart .t-green { background: #bbf7d0; }

@@ -61,7 +61,7 @@ function cleanName(v: unknown): string {
   return name;
 }
 
-async function roleIn(teamId: string, userId: string): Promise<TeamRole | null> {
+export async function roleIn(teamId: string, userId: string): Promise<TeamRole | null> {
   if (!uuid.test(teamId)) return null;
   const d = await db();
   const [m] = await d
@@ -71,7 +71,7 @@ async function roleIn(teamId: string, userId: string): Promise<TeamRole | null> 
   return m?.role ?? null;
 }
 
-async function leaderOf(teamId: string, userId: string) {
+export async function leaderOf(teamId: string, userId: string) {
   const role = await roleIn(teamId, userId);
   if (!role) throw notFound();
   if (role !== "leader") throw new TeamError(403, "Only the team's leaders can do that.");

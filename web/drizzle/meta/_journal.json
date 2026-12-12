@@ -15,6 +15,13 @@
       "when": 1797048469990,
       "tag": "0001_teams_invites",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797049760059,
+      "tag": "0002_band_sets",
+      "breakpoints": true
     }
   ]
 }

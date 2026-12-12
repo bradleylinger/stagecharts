@@ -21,6 +21,32 @@ export async function body(req: Request): Promise<Record<string, unknown> | null
   }
 }
 
+/**
+ * A larger JSON body (Send to band), up to `max` bytes as sent. The app may gzip it (Content-Encoding: gzip), which
+ * makes a set about a tenth of the size. Returns the object, or a Response to send instead.
+ */
+export async function largeBody(req: Request, max = 4_400_000): Promise<Record<string, unknown> | Response> {
+  const declared = Number(req.headers.get("content-length") ?? 0);
+  if (declared > max) return fail(413, "That set is too big to send in one go. Try fewer songs, or send PDFs separately.");
+  const raw = new Uint8Array(await req.arrayBuffer());
+  if (raw.length > max) return fail(413, "That set is too big to send in one go. Try fewer songs, or send PDFs separately.");
+  let bytes = raw;
+  if ((req.headers.get("content-encoding") ?? "").toLowerCase() === "gzip") {
+    try {
+      const stream = new Blob([raw]).stream().pipeThrough(new DecompressionStream("gzip"));
+      bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+    } catch {
+      return fail(400, "The set didn't arrive whole. Send it again.");
+    }
+    if (bytes.length > 40_000_000) return fail(413, "That set is too big to send.");
+  }
+  try {
+    const v = JSON.parse(new TextDecoder().decode(bytes));
+    if (v && typeof v === "object" && !Array.isArray(v)) return v;
+  } catch {}
+  return fail(400, "What was sent isn't a set the website can read.");
+}
+
 /** Turns a thrown error into a reply the app can show. */
 export function failure(e: unknown): Response {
   if (e instanceof UserbackError) {

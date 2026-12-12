@@ -62,6 +62,11 @@ async function AccountBody() {
             ))}
           </ul>
         )}
+        {a.teams.length > 0 && (
+          <Link href="/band" className={`mt-5 inline-block rounded-full bg-[#13203B] px-5 py-2.5 text-[15px] font-bold text-white hover:bg-[#1f2f52] ${focus}`}>
+            See your sets
+          </Link>
+        )}
         {!a.teams.some((t) => t.role === "leader") && (
           <>
             <p className="mt-3 max-w-xl text-lg text-[#33415F]">

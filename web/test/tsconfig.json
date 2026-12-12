@@ -1,0 +1,11 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "baseUrl": "..",
+    "paths": {
+      "@/*": ["./src/*"],
+      "server-only": ["./test/stubs/empty.ts"],
+      "@clerk/nextjs/server": ["./test/stubs/clerk.ts"]
+    }
+  }
+}

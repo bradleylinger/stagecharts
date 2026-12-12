@@ -5,18 +5,25 @@ import { Suspense } from "react";
 import { BandBar } from "@/components/band/BandBar";
 import { DeleteSet } from "@/components/band/DeleteSet";
 import { NotOpen } from "@/components/account/NotOpen";
+import { RequestTime } from "@/components/band/RequestTime";
 import { focus } from "@/components/site/SiteChrome";
 import { accountsConfigured, signedInUserID } from "@/lib/account";
 import { dayText } from "@/lib/days";
-import { bandSet } from "@/lib/sets";
+import { bandSetOnce } from "@/lib/sets";
 import { signInFirst } from "@/lib/signin";
 import { TeamError } from "@/lib/teams";
 
-export const metadata: Metadata = { title: "Set" };
+export async function generateMetadata({ params }: PageProps<"/band/[team]/[set]">): Promise<Metadata> {
+  const { team, set } = await params;
+  const id = accountsConfigured() ? await signedInUserID() : null;
+  const s = id ? await bandSetOnce(team, set, id).catch(() => null) : null;
+  return { title: s?.name ?? "Set" };
+}
 
 export default function SetPage({ params }: PageProps<"/band/[team]/[set]">) {
   return (
     <>
+      <RequestTime />
       <BandBar back={{ href: "/band", label: "Your sets" }} />
       <main className="mx-auto w-full max-w-3xl flex-1 px-5 pt-8 pb-24">
         <Suspense fallback={<p className="text-lg text-[#4A5878]">Loading the set&hellip;</p>}>
@@ -32,7 +39,7 @@ async function SetBody({ params }: { params: Promise<{ team: string; set: string
   const { team, set } = await params;
   const id = await signedInUserID();
   if (!id) signInFirst(`/band/${team}/${set}`);
-  const s = await bandSet(team, set, id).catch((e) => {
+  const s = await bandSetOnce(team, set, id).catch((e) => {
     if (e instanceof TeamError && e.status === 404) notFound();
     throw e;
   });

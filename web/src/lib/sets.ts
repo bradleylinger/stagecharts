@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { files, memberships, sets, teams, users } from "@/db/schema";
@@ -263,3 +264,6 @@ export async function missingFiles(hashes: string[]): Promise<string[]> {
   const got = new Set(have.map((h) => h.sha256));
   return want.filter((h) => !got.has(h));
 }
+
+/** bandSet, read once per request however many times a page (and its title) asks for it. */
+export const bandSetOnce = cache(bandSet);

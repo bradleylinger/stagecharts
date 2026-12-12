@@ -3,20 +3,30 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ChartView } from "@/components/band/ChartView";
 import { NotOpen } from "@/components/account/NotOpen";
+import { RequestTime } from "@/components/band/RequestTime";
 import { accountsConfigured, signedInUserID } from "@/lib/account";
 import { bandView } from "@/lib/bandview";
 import { pdfStored } from "@/lib/files";
-import { bandSet } from "@/lib/sets";
+import { bandSetOnce } from "@/lib/sets";
 import { signInFirst } from "@/lib/signin";
 import { TeamError } from "@/lib/teams";
 
-export const metadata: Metadata = { title: "Song" };
+export async function generateMetadata({ params }: PageProps<"/band/[team]/[set]/[item]">): Promise<Metadata> {
+  const { team, set, item } = await params;
+  const id = accountsConfigured() ? await signedInUserID() : null;
+  const s = id ? await bandSetOnce(team, set, id).catch(() => null) : null;
+  const song = s?.items.find((i) => i.id === item.toLowerCase());
+  return { title: song?.title ?? "Song" };
+}
 
 export default function SongPage({ params }: PageProps<"/band/[team]/[set]/[item]">) {
   return (
-    <Suspense fallback={<p className="p-6 text-lg text-[#4A5878]">Loading the chart&hellip;</p>}>
-      <SongBody params={params} />
-    </Suspense>
+    <>
+      <RequestTime />
+      <Suspense fallback={<p className="p-6 text-lg text-[#4A5878]">Loading the chart&hellip;</p>}>
+        <SongBody params={params} />
+      </Suspense>
+    </>
   );
 }
 
@@ -26,7 +36,7 @@ async function SongBody({ params }: { params: Promise<{ team: string; set: strin
   const id = await signedInUserID();
   if (!id) signInFirst(`/band/${team}/${set}/${item}`);
   const [s, view] = await Promise.all([
-    bandSet(team, set, id).catch((e) => {
+    bandSetOnce(team, set, id).catch((e) => {
       if (e instanceof TeamError && e.status === 404) notFound();
       throw e;
     }),

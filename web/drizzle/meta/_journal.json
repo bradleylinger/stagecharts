@@ -22,6 +22,13 @@
       "when": 1797049760059,
       "tag": "0002_band_sets",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797102145024,
+      "tag": "0003_owner_settings",
+      "breakpoints": true
     }
   ]
 }

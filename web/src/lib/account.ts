@@ -4,15 +4,13 @@ import { and, asc, eq, ne } from "drizzle-orm";
 import { db } from "@/db";
 import { memberships, teams, users } from "@/db/schema";
 import { revokeAppleSignIn, type AppleEvent } from "@/lib/apple";
+import { canSendSets, ownerSetting, teamSettings } from "@/lib/settings";
 
 // Sign-in is Clerk's; everything else about a person (teams, later sets and plans) is in our database.
 // Set on Vercel by the Clerk integration: NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY and CLERK_SECRET_KEY.
 
 export const accountsConfigured = () =>
   Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY && process.env.CLERK_SECRET_KEY);
-
-/** During the beta every signed-in person gets the Leader plan. Turn off when purchases arrive. */
-export const betaLeaderForEveryone = true;
 
 export type Plan = { name: "leader" | "band"; source: "beta" | "free" };
 export type TeamRole = (typeof memberships.$inferSelect)["role"];
@@ -21,7 +19,8 @@ export type TeamRole = (typeof memberships.$inferSelect)["role"];
 export type Account = {
   user: { id: string; email: string | null; name: string | null };
   plan: Plan;
-  teams: { id: string; name: string; role: TeamRole }[];
+  /** `can` says what the person can do on each team: a hint for buttons (the website checks each request). */
+  teams: { id: string; name: string; role: TeamRole; can: { sendSets: boolean; manage: boolean } }[];
 };
 
 /** The signed-in person's Clerk user ID, from the web session cookie or the app's Bearer token. */
@@ -51,15 +50,23 @@ export async function account(id: string): Promise<Account> {
   const u = await ensureUser(id);
   const d = await db();
   const rows = await d
-    .select({ id: teams.id, name: teams.name, role: memberships.role })
+    .select({ id: teams.id, name: teams.name, role: memberships.role, settings: teams.settings })
     .from(memberships)
     .innerJoin(teams, eq(teams.id, memberships.teamId))
     .where(eq(memberships.userId, id))
     .orderBy(asc(teams.name));
   return {
     user: { id: u.id, email: u.email, name: u.name },
-    plan: betaLeaderForEveryone ? { name: "leader", source: "beta" } : { name: "band", source: "free" },
-    teams: rows,
+    // During the beta every signed-in person gets the Leader plan (an owner setting, on /admin).
+    plan: (await ownerSetting("betaLeaderForEveryone")) ? { name: "leader", source: "beta" } : { name: "band", source: "free" },
+    teams: await Promise.all(
+      rows.map(async (t) => ({
+        id: t.id,
+        name: t.name,
+        role: t.role,
+        can: { sendSets: canSendSets(t.role, await teamSettings(t.settings)), manage: t.role === "leader" },
+      })),
+    ),
   };
 }
 

@@ -24,6 +24,8 @@ export const teams = pgTable("teams", {
   createdBy: text("created_by").references(() => users.id, { onDelete: "set null" }),
   /** The secret part of the team's invite link, /join/<code>. Null while the link is turned off. */
   inviteCode: text("invite_code").unique(),
+  /** Choices the team's leaders made (see src/lib/settings.ts); anything not chosen follows the owners' default. */
+  settings: jsonb("settings"),
   createdAt: at("created_at"),
 });
 
@@ -73,4 +75,12 @@ export const files = pgTable("files", {
   type: text("type").notNull(),
   uploadedBy: text("uploaded_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: at("created_at"),
+});
+
+/** Owner settings (the /admin page): one row per setting that differs from its default in src/lib/settings.ts. */
+export const settings = pgTable("settings", {
+  key: text("key").primaryKey(),
+  value: jsonb("value").notNull(),
+  updatedBy: text("updated_by"),
+  updatedAt: at("updated_at"),
 });

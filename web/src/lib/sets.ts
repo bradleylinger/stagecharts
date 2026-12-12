@@ -5,7 +5,8 @@ import { db } from "@/db";
 import { files, memberships, sets, teams, users } from "@/db/schema";
 import { cleanChart, cleanText } from "@/lib/chart";
 import type { StickyNote } from "@/lib/chart-notes";
-import { leaderOf, roleIn, siteOrigin, TeamError } from "@/lib/teams";
+import { canSendSets, ownerSetting, teamSettings } from "@/lib/settings";
+import { roleIn, senderOf, siteOrigin, TeamError } from "@/lib/teams";
 import type { TeamRole } from "@/lib/account";
 
 // Sets a leader sends to their team from the app (Send to band), and what the band pages read.
@@ -188,10 +189,17 @@ const summary = (r: { teamId: string; id: string; name: string; day: string | nu
 
 const summaryColumns = { teamId: sets.teamId, id: sets.id, name: sets.name, day: sets.day, songCount: sets.songCount, sentAt: sets.sentAt };
 
-/** Send to band: stores the set for the team, replacing an earlier send of the same set. Leaders only. */
+/** Checks the person may send sets to this team right now, before anything is read or stored. */
+export async function mayPutSet(teamId: string, userId: string) {
+  await senderOf(teamId, userId);
+  if (!(await ownerSetting("sendingSets")))
+    throw new TeamError(503, "Sending sets to the band is paused for a little while. Your set is safe in the app; send it again later.");
+}
+
+/** Send to band: stores the set for the team, replacing an earlier send of the same set. Leaders, and production if the team allows. */
 export async function putSet(teamId: string, setId: string, userId: string, raw: Obj): Promise<SetSummary> {
   if (!uuid.test(setId)) throw new TeamError(404, "That set address isn't right.");
-  await leaderOf(teamId, userId);
+  await mayPutSet(teamId, userId);
   const { name, day, chart, source } = readSentSet(setId, raw);
   const songCount = chart.items.filter((i) => i.kind === "song").length;
   const id = setId.toLowerCase();
@@ -205,8 +213,9 @@ export async function putSet(teamId: string, setId: string, userId: string, raw:
   return summary(row);
 }
 
+/** Takes a set off the band's pages. Whoever can send sets to the team can remove them. */
 export async function deleteSet(teamId: string, setId: string, userId: string) {
-  await leaderOf(teamId, userId);
+  await senderOf(teamId, userId);
   if (!uuid.test(setId)) return;
   await (await db()).delete(sets).where(and(eq(sets.teamId, teamId), eq(sets.id, setId.toLowerCase())));
 }
@@ -231,7 +240,7 @@ export async function bandSets(userId: string): Promise<(SetSummary & { teamName
   return rows.map((r) => ({ ...summary(r), teamName: r.teamName }));
 }
 
-export type BandSet = SetSummary & { teamName: string; role: TeamRole; sentBy: string | null; items: BandItem[] };
+export type BandSet = SetSummary & { teamName: string; role: TeamRole; canSend: boolean; sentBy: string | null; items: BandItem[] };
 
 /** One set for the band pages. Anyone on the team; everyone else gets a 404, so set addresses reveal nothing. */
 export async function bandSet(teamId: string, setId: string, userId: string): Promise<BandSet> {
@@ -241,13 +250,14 @@ export async function bandSet(teamId: string, setId: string, userId: string): Pr
   if (!role) throw missing;
   const d = await db();
   const [row] = await d
-    .select({ ...summaryColumns, chart: sets.chart, teamName: teams.name, sentBy: users.name })
+    .select({ ...summaryColumns, chart: sets.chart, teamName: teams.name, teamSettings: teams.settings, sentBy: users.name })
     .from(sets)
     .innerJoin(teams, eq(teams.id, sets.teamId))
     .leftJoin(users, eq(users.id, sets.sentBy))
     .where(and(eq(sets.teamId, teamId), eq(sets.id, setId.toLowerCase())));
   if (!row) throw missing;
-  return { ...summary(row), teamName: row.teamName, role, sentBy: row.sentBy, items: (row.chart as BandChart).items };
+  const canSend = canSendSets(role, await teamSettings(row.teamSettings));
+  return { ...summary(row), teamName: row.teamName, role, canSend, sentBy: row.sentBy, items: (row.chart as BandChart).items };
 }
 
 /** Whether the set lists this PDF, so it can be served to the set's team. */

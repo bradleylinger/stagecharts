@@ -80,7 +80,7 @@ async function SetBody({ params }: { params: Promise<{ team: string; set: string
         )}
       </ol>
 
-      {s.role === "leader" && <DeleteSet teamId={s.teamId} setId={s.id} name={s.name} />}
+      {s.canSend && <DeleteSet teamId={s.teamId} setId={s.id} name={s.name} />}
     </div>
   );
 }

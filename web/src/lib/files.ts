@@ -1,8 +1,9 @@
 import "server-only";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { get, put } from "@vercel/blob";
 import { db } from "@/db";
-import { files, memberships } from "@/db/schema";
+import { files, memberships, teams } from "@/db/schema";
+import { canSendSets, teamSettings } from "@/lib/settings";
 import { TeamError } from "@/lib/teams";
 
 // PDF charts in private Vercel Blob storage, named by their SHA-256. They're only ever served through the site,
@@ -21,16 +22,18 @@ async function hex(bytes: Uint8Array): Promise<string> {
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** Stores a PDF the app sends for a set. Only people who lead a team can upload. */
+/** Stores a PDF the app sends for a set. Only people who can send sets to some team can upload. */
 export async function storePDF(userId: string, sha256: string, bytes: Uint8Array): Promise<{ stored: boolean }> {
   if (!filesConfigured()) throw new TeamError(503, "PDF storage isn't set up on the website yet. Songs with charts still send.");
   const d = await db();
-  const [leads] = await d
-    .select({ teamId: memberships.teamId })
+  const mine = await d
+    .select({ role: memberships.role, settings: teams.settings })
     .from(memberships)
-    .where(and(eq(memberships.userId, userId), eq(memberships.role, "leader")))
-    .limit(1);
-  if (!leads) throw new TeamError(403, "Only a team's leaders can send PDFs.");
+    .innerJoin(teams, eq(teams.id, memberships.teamId))
+    .where(eq(memberships.userId, userId));
+  let sender = false;
+  for (const m of mine) if (canSendSets(m.role, await teamSettings(m.settings))) sender = true;
+  if (!sender) throw new TeamError(403, "Only people who can send sets to a team can send PDFs.");
   if (bytes.length > maxUpload) throw new TeamError(413, "That PDF is over 4 MB. Make it smaller and send the set again.");
   if (new TextDecoder().decode(bytes.subarray(0, 5)) !== "%PDF-") throw new TeamError(415, "That file isn't a PDF.");
   if ((await hex(bytes)) !== sha256) throw new TeamError(400, "The PDF didn't arrive whole. Send the set again.");

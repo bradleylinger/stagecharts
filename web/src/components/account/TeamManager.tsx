@@ -11,7 +11,10 @@ export type Detail = {
   team: { id: string; name: string; role: Role };
   members: Member[];
   invite?: { code: string; url: string } | null;
+  settings: { sendSets: SendSets; sendSetsChosen?: boolean };
+  can: { sendSets: boolean; manage: boolean };
 };
+type SendSets = "leaders" | "leaders-production";
 
 const roleName: Record<Role, string> = { leader: "Leader", band: "Band", production: "Production" };
 const button = `rounded-full px-5 py-2.5 text-[15px] font-bold disabled:opacity-60 ${focus}`;
@@ -25,6 +28,10 @@ const youAre: Record<Role, string> = {
   band: "You're in the band. You'll see the sets your leaders send.",
   production: "You're on production. You'll see the sets your leaders send.",
 };
+const sendChoices: { value: SendSets; label: string; help: string }[] = [
+  { value: "leaders", label: "Leaders only", help: "Band and production see the sets." },
+  { value: "leaders-production", label: "Leaders and production", help: "Handy when your booth builds the set." },
+];
 
 /** Everything on a team page that changes something. Each change goes to the API and shows the team it answers. */
 /** `children` is the team's sets, drawn on the server, shown under the team's name. */
@@ -65,7 +72,9 @@ export function TeamManager({ initial, children }: { initial: Detail; children?:
   return (
     <div>
       <TeamName name={d.team.name} editable={leader} busy={busy} onSave={(name) => update(base, "PATCH", { name })} />
-      <p className="mt-3 text-lg text-[#33415F]">{youAre[d.team.role]}</p>
+      <p className="mt-3 text-lg text-[#33415F]">
+        {d.team.role === "production" && d.can.sendSets ? "You're on production. You can send this team sets, too." : youAre[d.team.role]}
+      </p>
 
       {error && (
         <p role="alert" className="mt-6 rounded-2xl border-2 border-[#B42318]/30 bg-white p-4 text-[15px] font-bold text-[#B42318]">
@@ -178,6 +187,33 @@ export function TeamManager({ initial, children }: { initial: Detail; children?:
           Band and production see the team&rsquo;s sets. Production is for the booth: sound, lights and the livestream.
         </p>
       </section>
+
+      {leader && (
+        <section aria-labelledby="sending" className={section}>
+          <h2 id="sending" className="text-2xl font-extrabold tracking-tight">
+            Who can send sets
+          </h2>
+          <fieldset className="mt-3" disabled={busy}>
+            <legend className="sr-only">Who can send sets to this team</legend>
+            {sendChoices.map((c) => (
+              <label key={c.value} className="flex cursor-pointer items-start gap-3 py-2">
+                <input
+                  type="radio"
+                  name="sendSets"
+                  value={c.value}
+                  checked={d.settings.sendSets === c.value}
+                  onChange={() => update(base, "PATCH", { settings: { sendSets: c.value } })}
+                  className="mt-1.5 size-5 accent-[#13203B]"
+                />
+                <span>
+                  <span className="block text-lg font-bold">{c.label}</span>
+                  <span className="block text-[15px] text-[#4A5878]">{c.help}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        </section>
+      )}
 
       <section aria-labelledby="done" className={section}>
         <h2 id="done" className="text-2xl font-extrabold tracking-tight">

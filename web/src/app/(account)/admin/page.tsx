@@ -1,0 +1,108 @@
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import { notFound } from "next/navigation";
+import { OwnerSettings, type SettingDef } from "@/components/admin/OwnerSettings";
+import { NotOpen } from "@/components/account/NotOpen";
+import { focus } from "@/components/site/SiteChrome";
+import { accountsConfigured, signedInUserID } from "@/lib/account";
+import { isOwner, overview } from "@/lib/owners";
+import { ownerDefs, ownerSettings } from "@/lib/settings";
+import { signInFirst } from "@/lib/signin";
+
+export const metadata: Metadata = { title: "Owners", robots: { index: false, follow: false } };
+
+const date = (d: Date) => d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+const section = "mt-12 border-t-2 border-[#13203B] pt-4";
+
+export default function AdminPage({ searchParams }: PageProps<"/admin">) {
+  return (
+    <Suspense fallback={<p className="text-lg text-[#4A5878]">Loading&hellip;</p>}>
+      <AdminBody searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+async function AdminBody({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  if (!accountsConfigured()) return <NotOpen />;
+  const id = await signedInUserID();
+  if (!id) signInFirst("/admin");
+  if (!isOwner(id)) notFound();
+  const q = typeof (await searchParams).q === "string" ? ((await searchParams).q as string).slice(0, 100) : "";
+  const [values, o] = await Promise.all([ownerSettings(), overview(q)]);
+  const defs = Object.entries(ownerDefs).map(([key, d]) => ({ key, ...d })) as SettingDef[];
+
+  return (
+    <>
+      <h1 className="text-4xl font-extrabold tracking-tight">Owners</h1>
+      <p className="mt-3 max-w-xl text-lg text-[#33415F]">
+        Settings for everyone who uses Cues, and a look at who&rsquo;s here. Settings only affect the website and what needs it, like
+        sending sets and joining teams. Nothing here can stop the app working on its own.
+      </p>
+
+      <section aria-labelledby="settings" className={section}>
+        <h2 id="settings" className="text-2xl font-extrabold tracking-tight">
+          Settings
+        </h2>
+        <OwnerSettings defs={defs} initial={values} />
+      </section>
+
+      <section aria-labelledby="who" className={section}>
+        <h2 id="who" className="text-2xl font-extrabold tracking-tight">
+          People and teams
+        </h2>
+        <p className="mt-2 text-lg">
+          {o.totals.people} {o.totals.people === 1 ? "person" : "people"}, {o.totals.teams} {o.totals.teams === 1 ? "team" : "teams"},{" "}
+          {o.totals.sets} {o.totals.sets === 1 ? "set" : "sets"} sent
+        </p>
+        <form action="/admin" className="mt-4 flex max-w-xl gap-3">
+          <label htmlFor="q" className="sr-only">
+            Find a person or team
+          </label>
+          <input
+            id="q"
+            name="q"
+            defaultValue={q}
+            placeholder="Name, email or team"
+            className={`min-w-0 flex-1 rounded-full border-2 border-[#13203B]/20 bg-white px-5 py-2.5 text-[17px] ${focus}`}
+          />
+          <button className={`rounded-full bg-[#13203B] px-5 py-2.5 text-[15px] font-bold text-white hover:bg-[#1f2f52] ${focus}`}>Find</button>
+        </form>
+
+        <h3 className="mt-8 text-xl font-extrabold">{q ? "People matching" : "Newest people"}</h3>
+        {o.people.length ? (
+          <ul className="mt-2 divide-y divide-[#13203B]/10">
+            {o.people.map((p) => (
+              <li key={p.id} className="py-3">
+                <p className="text-lg font-bold">{p.name ?? p.email ?? p.id}</p>
+                <p className="text-[15px] text-[#4A5878]">
+                  {[p.name && p.email, `joined ${date(p.createdAt)}`, `last seen ${date(p.seenAt)}`, `${p.teams} ${p.teams === 1 ? "team" : "teams"}`]
+                    .filter(Boolean)
+                    .join(", ")}
+                </p>
+                <p className="text-[13px] text-[#4A5878]">{p.id}</p>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-2 text-[17px] text-[#33415F]">Nobody matches.</p>
+        )}
+
+        <h3 className="mt-8 text-xl font-extrabold">{q ? "Teams matching" : "Newest teams"}</h3>
+        {o.teams.length ? (
+          <ul className="mt-2 divide-y divide-[#13203B]/10">
+            {o.teams.map((t) => (
+              <li key={t.id} className="py-3">
+                <p className="text-lg font-bold">{t.name}</p>
+                <p className="text-[15px] text-[#4A5878]">
+                  {t.members} {t.members === 1 ? "member" : "members"}, {t.sets} {t.sets === 1 ? "set" : "sets"}, started {date(t.createdAt)}
+                </p>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-2 text-[17px] text-[#33415F]">No teams match.</p>
+        )}
+      </section>
+    </>
+  );
+}

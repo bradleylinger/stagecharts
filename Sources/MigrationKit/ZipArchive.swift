@@ -20,7 +20,7 @@ public struct ZipArchive {
             switch self {
             case .notZip: return "It isn't a zip archive."
             case .encrypted(let p): return "“\(p)” is password-protected."
-            case .unsupportedMethod(let p, let m): return "“\(p)” is compressed in a way StageCharts can't read (method \(m))."
+            case .unsupportedMethod(let p, let m): return "“\(p)” is compressed in a way Cues can't read (method \(m))."
             case .corrupt(let why): return "The archive is damaged (\(why))."
             case .unsafePath(let p): return "The archive has a file outside its own folder (“\(p)”)."
             case .tooLarge(let p): return "“\(p)” is too large to unpack."

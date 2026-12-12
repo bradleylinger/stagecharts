@@ -452,7 +452,7 @@ struct TempoEditor: View {
         SheetNavigation {
             Form {
                 Section(header: Text("Our tempo"),
-                        footer: Text(chartTempo.map { "The chart says \($0) BPM. Your tempo is used everywhere in StageCharts; the chart is left unchanged." }
+                        footer: Text(chartTempo.map { "The chart says \($0) BPM. Your tempo is used everywhere in Cues; the chart is left unchanged." }
                                      ?? "This chart has no tempo; set the one you use.")) {
                     Stepper(value: $tempo, in: 0...300) {
                         Text(tempo > 0 ? "\(tempo) BPM" : "Not set").font(.title2.monospacedDigit())
@@ -557,7 +557,7 @@ struct GoogleDriveSection: View {
 
     var body: some View {
         Section(header: Text("Google Drive"),
-                footer: Text("Keeps your library (songs, original PDFs, set lists, notes, keys) in “StageCharts Library” in your Google Drive and syncs it with every device signed in to the same account. StageCharts can only see files it created.")) {
+                footer: Text("Keeps your library (songs, original PDFs, set lists, notes, keys) in “Cues Library” (“StageCharts Library” if you set it up before the app was called Cues) in your Google Drive and syncs it with every device signed in to the same account. StageCharts can only see files it created.")) {
             if !googleAuth.isConfigured {
                 Text("Google sign-in isn't set up in this build yet.").foregroundColor(.secondary)
             } else if !googleAuth.isSignedIn {

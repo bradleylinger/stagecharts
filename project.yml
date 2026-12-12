@@ -25,14 +25,14 @@ targets:
       path: App/Info.plist
       properties:
         ITSAppUsesNonExemptEncryption: false
-        NSBluetoothAlwaysUsageDescription: StageCharts uses Bluetooth to connect to Bluetooth MIDI pedals and controllers that change songs and pages.
-        NSCameraUsageDescription: StageCharts uses the camera to scan paper chord charts so they can be converted into transposable charts.
-        NSMicrophoneUsageDescription: StageCharts listens to your mixer's USB channels so the mix assistant can balance the mix, and, if you turn on the room limit, to a microphone to measure how loud the room is. In Practice, it records the parts you choose to record; they're kept with the song in your library.
-        NSLocalNetworkUsageDescription: StageCharts uses the local network to receive MIDI from your computer, to control your digital mixer, and to share set lists and song changes with your band's iPads.
+        NSBluetoothAlwaysUsageDescription: Cues uses Bluetooth to connect to Bluetooth MIDI pedals and controllers that change songs and pages.
+        NSCameraUsageDescription: Cues uses the camera to scan paper chord charts so they can be converted into transposable charts.
+        NSMicrophoneUsageDescription: Cues listens to your mixer's USB channels so the mix assistant can balance the mix, and, if you turn on the room limit, to a microphone to measure how loud the room is. In Practice, it records the parts you choose to record; they're kept with the song in your library.
+        NSLocalNetworkUsageDescription: Cues uses the local network to receive MIDI from your computer, to control your digital mixer, and to share set lists and song changes with your band's iPads.
         # Public OAuth app at api.planningcenteronline.com/oauth/applications (client ID only; not a secret).
         StageChartsPlanningCenterClientID: ab8f39a470eecff36bf5d02648200b12b8c2b55db6819d1293a7769eb058f9e2
         StageChartsGoogleClientID: 647215029653-gkhrq68kcvtkqu768atsmf1bvt3p3enj.apps.googleusercontent.com
-        # Settings → Feedback: the StageCharts website that passes reports to Userback and back (web/; it keeps the
+        # Settings → Feedback: the website that passes reports to Userback and back (web/; it keeps the
         # Userback API key). Empty = the feedback form says it isn't set up.
         StageChartsServiceURL: "https://www.usecues.app"
         # Settings → Account: the Clerk publishable key (pk_…; public, but entered by the owner). Empty = accounts
@@ -55,12 +55,12 @@ targets:
           [_apple-midi._udp, _stagecharts._tcp, _stagecharts._udp]
         UTExportedTypeDeclarations:
           - UTTypeIdentifier: com.bradlinger.stagecharts.set
-            UTTypeDescription: StageCharts Set List
+            UTTypeDescription: Cues Set List
             UTTypeConformsTo: [public.json, public.data]
             UTTypeTagSpecification:
               public.filename-extension: [stageset]
         CFBundleDocumentTypes:
-          - CFBundleTypeName: StageCharts Set List
+          - CFBundleTypeName: Cues Set List
             CFBundleTypeRole: Editor
             LSHandlerRank: Owner
             LSItemContentTypes: [com.bradlinger.stagecharts.set]
@@ -105,7 +105,7 @@ targets:
         product: ClerkKit
       - package: Clerk
         product: ClerkKitUI
-      # "Add to StageCharts" in the share sheet (iPhone / iPad).
+      # "Add to Cues" in the share sheet (iPhone / iPad).
       - target: StageChartsShare
         destinationFilters: [iOS]
       # The MCP server for Claude (Mac), in Contents/MacOS next to the app.
@@ -118,11 +118,14 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.bradlinger.stagecharts
         DEVELOPMENT_TEAM: 7XA8LJU26H
-        PRODUCT_NAME: StageCharts
+        # The app is called Cues (Cues.app). The target, module, bundle IDs, App Group, Keychain names and file
+        # type keep the StageCharts names, so installed copies keep updating and keep their data.
+        PRODUCT_NAME: Cues
+        PRODUCT_MODULE_NAME: StageCharts
         MARKETING_VERSION: "1.0.0"
         CURRENT_PROJECT_VERSION: "1"
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: StageCharts
+        INFOPLIST_KEY_CFBundleDisplayName: Cues
         INFOPLIST_KEY_UIFileSharingEnabled: YES
         INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
@@ -150,7 +153,7 @@ targets:
     info:
       path: ShareExtension/Info.plist
       properties:
-        CFBundleDisplayName: Add to StageCharts
+        CFBundleDisplayName: Add to Cues
         NSExtension:
           NSExtensionPointIdentifier: com.apple.ui-services
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ActionViewController

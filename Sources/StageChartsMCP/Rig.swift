@@ -43,11 +43,11 @@ extension Library {
 
 extension Server {
     static let rigTools: [[String: Any]] = [
-        tool("get_rig", "The rig StageCharts drives: its devices (Helix, Morningstar MC8, backing-track app, and devices made from profiles, with the MIDI each accepts), the \"when a song opens\" and \"when a section starts\" rules (with ids, in the order they run), names for controller messages, the MIDI map notes for each app, and any clashes (two rules sending the same message differently).",
+        tool("get_rig", "The rig Cues drives: its devices (Helix, Morningstar MC8, backing-track app, and devices made from profiles, with the MIDI each accepts), the \"when a song opens\" and \"when a section starts\" rules (with ids, in the order they run), names for controller messages, the MIDI map notes for each app, and any clashes (two rules sending the same message differently).",
              [:], required: [], readOnly: true),
         tool("add_rule", "Adds a rule that sends MIDI when a song opens (or, with section, when the chart reaches a section like \"Chorus\"). message: cc (number + value), cc_per_song (CC first+position−1 = value, to open a set slot in a backing-track app), program (value), guitar_eq (the song's guitar level/low/high to three CCs). value_from: fixed (value), position (set position + offset), snapshot (the song's Helix snapshot), song_value (a per-song value by key, e.g. guitarProcessor.preset). Backs the library up first.",
              ["name": str("What it does, e.g. \"Helix snapshot\"."), "device": str("Device key from get_rig (helix, morningstar, backingTracks, custom:<id>), optional."),
-              "channel": int("MIDI channel 1–16."), "output": str("MIDI output name (optional; default: the network session and the StageCharts output)."),
+              "channel": int("MIDI channel 1–16."), "output": str("MIDI output name (optional; default: the network session and the Cues output)."),
               "section": str("Run when this section starts instead of when the song opens (optional)."),
               "message": str("cc, cc_per_song, program or guitar_eq."), "number": int("CC number (cc) or first CC (cc_per_song)."),
               "value_from": str("fixed, position, snapshot or song_value."), "value": int("The fixed value (cc / program 1–128 / cc_per_song value)."),
@@ -59,7 +59,7 @@ extension Server {
               "output": str("MIDI output name (\"\" for the default)."), "section": str("Section name (\"\" = when the song opens).")],
              required: ["id"], readOnly: false),
         tool("delete_rule", "Removes a rule. Backs the library up first.", ["id": str("The rule's id from get_rig.")], required: ["id"], readOnly: false, destructive: true),
-        tool("set_song_trigger", "Gives a song its own MIDI trigger: when StageCharts receives this message, it opens the song (from the loaded set if it's in it). Clear it with clear: true. A trigger already used by another song is moved to this one. Backs the library up first.",
+        tool("set_song_trigger", "Gives a song its own MIDI trigger: when Cues receives this message, it opens the song (from the loaded set if it's in it). Clear it with clear: true. A trigger already used by another song is moved to this one. Backs the library up first.",
              ["id": str("The song's id."), "kind": str("cc, note or program."), "number": int("CC or note number, or program 1–128."),
               "channel": int("MIDI channel 1–16 (omit for any channel)."), "clear": bool("Remove the song's trigger.")],
              required: ["id"], readOnly: false),
@@ -67,7 +67,7 @@ extension Server {
              ["set_id": str("The set's id."), "position": int("The song's position in the set (1 = first)."), "helix_snapshot": int("Helix snapshot 1–8 (0 clears)."),
               "values": ["type": "object", "description": "Values by key; null removes one.", "additionalProperties": ["type": ["integer", "null"]]]],
              required: ["set_id", "position"], readOnly: false),
-        tool("set_device_note", "Writes the setup notes for a device or app in the MIDI map (what to set on it so it answers StageCharts: channel, CCs, how to connect). Adds rows when given. Backs the library up first.",
+        tool("set_device_note", "Writes the setup notes for a device or app in the MIDI map (what to set on it so it answers Cues: channel, CCs, how to connect). Adds rows when given. Backs the library up first.",
              ["device": str("The app or device's name as it should appear, e.g. \"Helix Native\"."), "note": str("The setup notes (replaces them)."),
               "rows": ["type": "array", "description": "Optional rows to add: what each message does.", "items": ["type": "object", "properties": [
                 "channel": int("1–16."), "message": str("e.g. \"CC 69\", \"Program 5\"."), "target": str("What it changes."), "detail": str("More detail.")]]]],
@@ -173,7 +173,7 @@ extension Server {
                 }
             }
         }
-        out.append("\nThe MIDI mapping (which pedal or controller message does which StageCharts action) is kept on each device: ask for it with midi_status (live control).")
+        out.append("\nThe MIDI mapping (which pedal or controller message does which Cues action) is kept on each device: ask for it with midi_status (live control).")
         return out.joined(separator: "\n")
     }
 
@@ -330,6 +330,6 @@ extension Server {
         map["apps"] = apps
         try backUpForTools("Before an AI assistant changed the MIDI map notes for “\(name)”")
         try lib.save(map, to: lib.mapURL)
-        return "Saved the notes for \(name) (\(rows.count) row\(rows.count == 1 ? "" : "s")). They show in StageCharts under Rig → MIDI map."
+        return "Saved the notes for \(name) (\(rows.count) row\(rows.count == 1 ? "" : "s")). They show in Cues under Rig → MIDI map."
     }
 }

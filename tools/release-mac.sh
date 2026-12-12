@@ -6,7 +6,7 @@
 #   (Sparkle signing key lives in the login keychain, account "stagecharts")
 set -euo pipefail
 VERSION="${1:?usage: release-mac.sh <version> [notes]}"
-NOTES="${2:-StageCharts $VERSION}"
+NOTES="${2:-Cues $VERSION}"
 cd "$(dirname "$0")/.."
 # Stem splitting (mlx-swift) needs Swift 6.3, i.e. Xcode 26.6 or newer.
 if [ -z "${DEVELOPER_DIR:-}" ] && [ -d /Applications/Xcode-26.6.app ]; then
@@ -31,7 +31,9 @@ xcodebuild archive -project StageCharts.xcodeproj -scheme StageCharts -configura
 echo "▸ Export (Developer ID)"
 xcodebuild -exportArchive -archivePath "$OUT/StageCharts.xcarchive" \
   -exportOptionsPlist tools/ExportOptions-mac.plist -exportPath "$OUT/export" -quiet
-APP="$OUT/export/StageCharts.app"
+# The app's product is Cues.app (the Xcode target is still StageCharts). Sparkle updates keep whatever name an
+# installed copy has, so older installs stay "StageCharts.app" in Finder but show Cues everywhere else.
+APP="$OUT/export/Cues.app"
 
 echo "▸ Notarize"
 ditto -c -k --keepParent "$APP" "$OUT/notarize.zip"
@@ -40,15 +42,15 @@ xcrun stapler staple "$APP"
 spctl -a -vv "$APP"
 
 echo "▸ Package"
-ZIP="StageCharts-$VERSION.zip"
+ZIP="Cues-$VERSION.zip"
 ditto -c -k --keepParent "$APP" "$FEED/$ZIP"
-hdiutil create -volname "StageCharts" -srcfolder "$APP" -ov -format UDZO "$OUT/StageCharts-$VERSION.dmg" >/dev/null
+hdiutil create -volname "Cues" -srcfolder "$APP" -ov -format UDZO "$OUT/Cues-$VERSION.dmg" >/dev/null
 
 echo "▸ Appcast"
 "$SPARKLE/generate_appcast" --account stagecharts \
   --download-url-prefix "https://github.com/$REPO/releases/download/v$VERSION/" "$FEED"
 
 echo "▸ Publish GitHub release v$VERSION"
-gh release create "v$VERSION" "$FEED/$ZIP" "$OUT/StageCharts-$VERSION.dmg" "$FEED/appcast.xml" \
-  --repo "$REPO" --title "StageCharts $VERSION" --notes "$NOTES"
+gh release create "v$VERSION" "$FEED/$ZIP" "$OUT/Cues-$VERSION.dmg" "$FEED/appcast.xml" \
+  --repo "$REPO" --title "Cues $VERSION" --notes "$NOTES"
 echo "✓ Released https://github.com/$REPO/releases/tag/v$VERSION"

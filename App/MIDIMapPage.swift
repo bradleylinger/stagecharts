@@ -14,7 +14,7 @@ struct RigMIDIMap: Codable, Equatable {
         var channel: Int            // 1–16
         var message: String         // "CC 14", "CC 49–54", "Note C3", "Program 5"
         var target: String          // "Helix Native · Knob 14"
-        var detail: String = ""     // "guitar EQ level, set by StageCharts"
+        var detail: String = ""     // "guitar EQ level, set by Cues"
     }
     struct App: Codable, Identifiable, Equatable {
         var id = UUID()
@@ -73,7 +73,7 @@ struct MIDIMapPage: View {
             Section {
                 ForEach(stageChartsReceives) { line($0) }
             } header: {
-                Text("StageCharts listens for")
+                Text("Cues listens for")
             } footer: {
                 Text("From its MIDI inputs and the network session, including the controls it passes on to mixers and switchers. Change these in MIDI mapping.")
             }
@@ -82,9 +82,9 @@ struct MIDIMapPage: View {
                 if sends.isEmpty { Text("Nothing (Helix, song changes and MIDI routes are off)").foregroundStyle(.secondary) }
                 ForEach(sends) { line($0) }
             } header: {
-                Text("StageCharts sends")
+                Text("Cues sends")
             } footer: {
-                Text("On its “StageCharts” MIDI output and the network session; routes go where each one says. Change these in When a song opens, Helix and MIDI ports & routes.")
+                Text("On its “Cues” MIDI output and the network session; routes go where each one says. Change these in When a song opens, Helix and MIDI ports & routes.")
             }
             ForEach(map.apps) { app in appSection(app) }
             Section {
@@ -132,7 +132,7 @@ struct MIDIMapPage: View {
             guard let ch else { return }
             if !(byChannel[ch] ?? []).contains(who) { byChannel[ch, default: []].append(who) }
         }
-        for l in stageChartsReceives { add(l.channel, "StageCharts") }
+        for l in stageChartsReceives { add(l.channel, "Cues") }
         for a in map.apps { for r in a.rows { add(r.channel, a.name) } }
         let omni = midi.mapping.listenChannel == 0
         return Section {
@@ -148,7 +148,7 @@ struct MIDIMapPage: View {
                     }
                 }
             }
-            if omni { Text("StageCharts listens on every channel (omni).").font(.callout).foregroundStyle(.secondary) }
+            if omni { Text("Cues listens on every channel (omni).").font(.callout).foregroundStyle(.secondary) }
         } header: {
             Text("Channels")
         } footer: {

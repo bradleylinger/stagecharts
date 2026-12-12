@@ -73,7 +73,7 @@ struct MIDIRoutingMonitor: View {
 
     /// What Rig → Helix sends: StageCharts → Helix Native (through Ableton), lit as each message goes out.
     private var helixSection: some View {
-        let dest = MIDINetworkSession.default().isEnabled ? "StageCharts out + network" : "StageCharts out"
+        let dest = MIDINetworkSession.default().isEnabled ? "Cues out + network" : "Cues out"
         let rows: [(key: String, from: String, detail: String, to: String, on: Bool)] = [
             ("snapshot", "Song picked", "per song in the set", "Snapshot · CC 69", helixSnapshots),
             ("guitar", "Guitar chosen", "per set or per song", "Guitar block · CC 14–16", helixGuitarBlock),
@@ -82,7 +82,7 @@ struct MIDIRoutingMonitor: View {
             ForEach(rows, id: \.key) { r in
                 let sent = midi.helixSent[r.key]
                 HStack(spacing: 0) {
-                    EndpointBox(title: r.from, device: r.detail, channel: "StageCharts", level: level(sent?.time))
+                    EndpointBox(title: r.from, device: r.detail, channel: "Cues", level: level(sent?.time))
                     RouteConnector(last: sent?.text, level: level(sent?.time), count: sent?.count ?? 0)
                     EndpointBox(title: "Helix Native", device: r.to,
                                 channel: "Ch. \(helixChannel) · \(dest)", level: level(sent?.time))
@@ -100,7 +100,7 @@ struct MIDIRoutingMonitor: View {
                 Button("Clear") { midi.clearHelixSent() }.font(.caption)
             }
         } footer: {
-            Text("Set in Rig → Helix. StageCharts sends these itself (they don't come from an input). In Ableton they reach Helix Native through a MIDI track from StageCharts; see Rig → Helix → Ableton setup guide.")
+            Text("Set in Rig → Helix. Cues sends these itself (they don't come from an input). In Ableton they reach Helix Native through a MIDI track from Cues; see Rig → Helix → Ableton setup guide.")
         }
     }
 

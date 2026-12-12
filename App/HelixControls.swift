@@ -62,13 +62,13 @@ enum KnobRole: String, CaseIterable, Identifiable, Codable {
                 + "its gain (Gain, Drive, Fuzz or Sustain), sweeping from a light push to plenty, so the player can pull "
                 + "the drive back or dig in per song and section."
         case .wah:
-            return "Knob \(n) is the player's wah (expression) pedal: when the tones suit a wah, include one; StageCharts "
+            return "Knob \(n) is the player's wah (expression) pedal: when the tones suit a wah, include one; Cues "
                 + "puts its Pedal on Knob \(n)."
         case .delayMix:
-            return "Knob \(n) rides the delay mix: include a delay and leave its Mix out of snapshot changes; StageCharts "
+            return "Knob \(n) rides the delay mix: include a delay and leave its Mix out of snapshot changes; Cues "
                 + "puts its Mix on Knob \(n)."
         case .reverbMix:
-            return "Knob \(n) rides the reverb mix: include a reverb and leave its Mix out of snapshot changes; StageCharts "
+            return "Knob \(n) rides the reverb mix: include a reverb and leave its Mix out of snapshot changes; Cues "
                 + "puts its Mix on Knob \(n)."
         }
     }

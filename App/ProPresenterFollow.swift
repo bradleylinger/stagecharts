@@ -14,7 +14,7 @@ final class ProPresenterFollow: ObservableObject {
     enum Direction: String, CaseIterable, Identifiable {
         case follow, lead
         var id: String { rawValue }
-        var title: String { self == .follow ? "StageCharts follows ProPresenter" : "ProPresenter follows StageCharts" }
+        var title: String { self == .follow ? "Cues follows ProPresenter" : "ProPresenter follows Cues" }
     }
 
     /// The ProPresenter kept together with; nil = off (the default).

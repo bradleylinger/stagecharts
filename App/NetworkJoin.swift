@@ -284,9 +284,9 @@ struct NetworkJoinSection: View {
     @State private var port = "5004"
 
     #if os(iOS)
-    private let footer = "Tap Join next to the computer running Ableton or Playback. StageCharts remembers it and joins again whenever it opens, comes back to the front, or the connection drops. On the computer, Audio MIDI Setup → MIDI Network Setup → Session 1 must be on, with “Who may connect to me” set to Anyone. If the computer isn't listed (different network or subnet), use Join by address with the IP shown in its Network settings; the port is 5004 unless you changed it."
+    private let footer = "Tap Join next to the computer running Ableton or Playback. Cues remembers it and joins again whenever it opens, comes back to the front, or the connection drops. On the computer, Audio MIDI Setup → MIDI Network Setup → Session 1 must be on, with “Who may connect to me” set to Anyone. If the computer isn't listed (different network or subnet), use Join by address with the IP shown in its Network settings; the port is 5004 unless you changed it."
     #else
-    private let footer = "Joins devices to this Mac's Session 1 (the same list as Audio MIDI Setup → MIDI Network Setup → Participants). Tap Join next to Playback's computer or an iPad; StageCharts remembers it and joins it again at launch or whenever the connection drops. Something you connected in Audio MIDI Setup shows here too: tap Remember to have it rejoined automatically. If a device isn't listed (different network or subnet), use Join by address; the port is usually 5004."
+    private let footer = "Joins devices to this Mac's Session 1 (the same list as Audio MIDI Setup → MIDI Network Setup → Participants). Tap Join next to Playback's computer or an iPad; Cues remembers it and joins it again at launch or whenever the connection drops. Something you connected in Audio MIDI Setup shows here too: tap Remember to have it rejoined automatically. If a device isn't listed (different network or subnet), use Join by address; the port is usually 5004."
     #endif
 
     /// Everything to show: found on the network, connected, or remembered.

@@ -8,7 +8,7 @@
 	<array>
 		<dict>
 			<key>CFBundleTypeName</key>
-			<string>StageCharts Set List</string>
+			<string>Cues Set List</string>
 			<key>CFBundleTypeRole</key>
 			<string>Editor</string>
 			<key>LSHandlerRank</key>
@@ -49,7 +49,7 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>StageCharts uses Bluetooth to connect to Bluetooth MIDI pedals and controllers that change songs and pages.</string>
+	<string>Cues uses Bluetooth to connect to Bluetooth MIDI pedals and controllers that change songs and pages.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_apple-midi._udp</string>
@@ -57,11 +57,11 @@
 		<string>_stagecharts._udp</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
-	<string>StageCharts uses the camera to scan paper chord charts so they can be converted into transposable charts.</string>
+	<string>Cues uses the camera to scan paper chord charts so they can be converted into transposable charts.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>StageCharts uses the local network to receive MIDI from your computer, to control your digital mixer, and to share set lists and song changes with your band's iPads.</string>
+	<string>Cues uses the local network to receive MIDI from your computer, to control your digital mixer, and to share set lists and song changes with your band's iPads.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>StageCharts listens to your mixer's USB channels so the mix assistant can balance the mix, and, if you turn on the room limit, to a microphone to measure how loud the room is. In Practice, it records the parts you choose to record; they're kept with the song in your library.</string>
+	<string>Cues listens to your mixer's USB channels so the mix assistant can balance the mix, and, if you turn on the room limit, to a microphone to measure how loud the room is. In Practice, it records the parts you choose to record; they're kept with the song in your library.</string>
 	<key>SUAutomaticallyUpdate</key>
 	<true/>
 	<key>SUEnableAutomaticChecks</key>
@@ -110,7 +110,7 @@
 				<string>public.data</string>
 			</array>
 			<key>UTTypeDescription</key>
-			<string>StageCharts Set List</string>
+			<string>Cues Set List</string>
 			<key>UTTypeIdentifier</key>
 			<string>com.bradlinger.stagecharts.set</string>
 			<key>UTTypeTagSpecification</key>

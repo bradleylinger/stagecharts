@@ -9,7 +9,8 @@ import AppKit
 #endif
 
 // Google Drive sync without the Files app: StageCharts signs in with Google (OAuth + PKCE, scope
-// drive.file — only files this app creates) and mirrors the library to "StageCharts Library" in Drive.
+// drive.file — only files this app creates) and mirrors the library to "Cues Library" in Drive ("StageCharts Library"
+// for libraries made before the rename).
 
 // MARK: - Sign-in
 
@@ -238,18 +239,23 @@ struct DriveAPI {
 
     /// Finds (or creates) a folder this app made, by name under `parent` ("root" = My Drive).
     func folder(named name: String, in parent: String) async throws -> String {
-        var c = URLComponents(string: "https://www.googleapis.com/drive/v3/files")!
-        let safe = name.replacingOccurrences(of: "'", with: "\\'")
-        c.queryItems = [.init(name: "q", value: "name='\(safe)' and mimeType='\(Self.folderMime)' and '\(parent)' in parents and trashed=false"),
-                        .init(name: "fields", value: "files(id,name)")]
-        struct R: Decodable { let files: [DriveFile] }
-        if let f = try JSONDecoder().decode(R.self, from: try await send(URLRequest(url: c.url!))).files.first { return f.id }
+        if let id = try await existingFolder(named: name, in: parent) { return id }
         var req = URLRequest(url: URL(string: "https://www.googleapis.com/drive/v3/files?fields=id")!)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = try JSONSerialization.data(withJSONObject: ["name": name, "mimeType": Self.folderMime, "parents": [parent]])
         struct Created: Decodable { let id: String }
         return try JSONDecoder().decode(Created.self, from: try await send(req)).id
+    }
+
+    /// The folder with this name in `parent`, if this app made one (nil = none yet).
+    func existingFolder(named name: String, in parent: String) async throws -> String? {
+        var c = URLComponents(string: "https://www.googleapis.com/drive/v3/files")!
+        let safe = name.replacingOccurrences(of: "'", with: "\\'")
+        c.queryItems = [.init(name: "q", value: "name='\(safe)' and mimeType='\(Self.folderMime)' and '\(parent)' in parents and trashed=false"),
+                        .init(name: "fields", value: "files(id,name)")]
+        struct R: Decodable { let files: [DriveFile] }
+        return try JSONDecoder().decode(R.self, from: try await send(URLRequest(url: c.url!))).files.first?.id
     }
 
     func download(_ id: String) async throws -> Data {
@@ -311,7 +317,7 @@ struct DriveAPI {
 
 // MARK: - Sync engine
 
-/// Two-way sync between the library folder and "StageCharts Library" in Google Drive.
+/// Two-way sync between the library folder and "Cues Library" (or the older "StageCharts Library") in Google Drive.
 /// Each file's MD5 at the last sync is remembered, so we know which side changed.
 @MainActor
 final class GoogleDriveSync: ObservableObject {
@@ -379,7 +385,10 @@ final class GoogleDriveSync: ObservableObject {
             let api = DriveAPI(auth: auth)
             var state = (try? JSONDecoder().decode(State.self, from: Data(contentsOf: stateURL))) ?? State()
             status = "Connecting…"
-            let root = try await api.folder(named: "StageCharts Library", in: "root")
+            // Libraries made before the app was called Cues keep their "StageCharts Library" folder.
+            let root: String
+            if let old = try await api.existingFolder(named: "StageCharts Library", in: "root") { root = old }
+            else { root = try await api.folder(named: "Cues Library", in: "root") }
             let songsDir = try await api.folder(named: "Songs", in: root)
             let pdfDir = try await api.folder(named: "PDF", in: songsDir)
             let inkDir = try await api.folder(named: "Ink", in: root)

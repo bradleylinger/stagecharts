@@ -78,7 +78,7 @@ public enum BuiltInProfiles {
         """,
         """
         {
-          "id": "\(stageCharts)", "name": "StageCharts", "kind": "stageCharts",
+          "id": "\(stageCharts)", "name": "Cues", "kind": "stageCharts",
           "outputs": [
             { "id": "songOpened", "title": "Song opened", "message": "event" },
             { "id": "sectionChanged", "title": "Section changed", "message": "event" },

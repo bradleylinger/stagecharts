@@ -82,14 +82,14 @@ struct PlaybackSyncSheet: View {
                     .onChange(of: setTimeSignatures) { _, _ in load() }
                 Table(plan.changes) {
                     TableColumn("#") { Text("\($0.newOrder)") }.width(28)
-                    TableColumn("StageCharts") { Text($0.song?.title ?? "–").foregroundColor($0.song == nil ? .secondary : .primary) }
+                    TableColumn("Cues") { Text($0.song?.title ?? "–").foregroundColor($0.song == nil ? .secondary : .primary) }
                     TableColumn("Playback item") { c in
                         Text(c.item.displayName + (c.item.isClick ? " (click)" : ""))
                     }
                     TableColumn("Pad") { c in padPicker(c) }.width(min: 150, ideal: 190)
                     TableColumn("Changes") { c in Text(describe(c)).foregroundColor(c.touchesRow ? .primary : .secondary) }
                 }
-                Text("Playback will be quit (like ⌘Q) and reopened. Unsupported by MultiTracks: StageCharts edits Playback's library directly, after a backup. It can't add items – make the Playback setlist with a click item per song first.")
+                Text("Playback will be quit (like ⌘Q) and reopened. Unsupported by MultiTracks: Cues edits Playback's library directly, after a backup. It can't add items – make the Playback setlist with a click item per song first.")
                     .font(.caption).foregroundColor(.secondary)
             }
         }

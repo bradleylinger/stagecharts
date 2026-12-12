@@ -1,8 +1,8 @@
-# StageCharts Help
+# Cues Help
 
 ## Find your way around the app
 Keywords: workspaces, plan, perform, production, rig, settings, tabs, menu, navigation, where is, home screen, layout
-StageCharts has four workspaces plus Settings.
+Cues has four workspaces plus Settings.
 
 **Plan** is where you build set lists, import songs and look at charts without changing what's on stage. **Perform** is the stage view: the loaded set (or your library) beside the chart. **Production** has the mixer, video switchers and mix assistant. **Rig** holds your devices and MIDI setup.
 
@@ -15,7 +15,7 @@ Settings has a search field at the top of its list, so you can type "pedal" or "
 
 ## Choose what this device is for
 Keywords: role, device role, leading, band member, production, front of house, hide workspaces, first launch, what's this device for
-The first time StageCharts opens, it asks **What's this device for?** Your answer only changes which workspaces this device shows.
+The first time Cues opens, it asks **What's this device for?** Your answer only changes which workspaces this device shows.
 
 - **Leading**: set lists, charts, your rig and the production tools. You get Plan, Perform, Production and Rig.
 - **Playing in the band**: charts and set lists, following the leader's song changes and page turns. You get Plan and Perform, and Band follow is set to Follow.
@@ -27,7 +27,7 @@ To change it later, go to Settings → Band and use **This device is for**.
 Keywords: search, find song, filter, lyrics search, CCLI number, author, title, library
 Use the search field above the library in Plan or Perform. It finds songs by title, author, CCLI number or words from the lyrics. When a song matches on its words, the matching line shows under the title.
 
-StageCharts also reads the text of PDF songs, so their words can be found too.
+Cues also reads the text of PDF songs, so their words can be found too.
 
 In Plan's library you can also filter by format with the buttons at the top: **All**, **ChordPro**, **Converted** (charts made from PDFs) and **PDF only** (songs shown as the original document).
 
@@ -64,11 +64,11 @@ Keywords: wrong key, why this key, key changed, who changed the key, unexpected 
 Open the song, tap the **Key** menu and choose **Why this key? · Song history**. (For a PDF-only song, it's in the **Capo** menu.)
 
 The **Why this key?** page shows:
-- **The chart**: the key the chart is written in. If the chart doesn't say, StageCharts never guesses one.
+- **The chart**: the key the chart is written in. If the chart doesn't say, Cues never guesses one.
 - **Your library**: the song's usual key and capo, and who changed them, on which device and when.
 - **In** a set: the set's own key, if it has one.
 
-StageCharts never changes a key by itself. A key changes only when someone picks one (here or on a device sharing the library), when a key planned in Planning Center comes in, when a chart is replaced by a better version (the key the band hears stays the same), or when a backup is restored.
+Cues never changes a key by itself. A key changes only when someone picks one (here or on a device sharing the library), when a key planned in Planning Center comes in, when a chart is replaced by a better version (the key the band hears stays the same), or when a backup is restored.
 
 If you're following a band leader, the key comes from their set. Your capo is your own.
 
@@ -134,7 +134,7 @@ Keywords: tempo, bpm, time signature, tap tempo, metronome speed, song settings,
 Open the song and tap the tempo button on the toolbar. It shows the song's BPM and time signature (or **Tempo**). On iPhone, it's **More** → **Tempo, click, pad & track…**.
 
 The **Tempo, click & track** sheet has:
-- **Our tempo**: set the BPM with the stepper, or tap the big **Tap tempo** button in time. If the chart has its own tempo, **Use chart tempo** puts it back. Your tempo is used everywhere in StageCharts; the chart itself is left unchanged.
+- **Our tempo**: set the BPM with the stepper, or tap the big **Tap tempo** button in time. If the chart has its own tempo, **Use chart tempo** puts it back. Your tempo is used everywhere in Cues; the chart itself is left unchanged.
 - **Time signature**: from 2/4 to 12/8.
 - **Click & pad for this song**, **Backing track** and **Autoscroll** (see those articles).
 
@@ -189,7 +189,7 @@ In Plan, selecting a song only previews it: "Looking at a chart here doesn't cha
 
 At the bottom of the sidebar, the rig status strip shows MIDI, band, mixer and switcher status at a glance. Tap it for details.
 
-On iPhone and iPad, the screen stays on while StageCharts is open.
+On iPhone and iPad, the screen stays on while Cues is open.
 
 ## Go to the next song
 Keywords: next song, previous song, swipe, change song, next up, advance, skip song
@@ -234,7 +234,7 @@ Keywords: share set, send set, band, stageset, airdrop, email set, share with ba
 3. Turn **Include practice tracks** on or off. It's only offered when songs in the set have recordings or parts.
 4. Tap **Send set list…** and send it with Messages, Mail or AirDrop, or save it to iCloud Drive or Google Drive and share the link.
 
-Band members open the file in StageCharts. The set, its charts, sticky notes, keys and tempos go into their library. Sending the set again later updates their copy.
+Band members open the file in Cues. The set, its charts, sticky notes, keys and tempos go into their library. Sending the set again later updates their copy.
 
 Split instrument tracks aren't sent; each device splits a recording itself. Only send recordings your church is licensed to share for rehearsal.
 
@@ -242,7 +242,7 @@ For live song changes during the service, use band follow instead.
 
 ## Turn pages with a foot pedal
 Keywords: pedal, page turner, foot pedal, airturn, pageflip, donner, coda, bluetooth pedal, footswitch, page turn, hands free
-Most page-turner pedals (AirTurn, PageFlip, Donner, Coda and others) act like a keyboard and send arrow keys or Page Up / Page Down. StageCharts uses them straight away:
+Most page-turner pedals (AirTurn, PageFlip, Donner, Coda and others) act like a keyboard and send arrow keys or Page Up / Page Down. Cues uses them straight away:
 - **Down arrow**: next section. **Up arrow**: previous section.
 - **Page Down** / **Page Up**: page down or up.
 
@@ -290,9 +290,9 @@ It works in a set. When the end of the chart is on screen, pressing Page down (o
 Keywords: bluetooth midi, pedal disconnected, reconnect pedal, lost connection, pairing, ble midi, pedal dropped out
 On iPhone and iPad, connect Bluetooth MIDI pedals with **Bluetooth MIDI devices…** in Settings → Pedals & scrolling, not in the iOS Settings app.
 
-StageCharts remembers pedals you've connected. If one drops out mid-set, a strip at the top of the screen says so, with a **Reconnect…** button.
+Cues remembers pedals you've connected. If one drops out mid-set, a strip at the top of the screen says so, with a **Reconnect…** button.
 
-With **Reconnect Bluetooth MIDI pedals by themselves** on (in Settings → Pedals & scrolling → **Bluetooth MIDI pedals**), StageCharts looks for the pedal and connects it again when it's back in range. It asks to use Bluetooth the first time. The section lists your pedals as **Connected** or **Not connected**. **Forget these pedals** clears the list.
+With **Reconnect Bluetooth MIDI pedals by themselves** on (in Settings → Pedals & scrolling → **Bluetooth MIDI pedals**), Cues looks for the pedal and connects it again when it's back in range. It asks to use Bluetooth the first time. The section lists your pedals as **Connected** or **Not connected**. **Forget these pedals** clears the list.
 
 On the Mac, connect Bluetooth MIDI in Audio MIDI Setup → Window → Show MIDI Studio, then the Bluetooth button.
 
@@ -320,7 +320,7 @@ Autoscroll takes the song's length from the top of the chart to the bottom. It w
 3. The song's backing track.
 4. Otherwise, 3½ minutes.
 
-To set it, open the song's tempo sheet (the tempo button on the toolbar; on iPhone, **More** → **Tempo, click, pad & track…**). Under **Autoscroll**, change **Whole chart in**. A length StageCharts worked out says "(worked out)".
+To set it, open the song's tempo sheet (the tempo button on the toolbar; on iPhone, **More** → **Tempo, click, pad & track…**). Under **Autoscroll**, change **Whole chart in**. A length Cues worked out says "(worked out)".
 
 **Faster** and **Slower** in the scroll button's menu change it too.
 
@@ -409,7 +409,7 @@ Go to Settings → Click, pad & tracks → **Output** and choose a **Routing**:
 
 On the Mac, pick the **Output** device here too.
 
-On iPhone and iPad, while the click, pad or a track plays, StageCharts keeps running (and receiving MIDI) with the screen locked or another app in front. It plays alongside other apps' audio. Backing tracks also work with AirPods and other Bluetooth headphones.
+On iPhone and iPad, while the click, pad or a track plays, Cues keeps running (and receiving MIDI) with the screen locked or another app in front. It plays alongside other apps' audio. Backing tracks also work with AirPods and other Bluetooth headphones.
 
 ## Practise with a recording and split tracks
 Keywords: practice, rehearsal tracks, stems, split, demucs, slow down, isolate vocals, practice tracks, parts, learn song
@@ -430,13 +430,13 @@ Keywords: import, add songs, chordpro, files, open file, cho, pdf import, import
 2. Choose **Import songs…** (or press ⌘O).
 3. Pick one or more files.
 
-StageCharts reads:
+Cues reads:
 - **ChordPro** files (.chordpro, .cho, .crd, .chopro, .pro, and .txt files written in ChordPro).
 - **PDF** chord sheets from SongSelect, which are turned into charts you can transpose.
 - **.stageset** files that someone sent you.
 - An **OnSong backup**, which opens **Move from OnSong**.
 
-You can also open a file in StageCharts from Files, Mail or AirDrop.
+You can also open a file in Cues from Files, Mail or AirDrop.
 
 If you already have the song (same CCLI number), a better version replaces it in place: set lists, keys, capos, notes and MIDI are kept. A PDF never replaces a ChordPro version. If a file with the same name but other words comes in, it replaces the old one after an automatic backup.
 
@@ -445,8 +445,8 @@ For PDFs in other layouts, scans and photos, use **Convert a chart with AI**.
 ## Move your library from OnSong
 Keywords: onsong, migrate, move from onsong, switch from onsong, onsong backup, .backup, import onsong, transfer library
 1. In OnSong, make a backup of your library and save the .backup file somewhere you can reach, such as Files, iCloud Drive, Dropbox or Google Drive. You can also use a backup OnSong made automatically.
-2. In StageCharts, go to Plan → **+** → **From OnSong…** (under **Move from another app**). On the Mac it's also in the File menu as **Move from OnSong…**.
-3. Choose the .backup file and wait. Keep StageCharts open until it finishes.
+2. In Cues, go to Plan → **+** → **From OnSong…** (under **Move from another app**). On the Mac it's also in the File menu as **Move from OnSong…**.
+3. Choose the .backup file and wait. Keep Cues open until it finishes.
 
 What comes across: typed songs (transposable), PDF charts (read for chords where possible, else kept as the PDF), Word, Pages and photo charts (kept as PDFs), each song's key, capo and sticky notes, and set lists with each song's key and capo.
 
@@ -472,7 +472,7 @@ To make one transposable:
 - If it has a CCLI number, tap **Get transposable version from SongSelect** above the document and download the chord sheet.
 - Or tap **Convert with AI** above the document.
 
-To do many at once, go to Plan → **+** → **Upgrade from SongSelect** (the number shows how many songs qualify), then **Start**. StageCharts opens each song in SongSelect in turn; download its chord sheet and it moves to the next. **Skip** and **Stop** are at the top.
+To do many at once, go to Plan → **+** → **Upgrade from SongSelect** (the number shows how many songs qualify), then **Start**. Cues opens each song in SongSelect in turn; download its chord sheet and it moves to the next. **Skip** and **Stop** are at the top.
 
 Set lists, keys, capos, notes and MIDI are kept when a song is upgraded.
 
@@ -538,11 +538,11 @@ Google Drive keeps your library the same on every device signed in to the same G
 1. Go to Settings → Library & sync.
 2. Tap **Sign in with Google**.
 
-Your songs, original PDFs, set lists, notes, keys, markings and practice recordings go into a folder called "StageCharts Library" in your Google Drive. StageCharts can only see files it created.
+Your songs, original PDFs, set lists, notes, keys, markings and practice recordings go into a folder called "Cues Library" ("StageCharts Library" if you set it up before the app was called Cues) in your Google Drive. Cues can only see files it created.
 
 It syncs when the app opens, shortly after you change something, and every couple of minutes while it's open. **Sync now** syncs straight away, and the page shows when it last synced.
 
-If both devices changed the same thing, set lists and song settings are merged entry by entry, and for a chart the newer file wins. Before bringing in changes from other devices, StageCharts makes a backup.
+If both devices changed the same thing, set lists and song settings are merged entry by entry, and for a chart the newer file wins. Before bringing in changes from other devices, Cues makes a backup.
 
 To stop, tap **Sign out of Google**.
 
@@ -553,15 +553,15 @@ If you'd rather use iCloud Drive, Dropbox or another service that syncs a folder
 1. Go to Settings → Library & sync → **Library folder (advanced)**.
 2. Tap **Use a shared folder (iCloud Drive, Dropbox…)…** and pick a folder.
 
-If that folder already holds a StageCharts library, the two are merged. **Location** shows where your library is.
+If that folder already holds a Cues library, the two are merged. **Location** shows where your library is.
 
-StageCharts picks up changes when you come back to the app. **Refresh from folder** reloads straight away. **Use this device's storage instead** goes back to keeping the library on this device; the shared folder is left as it is.
+Cues picks up changes when you come back to the app. **Refresh from folder** reloads straight away. **Use this device's storage instead** goes back to keeping the library on this device; the shared folder is left as it is.
 
 This option is hidden while you're signed in to Google. For Google Drive, use **Sign in with Google** instead.
 
 ## Restore your library from a backup
 Keywords: backup, restore, undo, lost songs, deleted, recover, automatic backup, back up now, time machine
-StageCharts backs up your library each day you use it, and before anything that changes a lot at once: restoring, moving from another app, deleting songs, importing over songs, moving the library, or bringing in changes from your other devices.
+Cues backs up your library each day you use it, and before anything that changes a lot at once: restoring, moving from another app, deleting songs, importing over songs, moving the library, or bringing in changes from your other devices.
 
 To restore:
 1. Go to Settings → Library & sync → **Automatic backups**.
@@ -570,7 +570,7 @@ To restore:
 
 Songs, set lists, keys, notes, markings and your rig go back to how they were. The library as it is now is backed up first, so you can undo a restore. Other devices syncing the library get the restored version too.
 
-**Back up now** makes one straight away. Backups stay on this device and aren't synced. StageCharts keeps every backup from the last two days, then one a day for a month, then one a week for six months.
+**Back up now** makes one straight away. Backups stay on this device and aren't synced. Cues keeps every backup from the last two days, then one a day for a month, then one a week for six months.
 
 ## Get back an earlier version of a song
 Keywords: song history, undo song change, earlier version, previous version, revert song, restore one song, old key
@@ -618,7 +618,7 @@ Try these steps:
 
 ## Use the band viewer on an older iPad
 Keywords: older ipad, band viewer, old ipad, viewer mode, ipados 17, legacy, simple view
-On iPads that can't run iPadOS 18, StageCharts opens a simpler band viewer. It's made for band members following a leader.
+On iPads that can't run iPadOS 18, Cues opens a simpler band viewer. It's made for band members following a leader.
 
 The viewer has:
 - A **Band** section with **Follow leader** (on the first time it opens) and **Follow the leader's scrolling**.
@@ -631,8 +631,8 @@ When following, the viewer opens the leader's song, and your capo stays your own
 ## Connect Planning Center
 Keywords: planning center, pco, services, plans, church schedule, planning center online, sign in pco
 1. Go to Settings → Planning Center.
-2. Tap **Sign in with Planning Center** and log in with your own account. StageCharts sees Services (plans, songs and charts) only.
-3. Under **What StageCharts does**, choose:
+2. Tap **Sign in with Planning Center** and log in with your own account. Cues sees Services (plans, songs and charts) only.
+3. Under **What Cues does**, choose:
    - **Import plans as set lists**: adds **Import from Planning Center…** to Plan's **+** menu.
    - **Bring in missing charts**: songs not in your library come in from the arrangement's chord chart (transposable), else its PDF.
    - **Keep sets in sync**: when the app opens, sets for upcoming services pick up songs, order and keys changed in Planning Center.
@@ -654,8 +654,8 @@ The set shows "From Planning Center" with the last sync time. To update it, open
 ## Map a MIDI pedal or controller with Learn
 Keywords: midi, midi learn, map, mapping, controller, footswitch, mc8, morningstar, cc, program change, note, midi pedal
 1. Go to Rig → MIDI mapping.
-2. Tap **Map a control…** → **StageCharts…** (or **Map a control to StageCharts…**).
-3. Choose a **StageCharts action**, such as **Page down**, **Next song**, **Autoscroll start / stop** or **Click start / stop**.
+2. Tap **Map a control…** → **Cues…** (or **Map a control to Cues…**).
+3. Choose a **Cues action**, such as **Page down**, **Next song**, **Autoscroll start / stop** or **Click start / stop**.
 4. Tap **Learn**, then press the button or pedal. Controller not here? Type in what it sends instead.
 5. Under **What is it?**, give it a name like "MC8 Switch A", then tap **Done**.
 
@@ -671,11 +671,11 @@ Mappings belong to this device. Use Rig → Rig: export & import to copy them to
 Keywords: midi song select, program change, set position, cc per song, song trigger, backing track app cue, ableton cue
 In Rig → MIDI mapping, there are two ways to open songs from MIDI.
 
-**StageCharts: songs by set position**
+**Cues: songs by set position**
 - Turn on **CCs open songs by set position**. With a set loaded, a run of CCs opens songs 1, 2, 3… of that set. Set **Song 1** (its CC) and **Number of songs**. Your controller or DAW never needs remapping week to week.
 - Or turn on **Program Change n opens song n of the set**.
 
-**StageCharts: songs with their own message**
+**Cues: songs with their own message**
 For a song another app always opens with the same message, such as a backing-track app's cue:
 1. Tap **Give a song its own message…**.
 2. Pick the song, then fire the cue. Any CC, note or Program Change works.
@@ -690,7 +690,7 @@ Go to Rig → When a song opens and tap **Add a rule…**. Choices include:
 - **A fixed CC**.
 - Video switcher rules, such as **Run a macro** or **Put a camera on preview**, once you've added a switcher.
 
-When a song in the loaded set opens, StageCharts sends these in order, about 0.3 seconds later, so flicking past songs sends nothing.
+When a song in the loaded set opens, Cues sends these in order, about 0.3 seconds later, so flicking past songs sends nothing.
 
 In a rule, **When** can be **A song opens** or **The chart goes to a section**. A section rule runs when a pedal, the keyboard or a Playback cue moves to a section whose name starts with the one you type ("Chorus" matches "Chorus 2", not "Pre-Chorus"). Scrolling by hand doesn't run it.
 
@@ -698,15 +698,15 @@ Touch and hold a rule (right-click on the Mac) to send it now. Rules are saved i
 
 ## Connect MIDI over USB, Bluetooth or the network
 Keywords: midi connection, usb midi, network midi, rtp midi, network session, bluetooth midi, audio midi setup, daw, ableton, midi input
-Go to Rig → MIDI ports & routes. **Status**, **Network session** and **Inputs** show what's connected. StageCharts listens to every input.
+Go to Rig → MIDI ports & routes. **Status**, **Network session** and **Inputs** show what's connected. Cues listens to every input.
 
 - **USB MIDI** works as soon as it's plugged in (on iPad and iPhone, with a USB-C cable or camera adapter).
 - **Bluetooth MIDI**: on iPad and iPhone, use **Bluetooth MIDI devices…** here, not iOS Settings. On the Mac, use Audio MIDI Setup → Window → Show MIDI Studio → Bluetooth.
-- **Network**: on the Mac, open Audio MIDI Setup → Window → Show MIDI Network Setup, select StageCharts' session under Directory and click Connect. In your DAW, send to "Network Session 1". On iPad, you can join a computer's session from this page.
+- **Network**: on the Mac, open Audio MIDI Setup → Window → Show MIDI Network Setup, select Cues' session under Directory and click Connect. In your DAW, send to "Network Session 1". On iPad, you can join a computer's session from this page.
 
 **Add route…** passes MIDI from one device to another output, for example a Bluetooth pedal to the network session.
 
-Rig → MIDI monitor shows every message received and what StageCharts did with it.
+Rig → MIDI monitor shows every message received and what Cues did with it.
 
 ## Sync tempo with Ableton Link or MIDI clock
 Keywords: ableton link, link, midi clock, tempo sync, bpm sync, ableton live, daw sync, start stop, clock out
@@ -716,15 +716,15 @@ Go to Settings → Tempo sync.
 
 **MIDI clock** has four modes:
 - **Off**.
-- **Send**: StageCharts is the clock, at the song's BPM. **Start** and **Stop** buttons control the transport; **Send Start when a song is picked** is optional.
+- **Send**: Cues is the clock, at the song's BPM. **Start** and **Stop** buttons control the transport; **Send Start when a song is picked** is optional.
 - **Receive**: shows the tempo of a clock coming in.
-- **Pass through**: forwards incoming clock to StageCharts' outputs.
+- **Pass through**: forwards incoming clock to Cues' outputs.
 
 Use Link or MIDI clock with Ableton, not both.
 
 ## Control a Behringer or Midas mixer
 Keywords: mixer, x32, m32, x air, xr18, mr18, behringer, midas, console, mute, fader, monitor mix, in-ear mix, osc, board
-StageCharts works with Behringer and Midas X32 / M32 and X Air / MR consoles.
+Cues works with Behringer and Midas X32 / M32 and X Air / MR consoles.
 
 1. Go to Rig, tap **Add device…** and choose **Mixer**.
 2. Tap **Find mixers on this network** and **Add** yours, or add it by IP address.
@@ -749,7 +749,7 @@ Check each channel's **Role**. In Plan, the microphone button beside each song i
 
 ## Control an ATEM video switcher
 Keywords: atem, blackmagic, video switcher, camera, cameras, livestream, streaming, program, preview, macro, key, lyrics key, record
-StageCharts works with Blackmagic ATEM switchers.
+Cues works with Blackmagic ATEM switchers.
 
 1. Go to Rig, tap **Add device…** and choose **Video switcher**.
 2. Tap **Find switchers on this network**, or add one by address.
@@ -762,23 +762,23 @@ You can also map MIDI pedals to switcher actions, including a T-bar on an expres
 
 ## Connect ProPresenter
 Keywords: propresenter, lyrics, slides, presentation, renewed vision, stage display, next slide, clear, pro presenter
-StageCharts works with ProPresenter 6, 7 and the current versions (17 and up), on a Mac or Windows PC on the same network.
+Cues works with ProPresenter 6, 7 and the current versions (17 and up), on a Mac or Windows PC on the same network.
 
 1. In ProPresenter, open Settings → Network and turn Network on. Note the address and port.
 2. For ProPresenter 6 and 7.0–7.8, also turn on ProPresenter Remote with Controller and a password.
-3. In StageCharts, go to Rig → **Add device…** → **ProPresenter**, enter the address, port and version (and password if needed), and add it.
+3. In Cues, go to Rig → **Add device…** → **ProPresenter**, enter the address, port and version (and password if needed), and add it.
 
-The Rig → ProPresenter page shows what's on screen, with **Previous**, **Next** and **Clear slide** buttons. StageCharts stays connected and reconnects by itself.
+The Rig → ProPresenter page shows what's on screen, with **Previous**, **Next** and **Clear slide** buttons. Cues stays connected and reconnects by itself.
 
 You can map MIDI controls to **Next slide**, **Previous slide**, **Clear**, a stage message, a look or a macro.
 
-## Keep ProPresenter and StageCharts together
+## Keep ProPresenter and Cues together
 Keywords: propresenter follow, follow propresenter, lead propresenter, lyrics follow, slides follow chart, auto slides, no lyrics operator
-On Rig → ProPresenter, under **ProPresenter and StageCharts**, choose a computer in **Keep together with**, then **Who leads**:
+On Rig → ProPresenter, under **ProPresenter and Cues**, choose a computer in **Keep together with**, then **Who leads**:
 
-**StageCharts follows ProPresenter**: this device opens the song ProPresenter is showing (from the loaded set if it's there). With **Also go to the section on screen**, it moves to that section. Between changes you can scroll freely.
+**Cues follows ProPresenter**: this device opens the song ProPresenter is showing (from the loaded set if it's there). With **Also go to the section on screen**, it moves to that section. Between changes you can scroll freely.
 
-**ProPresenter follows StageCharts**: for services without a lyrics operator. When a song opens, its presentation is made ready without going on screen. Each section a musician moves to with a section pedal, the keys or the buttons goes on screen. Turn this on for one device only.
+**ProPresenter follows Cues**: for services without a lyrics operator. When a song opens, its presentation is made ready without going on screen. Each section a musician moves to with a section pedal, the keys or the buttons goes on screen. Turn this on for one device only.
 
 Songs are matched by title. If a name differs, use **Choose its song…** or **Choose its presentation…** once; every device sharing the library knows it.
 
@@ -790,17 +790,17 @@ To have Playback (or another backing-track app) follow the song you open:
 
 1. Go to Rig, tap **Add device…** and choose **Backing tracks**.
 2. On its page, check the channel and first CC.
-3. In Playback, map those CCs to setlist items 1, 2, 3… in the same order as the StageCharts set.
+3. In Playback, map those CCs to setlist items 1, 2, 3… in the same order as the Cues set.
 
-When a song in the loaded set opens, StageCharts sends one CC per set position (song 1 on the first CC, song 2 on the next, and so on).
+When a song in the loaded set opens, Cues sends one CC per set position (song 1 on the first CC, song 2 on the next, and so on).
 
 In Plan, the set's **Set** menu has a **Rig** section with **Copy for Playback**, which copies the set as text for building the same setlist. On the Mac, **Sync to Playback…** can update an existing Playback setlist. It edits Playback's library directly after making a backup, which MultiTracks doesn't support, and it can't add items.
 
-For a backing track played by StageCharts itself, see "Add a backing track to a song".
+For a backing track played by Cues itself, see "Add a backing track to a song".
 
 ## Make Helix presets for a set
 Keywords: helix, helix native, helix stadium, line 6, presets, snapshots, guitar tone, amp, hlx, hsp, morningstar
-If you play through Helix Native or Helix Stadium Native, StageCharts can work with it.
+If you play through Helix Native or Helix Stadium Native, Cues can work with it.
 
 1. Go to Rig, tap **Add device…** and choose **Helix**. Set it up on its Rig page.
 2. In Plan, open a set's **Set** menu and choose **Helix preset for this set…**. AI designs a preset for the songs in the set, using your API key.
@@ -858,7 +858,7 @@ To make sure a service counts, give its set list a **Service date** (in **Rename
 
 ## Show lyrics on a TV, projector or floor monitor
 Keywords: tv, projector, screen, external display, hdmi, airplay, apple tv, lyrics, audience, room, stage display, second screen, monitor, wedge
-StageCharts can show the song you're on to the room without ProPresenter.
+Cues can show the song you're on to the room without ProPresenter.
 
 On iPad or iPhone, connect the screen with an HDMI or USB-C adapter, or use Screen Mirroring to an Apple TV. Instead of a copy of your iPad, the screen shows the **stage display**. On a Mac, go to **Settings → Stage display (TV)** and choose **Open the stage display window**, drag it to the projector and make it full screen.
 
@@ -877,28 +877,28 @@ A teleprompter's glass shows the screen backwards: turn on **Mirror (for a telep
 
 ## Let bandmates follow on Android, Windows or any browser
 Keywords: android, windows, pc, chromebook, laptop, browser, web, bandmates, share, follow, qr code, without the app, samsung, galaxy
-Bandmates without StageCharts can follow you in a web browser on the same Wi-Fi.
+Bandmates without Cues can follow you in a web browser on the same Wi-Fi.
 
 1. Go to **Settings → Band on the web** and turn on **Let bandmates follow in a web browser**.
 2. They scan the QR code with their camera, or type the address shown. The code in the address keeps strangers out.
 3. Their browser shows the song you're on, in the set's key, scrolling with yours, and moves to each new song.
 
-Each person can choose a capo, text size, dark mode, and chords or words only, and open the set list. They can't change anything. **New code** disconnects everyone. On iPad and iPhone it works while StageCharts is on screen, or while the click, pad or a backing track is playing.
+Each person can choose a capo, text size, dark mode, and chords or words only, and open the set list. They can't change anything. **New code** disconnects everyone. On iPad and iPhone it works while Cues is on screen, or while the click, pad or a backing track is playing.
 
 ## Is it safe to update iPadOS or macOS?
 Keywords: update, ipados, ios, macos, software update, safe, tested, compatible, new version, upgrade, automatic updates, broke after update
-Go to **Settings → iPadOS updates** (on a Mac, **macOS updates**). It shows whether your current system has been checked with StageCharts, and what's known about newer versions. StageCharts reads this list each day, so if a new update causes a problem you'll see a notice at the top of the screen before you install it.
+Go to **Settings → iPadOS updates** (on a Mac, **macOS updates**). It shows whether your current system has been checked with Cues, and what's known about newer versions. Cues reads this list each day, so if a new update causes a problem you'll see a notice at the top of the screen before you install it.
 
 Before you update:
 1. Turn off automatic updates during your busy season (Settings app → General → Software Update → Automatic Updates).
 2. Back up: **Settings → Library & sync → Back up now**.
 3. Update on a quiet day, not right before a service or gig, and open your set once afterwards.
 
-## Add a chart from another app (Share → Add to StageCharts)
+## Add a chart from another app (Share → Add to Cues)
 Keywords: share, share sheet, add to stagecharts, add to onsong, google drive, dropbox, files, mail, safari, pdf, import from another app, open in
-On iPad or iPhone, open the chart in any app (Files, Google Drive, Dropbox, Mail, Safari, Notes), tap **Share**, and choose **Add to StageCharts** in the list of actions. (If you don't see it, tap **Edit Actions** at the bottom of the share sheet and turn it on.)
+On iPad or iPhone, open the chart in any app (Files, Google Drive, Dropbox, Mail, Safari, Notes), tap **Share**, and choose **Add to Cues** in the list of actions. (If you don't see it, tap **Edit Actions** at the bottom of the share sheet and turn it on.)
 
-It takes PDFs, Word and Pages documents, photos, ChordPro files and a chart's text. The chart comes into your library the next time you open StageCharts, which tells you what it added:
+It takes PDFs, Word and Pages documents, photos, ChordPro files and a chart's text. The chart comes into your library the next time you open Cues, which tells you what it added:
 - A SongSelect chord sheet becomes a chart you can transpose.
 - Text or a Word document with the chords over the words becomes a chart you can transpose (the original is kept: **Show original**).
 - Anything else (a lead sheet with notation, a PraiseCharts PDF, a photo) is kept as the original document and shown as it is. **Convert with AI** on the song can make it transposable.
@@ -931,9 +931,9 @@ In **Plan**, open a set's menu (or touch and hold it in the list) and choose **D
 Keywords: search, keywords, filter, two words, tags, theme, upbeat, christmas
 Type several words in the library search, in any order (for example "christmas upbeat"): it finds songs that have all of them in the title, author, the chart's {keywords} or the words of the song.
 
-## Use an AI assistant with your StageCharts library (Mac)
+## Use an AI assistant with your Cues library (Mac)
 Keywords: ai, assistant, mcp, chat, plan a set, connect, rig, midi, rules, desktop
-On a Mac, StageCharts comes with an MCP server, so an AI assistant app that supports MCP can work with your library: find songs, plan a set in good keys, add a chart you paste in, set keys, tempos and song lengths, list what you haven't played lately, and make your CCLI report.
+On a Mac, Cues comes with an MCP server, so an AI assistant app that supports MCP can work with your library: find songs, plan a set in good keys, add a chart you paste in, set keys, tempos and song lengths, list what you haven't played lately, and make your CCLI report.
 
 It can also plan your rig: explain your devices and **When a song opens** rules (and spot two rules fighting over the same message), add or change rules, set each song's Helix snapshot and preset in a set, give a song its own MIDI trigger, and write setup notes for your gear in the **MIDI overview**.
 
@@ -941,7 +941,7 @@ Go to **Settings → AI** for the server's setup. Every change an AI assistant m
 
 ## Let an AI assistant see or control the stage (live control)
 Keywords: live control, ai, assistant, mcp, stage, open song, next song, send midi, mixer, switcher, propresenter, read only, off, safety, service
-**Settings → AI → Live control** decides what an AI assistant can do while StageCharts is open on the Mac:
+**Settings → AI → Live control** decides what an AI assistant can do while Cues is open on the Mac:
 - **Off** (the usual): it can only plan with your library.
 - **Read only**: it can see what's on stage (song, key, section, set, click, pad, track), your MIDI connections, mapping and recent messages, and your mixers, video switchers and ProPresenter.
 - **Full control**: it can also open songs, do what your pedals do (next song, page turns, click, pad, track, autoscroll), go to a section, work your mixer (mutes, faders, sends, scenes), video switchers (program, preview, cut, keys, macros) and ProPresenter (slides, clear, stage messages, looks, macros), and send MIDI to your gear.
@@ -960,9 +960,9 @@ Reports you send appear under **Settings → Feedback → Your reports** with th
 
 Tap a report to read the conversation and reply. Once it's been sorted out to your satisfaction, tap **Close this report**; a closed report can't take more replies, so send a new one if something else comes up. **Remove from this device** takes a closed report off the list (the team keeps it).
 
-Your reports are kept on this device only, so a report sent from your iPad shows on your iPad. StageCharts checks for replies when you open Feedback and when you come back to the app.
+Your reports are kept on this device only, so a report sent from your iPad shows on your iPad. Cues checks for replies when you open Feedback and when you come back to the app.
 
-## Sign in to a StageCharts account
+## Sign in to a Cues account
 Keywords: account, sign in, log in, sign up, create account, apple, email code, plan, team, delete account, sign out
 An account is optional. Every chart, set and piece of stage gear works signed out and offline. Signing in lets you send sets to your band's web page, invite your band or join a team, and keep your plan on every device.
 
@@ -1006,4 +1006,4 @@ Your rig, Helix, console and Planning Center details stay on your device.
 
 Changed the set? Send it again to update the band's copy. To see the sets you've sent, or take one off the website, go to Settings → Account and tap your team.
 
-To send the set as a file that band members open in StageCharts, with practice tracks if you want, use **Send set list…** instead.
+To send the set as a file that band members open in Cues, with practice tracks if you want, use **Send set list…** instead.

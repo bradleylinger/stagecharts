@@ -61,7 +61,7 @@ struct ControlConnectionEditor: View {
             Form {
                 Section {
                     if isNew {
-                        Picker("StageCharts action", selection: $action) {
+                        Picker("Cues action", selection: $action) {
                             ForEach(StageAction.allCases) { Text($0.title).tag($0) }
                         }
                         HStack {
@@ -81,7 +81,7 @@ struct ControlConnectionEditor: View {
                             midi.enter(m, for: .addAction(action))
                         }
                     } else {
-                        LabeledContent("StageCharts action", value: action.title)
+                        LabeledContent("Cues action", value: action.title)
                         LabeledContent("Message", value: trigger.map { "\($0)" } ?? "")
                     }
                 } footer: {

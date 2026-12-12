@@ -209,7 +209,7 @@ extension AccountStore {
         let data = try await call("PUT", "api/v1/teams/\(team)/sets/\(id)", body: body, type: "application/json",
                                   encoding: body == json ? nil : "deflate", timeout: 120)
         guard let summary = try? JSONDecoder().decode(SentSet.self, from: data) else {
-            throw AccountError(message: "The website's answer didn't make sense. Update StageCharts and try again.")
+            throw AccountError(message: "The website's answer didn't make sense. Update Cues and try again.")
         }
         return BandSendResult(set: summary, pdfProblem: pdfProblem, pdfsSent: sent)
     }

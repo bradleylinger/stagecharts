@@ -77,7 +77,7 @@ enum TeamRole {
 extension AccountStore {
     private func decode<T: Decodable>(_ type: T.Type, _ data: Data) throws -> T {
         do { return try JSONDecoder().decode(type, from: data) }
-        catch { throw AccountError(message: "The website's answer didn't make sense. Update StageCharts and try again.") }
+        catch { throw AccountError(message: "The website's answer didn't make sense. Update Cues and try again.") }
     }
     private func body(_ dict: [String: Any]) -> Data? { try? JSONSerialization.data(withJSONObject: dict) }
     private func path(_ s: String) -> String { s.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? s }

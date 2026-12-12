@@ -264,8 +264,8 @@ struct SendSetSheet: View {
                         }
                     } footer: {
                         Text(include
-                             ? "Send it in Messages or Mail (Mail sends big files with Mail Drop), or save it to iCloud Drive or Google Drive and share the link, or AirDrop it. Band members open the file in StageCharts 1.9 or later: the set, charts and tracks go into their library, ready in Practice. Sending the set again later updates their copy."
-                             : "Send it in Messages or Mail, AirDrop it, or save it to iCloud Drive or Google Drive and share the link. Band members open the file in StageCharts and the set goes into their library. Sending the set again later updates their copy.")
+                             ? "Send it in Messages or Mail (Mail sends big files with Mail Drop), or save it to iCloud Drive or Google Drive and share the link, or AirDrop it. Band members open the file in Cues 1.9 or later: the set, charts and tracks go into their library, ready in Practice. Sending the set again later updates their copy."
+                             : "Send it in Messages or Mail, AirDrop it, or save it to iCloud Drive or Google Drive and share the link. Band members open the file in Cues and the set goes into their library. Sending the set again later updates their copy.")
                     }
                 }
             }

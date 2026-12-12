@@ -36,7 +36,7 @@ struct ProPresenterSettingsSections: View {
                     // On one view: on the section it would be attached to every row.
                     .sheet(item: $editing) { c in ProPresenterEditor(computer: c) }
             } footer: {
-                Text("StageCharts stays connected while it's open and reconnects by itself. Connecting doesn't change what's on anyone's screen.")
+                Text("Cues stays connected while it's open and reconnects by itself. Connecting doesn't change what's on anyone's screen.")
             }
             ForEach(store.computers.filter { store.isConnected($0.id) }) { c in
                 ProPresenterNowShowing(computer: c, live: store.live)
@@ -125,13 +125,13 @@ private struct ProPresenterFollowSection: View {
                 if follow.isFollowing { followRows } else { leadRows }
             }
         } header: {
-            Text("ProPresenter and StageCharts")
+            Text("ProPresenter and Cues")
                 .sheet(item: $linking) { t in ProPresenterLinkSheet(presentation: t.presentation) }
                 .sheet(item: $choosing) { t in ProPresenterChooseSheet(songID: t.songID, title: t.title) }
         } footer: {
             Text(follow.isLeading
                  ? "For services without a lyrics operator. When a song opens here, its presentation (found by title, or the one you choose) is made ready in ProPresenter without going on screen; each section a musician moves to with a section pedal, the keys or the buttons goes on screen. Scrolling alone doesn't change slides. Turn this on for one device only, usually the leader's."
-                 : "Off unless turned on, separately on each device. StageCharts following: this device opens the song ProPresenter is showing (from the loaded set if it's there) and moves to the section on screen when it changes; between changes you can scroll freely. Songs are found by title: for a presentation named differently, choose its song once and every device sharing the library knows it. On the band leader's device the band follows too.")
+                 : "Off unless turned on, separately on each device. Cues following: this device opens the song ProPresenter is showing (from the loaded set if it's there) and moves to the section on screen when it changes; between changes you can scroll freely. Songs are found by title: for a presentation named differently, choose its song once and every device sharing the library knows it. On the band leader's device the band follows too.")
         }
     }
 

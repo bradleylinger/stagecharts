@@ -15,10 +15,10 @@ struct MIDIMappingView: View {
     var body: some View {
         let devices = MappedDevice.all
         Section {
-            Text("What each button, pedal and knob on your MIDI controllers does: in StageCharts, on a mixer, a video switcher or ProPresenter. Choose what to control, then press Learn and the control. These belong to this device, so each iPad or Mac answers only the controllers that reach it; Rig → Export takes them to another.")
+            Text("What each button, pedal and knob on your MIDI controllers does: in Cues, on a mixer, a video switcher or ProPresenter. Choose what to control, then press Learn and the control. These belong to this device, so each iPad or Mac answers only the controllers that reach it; Rig → Export takes them to another.")
                 .font(.callout).foregroundStyle(.secondary)
             Menu {
-                Button("StageCharts…", systemImage: "music.note.list") { controlEdit = ControlEdit(action: .pageDown, trigger: nil) }
+                Button("Cues…", systemImage: "music.note.list") { controlEdit = ControlEdit(action: .pageDown, trigger: nil) }
                 let here = devices.filter(\.isSetUpHere)
                 if !here.isEmpty {
                     Section("Mixers, switchers and ProPresenter") {
@@ -100,13 +100,13 @@ struct ControllerSections: View {
                     .compactMap { t, extra in t.map { ($0, extra) } }
                 ForEach(triggers, id: \.0) { t, extra in
                     let name = rig.profile.controlNames[t.nameKey] ?? ""
-                    MappingRow(title: name.isEmpty ? action.title : name, detail: "StageCharts: " + action.title,
+                    MappingRow(title: name.isEmpty ? action.title : name, detail: "Cues: " + action.title,
                                message: t.label(showChannel: omni),
                                edit: { controlEdit = ControlEdit(action: action, trigger: t) },
                                remove: { if extra { midi.mapping.extraBindings[action.rawValue] = nil } else { midi.mapping.bindings[action.rawValue] = nil } })
                 }
             }
-            Button("Map a control to StageCharts…", systemImage: "dot.radiowaves.left.and.right") {
+            Button("Map a control to Cues…", systemImage: "dot.radiowaves.left.and.right") {
                 controlEdit = ControlEdit(action: .pageDown, trigger: nil)
             }
             // On one view: on the section it would be attached to every row.
@@ -116,7 +116,7 @@ struct ControllerSections: View {
                 Button("One CC per action (CC 20–28)") { midi.mapping.bindings = MIDIMapping.ccPreset }
             }
         } header: {
-            Label("StageCharts", systemImage: "music.note.list")
+            Label("Cues", systemImage: "music.note.list")
         } footer: {
             Text("Buttons, pedals and other apps that turn pages, change songs or scroll. Learn: press the button after choosing what it should do, then name it after your controller's switch (e.g. “MC8 Switch A”). Each action takes up to two. "
                  + (omni ? "Listening on all channels: each control keeps the channel it was learned on."
@@ -145,7 +145,7 @@ struct ControllerSections: View {
             }
             Toggle("Program Change n opens song n of the set", isOn: $midi.mapping.programChangeSelectsSong)
         } header: {
-            Text("StageCharts: songs by set position")
+            Text("Cues: songs by set position")
         } footer: {
             let m = midi.mapping
             Text("With a set loaded, CC \(m.setSlotFirstCC)–\(min(127, m.setSlotFirstCC + m.setSlotCount - 1)) open songs 1–\(m.setSlotCount) of that set, so your controller or DAW never needs remapping week to week. These come before songs' own messages below.")
@@ -165,7 +165,7 @@ struct ControllerSections: View {
                 .sheet(item: $typingSong) { file in songTyping(file) }
                 .learnConflictAlert(midi) { if case .song = $0.target { return true }; return false }
         } header: {
-            Text("StageCharts: songs with their own message")
+            Text("Cues: songs with their own message")
         } footer: {
             Text("For a song another app always opens with the same message (e.g. a backing-track app's song cue). Learn: pick the song, then fire the cue. Any CC, note or Program Change works.")
         }

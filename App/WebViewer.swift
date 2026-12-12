@@ -64,7 +64,7 @@ final class WebViewer: ObservableObject {
                         switch state {
                         case .ready: self.port = l?.port?.rawValue
                         case .failed(let e):
-                            self.problem = "The web viewer stopped: \(e.localizedDescription). It starts again when StageCharts comes back to the front."
+                            self.problem = "The web viewer stopped: \(e.localizedDescription). It starts again when Cues comes back to the front."
                             self.port = nil
                             self.listener = nil
                         default: break
@@ -289,9 +289,9 @@ enum WebPages {
     static func codePage(wrong: Bool) -> String {
         """
         <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>StageCharts</title><style>body{font:18px -apple-system,system-ui,sans-serif;background:#111;color:#eee;display:flex;min-height:90vh;align-items:center;justify-content:center}
+        <title>Cues</title><style>body{font:18px -apple-system,system-ui,sans-serif;background:#111;color:#eee;display:flex;min-height:90vh;align-items:center;justify-content:center}
         form{text-align:center}input{font-size:28px;width:6em;text-align:center;padding:8px;border-radius:8px;border:0}button{font-size:20px;padding:10px 24px;margin-top:14px;border-radius:8px;border:0;background:#3b82f6;color:#fff}.bad{color:#f87171}</style></head>
-        <body><form method="get" action="/"><h2>StageCharts</h2><p>Enter the code shown on the band leader's StageCharts<br>(Settings → Band on the web).</p>
+        <body><form method="get" action="/"><h2>Cues</h2><p>Enter the code shown on the band leader's Cues<br>(Settings → Band on the web).</p>
         \(wrong ? "<p class=\"bad\">That code isn't right.</p>" : "")
         <input name="k" inputmode="numeric" autofocus autocomplete="off"><br><button>Follow along</button></form></body></html>
         """
@@ -299,7 +299,7 @@ enum WebPages {
 
     static let viewer = """
     <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>StageCharts</title>
+    <title>Cues</title>
     <style>
     :root{--size:20px}
     body{margin:0;font-family:-apple-system,system-ui,Roboto,sans-serif;background:#fff;color:#111;font-size:var(--size)}
@@ -410,7 +410,7 @@ struct WebViewerSettingsSections: View {
         } header: {
             Text("Band on the web")
         } footer: {
-            Text("For bandmates without StageCharts — Android phones and tablets, Windows laptops, Chromebooks. On the same Wi-Fi, they scan the code above with their camera (or type the address) and see the song you're on, in the set's key, scrolling with yours. Each can choose a capo, text size, dark mode and chords or words only, and see the set list. They can't change anything. Only people with the code can see it; a new code disconnects everyone. On iPad and iPhone it works while StageCharts is on screen (or while the click, pad or a track is playing).")
+            Text("For bandmates without Cues — Android phones and tablets, Windows laptops, Chromebooks. On the same Wi-Fi, they scan the code above with their camera (or type the address) and see the song you're on, in the set's key, scrolling with yours. Each can choose a capo, text size, dark mode and chords or words only, and see the set list. They can't change anything. Only people with the code can see it; a new code disconnects everyone. On iPad and iPhone it works while Cues is on screen (or while the click, pad or a track is playing).")
         }
     }
 

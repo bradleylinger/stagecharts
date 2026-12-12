@@ -134,7 +134,7 @@ extension DeviceProfile.Kind {
         case .backingTracks: return "Backing tracks"
         case .daw: return "DAW or plug-in host"
         case .lights: return "Lights"
-        case .stageCharts: return "StageCharts"
+        case .stageCharts: return "Cues"
         case .other: return "Other"
         }
     }
@@ -162,7 +162,7 @@ struct CustomDeviceView: View {
                 TextField("Name", text: binding.name)
                 Stepper("Channel: \(d.channel)", value: binding.channel, in: 1...16)
                 Picker("MIDI output", selection: binding.output) {
-                    Text("Network session + StageCharts output").tag(String?.none)
+                    Text("Network session + Cues output").tag(String?.none)
                     ForEach(midi.outputs) { o in Text(o.name).tag(String?.some(o.name)) }
                     if let o = d.output, !midi.outputs.contains(where: { $0.name == o }) {
                         Text("\(o) (not connected)").tag(String?.some(o))
@@ -232,7 +232,7 @@ struct CustomDeviceView: View {
                 Button("Export as a device file…", systemImage: "square.and.arrow.up") { exporting = true }
                 Button("Remove \(d.name)", role: .destructive) { rig.removeCustom(id); onRemove() }
             } footer: {
-                Text("A device file (.stagedevice) is this profile on its own, to share with another StageCharts user. Removing the device also removes its rules.")
+                Text("A device file (.stagedevice) is this profile on its own, to share with another Cues user. Removing the device also removes its rules.")
             }
             .sheet(isPresented: $checking) { CheckDeviceView(id: d.id) }
             .sheet(isPresented: $editingProfile) {
@@ -464,7 +464,7 @@ struct CheckDeviceView: View {
             Form {
                 if let d = device {
                     Section {
-                        Text("Press Send for each message and watch \(d.name). It goes out on channel \(d.channel)\(d.output.map { " to \($0)" } ?? " over the network session and the StageCharts output"). Then say whether it did what it says.")
+                        Text("Press Send for each message and watch \(d.name). It goes out on channel \(d.channel)\(d.output.map { " to \($0)" } ?? " over the network session and the Cues output"). Then say whether it did what it says.")
                             .font(.callout).foregroundStyle(.secondary)
                     }
                     Section {

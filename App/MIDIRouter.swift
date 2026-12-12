@@ -221,7 +221,7 @@ struct MIDIRoutesSection: View {
         } header: {
             Text("MIDI routes")
         } footer: {
-            Text("Pass MIDI from a device to another output, like an Ableton MIDI track: e.g. a Bluetooth pedal → Network Session 1 on channel 3, so another iPad or computer receives it. Notes, CCs, program changes and pitch bend are passed; StageCharts still reacts to them too. Don't route an output back into its own input.")
+            Text("Pass MIDI from a device to another output, like an Ableton MIDI track: e.g. a Bluetooth pedal → Network Session 1 on channel 3, so another iPad or computer receives it. Notes, CCs, program changes and pitch bend are passed; Cues still reacts to them too. Don't route an output back into its own input.")
         }
     }
 
@@ -230,7 +230,7 @@ struct MIDIRoutesSection: View {
         if let net = midi.outputs.first(where: { $0.name.contains("Network") }) ?? midi.outputs.first {
             r.destID = net.id; r.destName = Self.plainName(net.name)
         } else {
-            r.destID = MIDIRoute.appsOutput; r.destName = "StageCharts output"
+            r.destID = MIDIRoute.appsOutput; r.destName = "Cues output"
         }
         return r
     }
@@ -266,7 +266,7 @@ struct MIDIRouteEditor: View {
                     TextField("Name", text: $route.destLabel, prompt: Text("e.g. FOH laptop, Ableton"))
                     Picker("Output", selection: $route.destID) {
                         ForEach(outputs) { Text($0.name).tag($0.id) }
-                        Text("StageCharts output (apps on this device)").tag(MIDIRoute.appsOutput)
+                        Text("Cues output (apps on this device)").tag(MIDIRoute.appsOutput)
                         if route.destID != MIDIRoute.appsOutput && !outputs.contains(where: { $0.id == route.destID }) {
                             Text("\(route.destName) (not connected)").tag(route.destID)
                         }
@@ -294,7 +294,7 @@ struct MIDIRouteEditor: View {
                         r.destLabel = r.destLabel.trimmingCharacters(in: .whitespaces)
                         r.sourceName = r.sourceID == 0 ? "Any input"
                             : inputs.first(where: { $0.id == r.sourceID }).map { MIDIRoutesSection.plainName($0.name) } ?? r.sourceName
-                        r.destName = r.destID == MIDIRoute.appsOutput ? "StageCharts output"
+                        r.destName = r.destID == MIDIRoute.appsOutput ? "Cues output"
                             : outputs.first(where: { $0.id == r.destID }).map { MIDIRoutesSection.plainName($0.name) } ?? r.destName
                         onSave(r); dismiss()
                     }

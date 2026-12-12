@@ -410,7 +410,7 @@ final class StemPlayer: ObservableObject {
         var errorDescription: String? {
             switch self {
             case .noMicrophone: return "No microphone is available."
-            case .notAllowed: return "StageCharts isn't allowed to use the microphone. Turn it on in Settings › Privacy › Microphone."
+            case .notAllowed: return "Cues isn't allowed to use the microphone. Turn it on in Settings › Privacy › Microphone."
             }
         }
     }

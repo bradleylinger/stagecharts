@@ -111,7 +111,7 @@ struct MixerLiveDevices: LiveDeviceKind {
         .init(name: "scene", description: "Recall a scene (X32 0–99) or snapshot (X Air 1–64).", params: [("number", "as the console shows it")]),
         .init(name: "snippet", description: "Recall a snippet (X32).", params: [("number", "0–99")]),
         .init(name: "cue", description: "Go to a cue (X32).", params: [("number", "0–99")]),
-        .init(name: "mix_assistant", description: "Start or stop StageCharts' mix assistant on this console.", params: [("on", "true / false")]),
+        .init(name: "mix_assistant", description: "Start or stop Cues' mix assistant on this console.", params: [("on", "true / false")]),
     ]
 
     private func strip(_ text: String, _ m: SavedMixer) throws -> StripID {
@@ -335,7 +335,7 @@ struct MIDILiveDevices: LiveDeviceKind {
         guard let d = custom.first(where: { $0.name == name }) else { throw LiveDeviceError(text: "No MIDI device named “\(name)”.") }
         let id = try LiveDevices.string(a, "input")
         guard let p = d.profile.inputs.first(where: { $0.id == id }) else { throw LiveDeviceError(text: "\(name) has no input “\(id)”.") }
-        guard Self.sendable(p) else { throw LiveDeviceError(text: "“\(p.title)” isn't something StageCharts sends for an AI assistant (no SysEx).") }
+        guard Self.sendable(p) else { throw LiveDeviceError(text: "“\(p.title)” isn't something Cues sends for an AI assistant (no SysEx).") }
         let msgs = d.profile.messages(input: id, n: (a["n"] as? Int) ?? 1, value: (a["value"] as? Int) ?? 127, channel: d.channel, settings: d.settings)
         guard !msgs.isEmpty else { throw LiveDeviceError(text: "That value isn't one \(p.title) takes.") }
         midi.send(msgs, output: d.output, label: "AI assistant → \(name)")

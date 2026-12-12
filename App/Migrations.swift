@@ -174,7 +174,7 @@ struct MigrationSheet: View {
             } else {
                 ProgressView(p.step)
             }
-            Text("Keep StageCharts open until this finishes.").font(.caption).foregroundStyle(.secondary)
+            Text("Keep Cues open until this finishes.").font(.caption).foregroundStyle(.secondary)
             Spacer()
         }
         .padding(32)

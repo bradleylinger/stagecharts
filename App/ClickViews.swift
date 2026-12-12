@@ -250,7 +250,7 @@ struct ClickSettingsSections: View {
             s += " This output has only 2 channels: the click plays on 1–2 until an interface with more outputs is connected."
         }
         #if os(iOS)
-        s += " While the click, pad or a track plays, StageCharts keeps running (and receiving MIDI) with the screen locked or another app in front. It plays alongside other apps' audio rather than stopping it."
+        s += " While the click, pad or a track plays, Cues keeps running (and receiving MIDI) with the screen locked or another app in front. It plays alongside other apps' audio rather than stopping it."
         #endif
         return s
     }

@@ -271,7 +271,7 @@ struct SettingsView: View {
                 // At the end of the list, so it scrolls with it (a bottom inset overlapped the last rows on the Mac
                 // and could sit hidden under the sheet's edge on iPad).
                 if scope == .preferences {
-                Text("StageCharts \(BandSync.appVersion)")
+                Text("Cues \(BandSync.appVersion)")
                     .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                     .frame(maxWidth: .infinity)
                     .padding(.top, 8)
@@ -540,7 +540,7 @@ struct SettingsView: View {
             let d = rigStore.addCustom(p)
             page = Self.devicePage + d.id.uuidString
         } catch {
-            importError = "It isn't a StageCharts device file (\(error.localizedDescription))."
+            importError = "It isn't a Cues device file (\(error.localizedDescription))."
         }
     }
 
@@ -551,7 +551,7 @@ struct SettingsView: View {
                 category = homeCategory
             }
         } footer: {
-            Text("Hides this page and stops StageCharts sending to the \(k.title). Its settings are kept: add it again to bring them back.")
+            Text("Hides this page and stops Cues sending to the \(k.title). Its settings are kept: add it again to bring them back.")
         }
     }
 
@@ -579,7 +579,7 @@ struct SettingsView: View {
         } header: {
             Text("SongSelect")
         } footer: {
-            Text("Download a chord sheet (PDF or ChordPro) and StageCharts imports it: songs you already have are upgraded in place (set lists, keys, capos, notes and MIDI kept), new ones are added. On the Mac it can also watch your downloads folder for files saved from your web browser.")
+            Text("Download a chord sheet (PDF or ChordPro) and Cues imports it: songs you already have are upgraded in place (set lists, keys, capos, notes and MIDI kept), new ones are added. On the Mac it can also watch your downloads folder for files saved from your web browser.")
         }
     }
 
@@ -675,9 +675,9 @@ struct SettingsView: View {
             Text("MIDI connection")
         } footer: {
             #if os(iOS)
-            Text("Join the computer below (or on the Mac: Audio MIDI Setup → Window → Show MIDI Network Setup → select “\(midi.networkSessionName)” under Directory → Connect). In your DAW or plugin host, send to “Network Session 1”. USB MIDI (USB‑C cable or camera adapter) works as soon as it's plugged in. Bluetooth MIDI pedals and adapters: pair them with Bluetooth MIDI devices… (not in iOS Settings). StageCharts listens to every input.")
+            Text("Join the computer below (or on the Mac: Audio MIDI Setup → Window → Show MIDI Network Setup → select “\(midi.networkSessionName)” under Directory → Connect). In your DAW or plugin host, send to “Network Session 1”. USB MIDI (USB‑C cable or camera adapter) works as soon as it's plugged in. Bluetooth MIDI pedals and adapters: pair them with Bluetooth MIDI devices… (not in iOS Settings). Cues listens to every input.")
             #else
-            Text("On the Mac: Audio MIDI Setup → Window → Show MIDI Network Setup → select “\(midi.networkSessionName)” under Directory → Connect. In your DAW or plugin host, send to “Network Session 1”. USB MIDI works as soon as it's plugged in. Bluetooth MIDI: Audio MIDI Setup → Window → Show MIDI Studio → Bluetooth button → Connect. StageCharts listens to every input.")
+            Text("On the Mac: Audio MIDI Setup → Window → Show MIDI Network Setup → select “\(midi.networkSessionName)” under Directory → Connect. In your DAW or plugin host, send to “Network Session 1”. USB MIDI works as soon as it's plugged in. Bluetooth MIDI: Audio MIDI Setup → Window → Show MIDI Studio → Bluetooth button → Connect. Cues listens to every input.")
             #endif
         }
     }
@@ -717,9 +717,9 @@ struct SettingsView: View {
         } footer: {
             switch midi.clockMode {
             case .off: Text("Send, receive or pass through MIDI clock (24 per beat) with Start / Stop.")
-            case .send: Text("StageCharts is the clock: it runs at the BPM of the song on screen and goes out over the network session and the “StageCharts” MIDI output. Set your DAW or backing-track app to follow external sync from that input. Start only goes out when you press Start (or pick a song, if turned on).")
-            case .receive: Text("Shows the tempo and transport of a clock coming in on any MIDI input – e.g. a DAW with Sync turned on for the StageCharts output.")
-            case .passThrough: Text("Clock, Start / Stop and song position coming in on any input are forwarded to StageCharts’ outputs (network session and the “StageCharts” MIDI output), so other gear can follow. Clock from the network session isn't sent back to it.")
+            case .send: Text("Cues is the clock: it runs at the BPM of the song on screen and goes out over the network session and the “Cues” MIDI output. Set your DAW or backing-track app to follow external sync from that input. Start only goes out when you press Start (or pick a song, if turned on).")
+            case .receive: Text("Shows the tempo and transport of a clock coming in on any MIDI input – e.g. a DAW with Sync turned on for the Cues output.")
+            case .passThrough: Text("Clock, Start / Stop and song position coming in on any input are forwarded to Cues’ outputs (network session and the “Cues” MIDI output), so other gear can follow. Clock from the network session isn't sent back to it.")
             }
         }
     }
@@ -740,7 +740,7 @@ struct SettingsView: View {
             }
         } header: {
             HStack {
-                Text("StageCharts actions")
+                Text("Cues actions")
                 Spacer()
                 Button("Clear") { midi.clearLog() }.font(.caption)
             }

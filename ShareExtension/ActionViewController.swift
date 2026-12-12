@@ -12,7 +12,7 @@ final class ActionViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
-        titleLabel.text = "Add to StageCharts"
+        titleLabel.text = "Add to Cues"
         titleLabel.font = .preferredFont(forTextStyle: .title2)
         status.text = "Getting the chart…"
         status.numberOfLines = 0
@@ -59,7 +59,7 @@ final class ActionViewController: UIViewController {
             status.text = "There was no chart to add. Share a PDF, a Word or Pages document, a photo, or a chart's text."
         } else {
             let list = added.map { "“\($0)”" }.joined(separator: ", ")
-            status.text = "\(list) will be in your StageCharts library the next time you open StageCharts."
+            status.text = "\(list) will be in your Cues library the next time you open Cues."
                 + (skipped.isEmpty ? "" : "\n\nNot added: \(skipped.joined(separator: ", ")).")
         }
     }

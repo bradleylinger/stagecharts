@@ -60,7 +60,7 @@ struct SongRulesSection: View {
             Text(title ?? (isAll ? "Rules" : "Sent when a song opens"))
         } footer: {
             Text(isAll
-                 ? "When a song in the loaded set opens, StageCharts sends these, in order, about 0.3 s later (so flicking past songs sends nothing). Rules set to a section run when the chart goes to that section instead. A rule sends nothing when the song has no value for it, e.g. no snapshot. Right-click (or touch and hold) a rule to send it now for the song that's open; the bin deletes it."
+                 ? "When a song in the loaded set opens, Cues sends these, in order, about 0.3 s later (so flicking past songs sends nothing). Rules set to a section run when the chart goes to that section instead. A rule sends nothing when the song has no value for it, e.g. no snapshot. Right-click (or touch and hold) a rule to send it now for the song that's open; the bin deletes it."
                  : "Also listed with every other device's rules on Rig → When a song opens.")
         }
         .sheet(item: $editing) { r in
@@ -338,7 +338,7 @@ struct SongRuleEditor: View {
 
     private var outputPicker: some View {
         Picker("To", selection: $rule.output) {
-            Text("Network session + StageCharts output").tag(String?.none)
+            Text("Network session + Cues output").tag(String?.none)
             ForEach(midi.outputs) { o in Text(o.name).tag(String?.some(o.name)) }
             if let o = rule.output, !midi.outputs.contains(where: { $0.name == o }) {
                 Text("\(o) (not connected)").tag(String?.some(o))
@@ -412,7 +412,7 @@ struct MorningstarSettingsSection: View {
         } header: {
             Text("Which presets show the Helix switches")
         } footer: {
-            Text("The presets on your controller that carry Helix Switches 1–\(MC8Link.namedSwitches). When a song opens, StageCharts names each one after the effect the song's Helix preset put on that switch. Presets not listed here are left alone, so you can keep some for paging, tap tempo or anything else.")
+            Text("The presets on your controller that carry Helix Switches 1–\(MC8Link.namedSwitches). When a song opens, Cues names each one after the effect the song's Helix preset put on that switch. Presets not listed here are left alone, so you can keep some for paging, tap tempo or anything else.")
         }
     }
 
@@ -439,7 +439,7 @@ struct BackingTracksSection: View {
     @ObservedObject private var rig = RigStore.shared
 
     var body: some View {
-        DeviceNumbersSection(kind: .backingTracks, footer: "When a song in the loaded set opens, StageCharts sends CC \(rig.profile.backingTracks.firstCC) + (position − 1) = 127 on channel \(rig.profile.backingTracks.channel): song 1 → CC \(rig.profile.backingTracks.firstCC), song 2 → CC \(rig.profile.backingTracks.firstCC + 1)… In \(rig.profile.backingTracks.name), map those CCs to setlist items 1, 2, 3… in the same order as the StageCharts set. It goes out over the network session and the “StageCharts” output, unless the rule names another output.",
+        DeviceNumbersSection(kind: .backingTracks, footer: "When a song in the loaded set opens, Cues sends CC \(rig.profile.backingTracks.firstCC) + (position − 1) = 127 on channel \(rig.profile.backingTracks.channel): song 1 → CC \(rig.profile.backingTracks.firstCC), song 2 → CC \(rig.profile.backingTracks.firstCC + 1)… In \(rig.profile.backingTracks.name), map those CCs to setlist items 1, 2, 3… in the same order as the Cues set. It goes out over the network session and the “Cues” output, unless the rule names another output.",
                              name: ("App", $rig.profile.backingTracks.name))
         SongRulesSection(device: .backingTracks)
     }
@@ -496,7 +496,7 @@ struct RigSection: View {
             Text("Your rig (devices, their numbers and the song-open rules) is saved in the library as rig.json, so every device sharing the library has it. Export saves it with your MIDI control settings, routes and MIDI map in one file: a backup, or a way to set up another Mac or iPad.")
         }
         .fileExporter(isPresented: $exporting, document: RigDocument(bundle: bundle), contentType: .json,
-                      defaultFilename: "StageCharts rig") { result in
+                      defaultFilename: "Cues rig") { result in
             if case .failure(let e) = result { message = e.localizedDescription } else { message = "Exported." }
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
@@ -515,7 +515,7 @@ struct RigSection: View {
                 }
                 message = "Imported \(b.rig.devices.count) device\(b.rig.devices.count == 1 ? "" : "s") and \(b.rig.rules.count) rule\(b.rig.rules.count == 1 ? "" : "s")."
             } catch {
-                message = "That file isn't a StageCharts rig (\(error.localizedDescription))."
+                message = "That file isn't a Cues rig (\(error.localizedDescription))."
             }
         }
         .confirmationDialog("Start from “\(template?.title ?? "")”?", isPresented: Binding(get: { template != nil }, set: { if !$0 { template = nil } })) {
@@ -558,11 +558,11 @@ struct RigSetupView: View {
                 } header: {
                     Text("What's in your rig?")
                 } footer: {
-                    Text("StageCharts works on its own: charts, set lists and page turns need nothing here. Pick what else you play with and its settings appear under Rig → Devices. You can change this any time.")
+                    Text("Cues works on its own: charts, set lists and page turns need nothing here. Pick what else you play with and its settings appear under Rig → Devices. You can change this any time.")
                 }
             }
             .formStyle(.grouped)
-            .navigationTitle("Welcome to StageCharts")
+            .navigationTitle("Welcome to Cues")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Skip") { rig.finishSetup(with: []); dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {

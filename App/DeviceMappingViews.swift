@@ -154,9 +154,9 @@ struct DeviceMappingsSection: View {
     @ViewBuilder private var footer: some View {
         switch scope {
         case .mixers, .switchers:
-            Text("Buttons, pedals and knobs on any MIDI controller StageCharts listens to. Tap Map a control, choose what it does, tap Learn and press the control. Lock on the panel blocks these. Also listed on Rig → MIDI mapping, with the controls that work StageCharts.")
+            Text("Buttons, pedals and knobs on any MIDI controller Cues listens to. Tap Map a control, choose what it does, tap Learn and press the control. Lock on the panel blocks these. Also listed on Rig → MIDI mapping, with the controls that work Cues.")
         case .proPresenters:
-            Text("Buttons and pedals on any MIDI controller StageCharts listens to: next or previous slide, clear, a stage message, a look or macro. Tap Map a control, choose what it does, tap Learn and press the control. Also listed on Rig → MIDI mapping.")
+            Text("Buttons and pedals on any MIDI controller Cues listens to: next or previous slide, clear, a stage message, a look or macro. Tap Map a control, choose what it does, tap Learn and press the control. Also listed on Rig → MIDI mapping.")
         case .device(let d):
             if !d.isSetUpHere { Text("\(d.name) isn't set up on this device, so these do nothing here. Add it under Devices with the same name.") }
         }

@@ -214,17 +214,17 @@ struct OnSongMigration: MigrationSource {
         group("PDF charts converted to transposable charts", fromPDF + fromSongSelect,
               fromSongSelect.isEmpty ? nil : "\(fromSongSelect.count) came from OnSong's SongSelect integration.")
         group("Kept as the original document", documents,
-              "StageCharts shows these as they are. To transpose one, open it and use Convert with AI.", .note)
+              "Cues shows these as they are. To transpose one, open it and use Convert with AI.", .note)
         group("Already in your library (kept yours)", alreadyHad, nil, .note)
         group("Have an OnSong Flow", flows,
-              "The section order is kept in the chart ({x_flow}); StageCharts plays the chart top to bottom.", .note)
+              "The section order is kept in the chart ({x_flow}); Cues plays the chart top to bottom.", .note)
         group("Missing from the backup", missing, "OnSong listed these, but their chart files weren't in the backup.", .problem)
         group("Couldn't bring in", failed, nil, .problem)
         if skippedItems > 0 {
             r.groups.append(.init(title: "Set list entries skipped", detail: "\(skippedItems) entr\(skippedItems == 1 ? "y" : "ies") pointed at songs deleted in OnSong or that didn't come across.", tone: .note))
         }
         if mediaLinks > 0 {
-            r.groups.append(.init(title: "Linked media", detail: "\(mediaLinks) song\(mediaLinks == 1 ? " has" : "s have") audio or video linked in OnSong. Backups leave media out: add practice tracks in StageCharts.", tone: .note))
+            r.groups.append(.init(title: "Linked media", detail: "\(mediaLinks) song\(mediaLinks == 1 ? " has" : "s have") audio or video linked in OnSong. Backups leave media out: add practice tracks in Cues.", tone: .note))
         }
         return r
     }

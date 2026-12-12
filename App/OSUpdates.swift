@@ -28,7 +28,7 @@ enum CompatStatus: Equatable {
 
     var title: String {
         switch self {
-        case .ok: return "Checked with StageCharts"
+        case .ok: return "Checked with Cues"
         case .issue: return "Known problem"
         case .untested: return "Not checked yet"
         }
@@ -132,11 +132,11 @@ final class OSUpdates: ObservableObject {
         let name = Self.osName, v = Self.currentVersion
         if case .issue(let note) = current {
             let id = "issue-\(v)-\(note ?? "")"
-            if !dismissed.contains(id) { return (id, "\(name) \(v) has a known problem with StageCharts: \(note ?? "see Settings → \(Self.settingsTitle)").") }
+            if !dismissed.contains(id) { return (id, "\(name) \(v) has a known problem with Cues: \(note ?? "see Settings → \(Self.settingsTitle)").") }
         }
         for e in newer where e.status == "issue" {
             let id = "hold-\(e.version)-\(e.note ?? "")"
-            if !dismissed.contains(id) { return (id, "Hold off updating to \(name) \(e.version): \(e.note ?? "it has a known problem with StageCharts").") }
+            if !dismissed.contains(id) { return (id, "Hold off updating to \(name) \(e.version): \(e.note ?? "it has a known problem with Cues").") }
         }
         for n in file?.notices ?? [] where (n.os == nil || n.os == Self.osKey) && !dismissed.contains("notice-" + n.id) {
             return ("notice-" + n.id, n.text)
@@ -144,7 +144,7 @@ final class OSUpdates: ObservableObject {
         if case .untested = current {
             let id = "untested-\(v)"
             if !dismissed.contains(id) {
-                return (id, "StageCharts hasn't been checked on \(name) \(v) yet. If anything misbehaves, see Settings → \(Self.settingsTitle).")
+                return (id, "Cues hasn't been checked on \(name) \(v) yet. If anything misbehaves, see Settings → \(Self.settingsTitle).")
             }
         }
         return nil
@@ -161,7 +161,7 @@ final class OSUpdates: ObservableObject {
     func refresh(force: Bool = false) async {
         if !force, let last = lastChecked, Date().timeIntervalSince(last) < 20 * 3600 { return }
         var req = URLRequest(url: Self.remote, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
-        req.setValue("StageCharts", forHTTPHeaderField: "User-Agent")
+        req.setValue("Cues", forHTTPHeaderField: "User-Agent")
         guard let (data, response) = try? await URLSession.shared.data(for: req),
               (response as? HTTPURLResponse)?.statusCode == 200,
               let fresh = try? JSONDecoder().decode(CompatFile.self, from: data) else { return }
@@ -221,7 +221,7 @@ struct OSUpdateSettingsSections: View {
         } header: {
             Text("Should I update?")
         } footer: {
-            Text("StageCharts checks this list each day, so a warning about a new \(name) can reach you before you update.")
+            Text("Cues checks this list each day, so a warning about a new \(name) can reach you before you update.")
         }
         Section {
             #if os(iOS)
@@ -260,7 +260,7 @@ struct OSUpdateSettingsSections: View {
         case .issue(let note):
             Label(note ?? s.title, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
         case .untested:
-            Label("Not checked with StageCharts yet. It will probably be fine, but if you rely on it every week, wait until it's checked or until others have tried it.", systemImage: "questionmark.circle")
+            Label("Not checked with Cues yet. It will probably be fine, but if you rely on it every week, wait until it's checked or until others have tried it.", systemImage: "questionmark.circle")
                 .foregroundStyle(.secondary)
         }
     }

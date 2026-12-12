@@ -286,7 +286,7 @@ struct AccountSections: View {
             Section {
                 Label("Accounts aren't open yet", systemImage: "person.crop.circle.badge.clock")
             } footer: {
-                Text("Everything in StageCharts works without an account. Accounts will let you send sets to your band's web page and keep your plan on every device.")
+                Text("Everything in Cues works without an account. Accounts will let you send sets to your band's web page and keep your plan on every device.")
             }
         } else if store.signedIn {
             signedIn
@@ -393,7 +393,7 @@ struct SignInSheet: View {
                 if waitedLong {
                     Image(systemName: "wifi.exclamationmark").font(.largeTitle).foregroundStyle(.secondary)
                     Text("Couldn't reach sign-in").font(.headline)
-                    Text("Check the internet connection and try again later. Everything else in StageCharts works without an account.")
+                    Text("Check the internet connection and try again later. Everything else in Cues works without an account.")
                         .multilineTextAlignment(.center).foregroundStyle(.secondary)
                     Button("Close") { dismiss() }.buttonStyle(.borderedProminent)
                 } else {

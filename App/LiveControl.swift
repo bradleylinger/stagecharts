@@ -145,11 +145,11 @@ final class LiveControl: ObservableObject {
     struct LiveError: Error { let text: String }
 
     private func handle(_ tool: String, _ a: [String: Any]) async throws -> String {
-        guard let midi, let library else { throw LiveError(text: "StageCharts is still starting.") }
-        guard mode != .off else { throw LiveError(text: "Live control is off in StageCharts (Settings → AI → Live control).") }
+        guard let midi, let library else { throw LiveError(text: "Cues is still starting.") }
+        guard mode != .off else { throw LiveError(text: "Live control is off in Cues (Settings → AI → Live control).") }
         let changes = ["open_song", "stage_action", "go_to_section", "send_midi", "device_command"]
         if changes.contains(tool) && mode != .full {
-            throw LiveError(text: "StageCharts lets AI assistants look but not change anything (Read only). To allow changes, choose Full control in StageCharts → Settings → AI → Live control.")
+            throw LiveError(text: "Cues lets AI assistants look but not change anything (Read only). To allow changes, choose Full control in Cues → Settings → AI → Live control.")
         }
         switch tool {
         case "stage_status": return stageStatus(midi, library)
@@ -216,7 +216,7 @@ final class LiveControl: ObservableObject {
                 throw LiveError(text: "No output called “\(output)”. Outputs: " + midi.outputs.map(\.name).joined(separator: ", "))
             }
             midi.send(msgs, output: output, label: "AI assistant")
-            return "Sent \(msgs.count) message\(msgs.count == 1 ? "" : "s") to \(output ?? "StageCharts' usual outputs (network session and the StageCharts output)")."
+            return "Sent \(msgs.count) message\(msgs.count == 1 ? "" : "s") to \(output ?? "Cues' usual outputs (network session and the Cues output)")."
         default:
             throw LiveError(text: "Unknown request \(tool).")
         }

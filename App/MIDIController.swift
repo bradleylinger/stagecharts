@@ -210,7 +210,7 @@ final class MIDIController: ObservableObject {
     }
 
     private func start() {
-        var err = MIDIClientCreateWithBlock("StageCharts" as CFString, &client) { [weak self] note in
+        var err = MIDIClientCreateWithBlock("Cues" as CFString, &client) { [weak self] note in
             if note.pointee.messageID == .msgSetupChanged {
                 Task { @MainActor in self?.connectSources() }
             }
@@ -240,15 +240,15 @@ final class MIDIController: ObservableObject {
             let time = Date().timeIntervalSinceReferenceDate
             Task { @MainActor in messages.forEach { self?.handle($0, source: source, at: time) } }
         }
-        err = MIDIInputPortCreateWithProtocol(client, "StageCharts In" as CFString, ._1_0, &inputPort, receive)
+        err = MIDIInputPortCreateWithProtocol(client, "Cues In" as CFString, ._1_0, &inputPort, receive)
         guard err == noErr else { status = "MIDI input failed (error \(err))"; return }
 
         // Virtual destination so apps on the same device (e.g. Ableton on the Mac) can target us directly.
-        MIDIDestinationCreateWithProtocol(client, "StageCharts" as CFString, ._1_0, &destination, receive)
+        MIDIDestinationCreateWithProtocol(client, "Cues" as CFString, ._1_0, &destination, receive)
 
         // Output: a virtual source other apps can listen to, plus the network session.
-        MIDIOutputPortCreate(client, "StageCharts Out" as CFString, &outputPort)
-        MIDISourceCreateWithProtocol(client, "StageCharts" as CFString, ._1_0, &virtualSource)
+        MIDIOutputPortCreate(client, "Cues Out" as CFString, &outputPort)
+        MIDISourceCreateWithProtocol(client, "Cues" as CFString, ._1_0, &virtualSource)
         let (port, source) = (outputPort, virtualSource)
         router.configure(port: port, appsOutput: source)
         MC8Link.shared.configure(port: port)
@@ -611,7 +611,7 @@ final class MIDIController: ObservableObject {
             for a in StageAction.allCases {
                 if mapping.bindings[a.rawValue]?.matches(m, ignoreChannel: follow) == true
                     || mapping.extraBindings[a.rawValue]?.matches(m, ignoreChannel: follow) == true {
-                    uses.append("StageCharts: \(a.title)")
+                    uses.append("Cues: \(a.title)")
                 }
             }
             for (song, t) in songTriggers() where t.matches(m, ignoreChannel: follow) { uses.append("Opens “\(songTitle(song))”") }

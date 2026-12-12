@@ -156,7 +156,7 @@ struct PedalSettingsSections: View {
         } header: {
             Text("Test a pedal")
         } footer: {
-            Text("Press your pedal: this shows what StageCharts received and what it does. Keyboard-style pedals (most page turners) send keys; MIDI pedals send MIDI messages, which you give jobs in Rig → MIDI mapping.")
+            Text("Press your pedal: this shows what Cues received and what it does. Keyboard-style pedals (most page turners) send keys; MIDI pedals send MIDI messages, which you give jobs in Rig → MIDI mapping.")
         }
 
         Section {
@@ -220,7 +220,7 @@ struct PedalSettingsSections: View {
         } header: {
             Text("Bluetooth MIDI pedals")
         } footer: {
-            Text("Pedals you've connected are remembered. If one drops out, StageCharts says so at the top of the screen; with reconnecting on, it looks for the pedal and connects it again when it's back in range (it asks to use Bluetooth the first time).")
+            Text("Pedals you've connected are remembered. If one drops out, Cues says so at the top of the screen; with reconnecting on, it looks for the pedal and connects it again when it's back in range (it asks to use Bluetooth the first time).")
         }
         #endif
     }
@@ -274,7 +274,7 @@ struct PedalTester: View {
                 count += 1
                 got = "the “\(press.characters)” key"
                 key = nil
-                does = "Pedals don't usually send this key; StageCharts doesn't use it."
+                does = "Pedals don't usually send this key; Cues doesn't use it."
             }
             return .handled
         }

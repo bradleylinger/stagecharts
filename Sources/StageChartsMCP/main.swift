@@ -116,7 +116,7 @@ final class Server {
     var tools: [[String: Any]] { Self.libraryTools + Self.rigTools + Self.liveTools }
 
     static let libraryTools: [[String: Any]] = [
-        tool("search_songs", "Find songs in the StageCharts library by title, artist, CCLI number, keyword or words in the lyrics. Returns each song's id (use it with the other tools), the key it's written in and the key it's played in.",
+        tool("search_songs", "Find songs in the Cues library by title, artist, CCLI number, keyword or words in the lyrics. Returns each song's id (use it with the other tools), the key it's written in and the key it's played in.",
              ["query": str("Words to look for; empty lists every song."), "limit": int("Most results (default 25).")], required: []),
         tool("get_song", "A song's chart as ChordPro, with its settings (the key it's played in, capo, tempo, length) and when it was played. Optionally transposed to another key.",
              ["id": str("The song's id from search_songs."), "key": str("Show the chords in this key (e.g. \"A\", \"Bb\", \"F#m\"); default: the key it's played in.")], required: ["id"]),
@@ -370,7 +370,7 @@ final class Server {
         sets.append(set)
         try lib.saveSets(sets)
         return "Made “\(name)” (id \(set["id"]!)) with \(items.count) song\(items.count == 1 ? "" : "s")." + (notes.isEmpty ? "" : " Notes: " + notes.joined(separator: "; "))
-            + " It appears in StageCharts when the app is next brought to the front."
+            + " It appears in Cues when the app is next brought to the front."
     }
 
     func addSong(_ chordpro: String) throws -> String {
@@ -410,7 +410,7 @@ final class Server {
         try backUp("Before an AI assistant changed “\(s.song.title)”")
         all[id] = st
         try lib.saveSettings(all)
-        return "\(s.song.title): " + done.joined(separator: ", ") + ". StageCharts shows it when the app is next brought to the front."
+        return "\(s.song.title): " + done.joined(separator: ", ") + ". Cues shows it when the app is next brought to the front."
     }
 
     func replaceChart(_ id: String, _ chordpro: String) throws -> String {
@@ -460,8 +460,8 @@ while let line = readLine(strippingNewline: true) {
         send(["jsonrpc": "2.0", "id": id, "result": [
             "protocolVersion": params["protocolVersion"] as? String ?? "2025-06-18",
             "capabilities": ["tools": ["listChanged": false]],
-            "serverInfo": ["name": "stagecharts", "version": "1.0"],
-            "instructions": "Tools for the StageCharts library on this Mac: songs (ChordPro charts, keys, tempos), set lists, play history, the CCLI report, and the rig (devices, MIDI rules, per-song MIDI values, MIDI map notes). Find ids with search_songs, list_sets and get_rig first. Changes are backed up first and show in StageCharts when it's next brought to the front. Live tools (stage_status, midi_status, list_devices, and with full control open_song, stage_action, go_to_section, device_command for the mixer, video switchers, ProPresenter and MIDI devices, and send_midi) work only while StageCharts is open with live control turned on in Settings → AI; during a service, check with the person before changing anything live.",
+            "serverInfo": ["name": "cues", "version": "1.0"],
+            "instructions": "Tools for the Cues library on this Mac: songs (ChordPro charts, keys, tempos), set lists, play history, the CCLI report, and the rig (devices, MIDI rules, per-song MIDI values, MIDI map notes). Find ids with search_songs, list_sets and get_rig first. Changes are backed up first and show in Cues when it's next brought to the front. Live tools (stage_status, midi_status, list_devices, and with full control open_song, stage_action, go_to_section, device_command for the mixer, video switchers, ProPresenter and MIDI devices, and send_midi) work only while Cues is open with live control turned on in Settings → AI; during a service, check with the person before changing anything live.",
         ]])
     case "ping":
         send(["jsonrpc": "2.0", "id": id, "result": [:] as [String: Any]])

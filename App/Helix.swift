@@ -608,7 +608,7 @@ enum HelixDesigner {
     (drive gain, a delay or reverb mix, a wah's Pedal): kind "knob", with the setting and the range the knob sweeps \
     (inside its allowed range). A wah needs a knob on its Pedal. Never put a knob on a setting that snapshots change. \
     Use each knob or switch number once; leave them out when nothing is worth controlling. `block` is the block's index.
-    - The request may say StageCharts adds blocks of its own first (the player's volume pedal, a guitar EQ). Don't \
+    - The request may say Cues adds blocks of its own first (the player's volume pedal, a guitar EQ). Don't \
     add those yourself, use at most the positions the request leaves you, and count block indices from your own \
     blocks (the added ones aren't among them).
     - The player may switch between several guitars (listed in the request). A guitar EQ added first matches each \
@@ -751,7 +751,7 @@ enum HelixDesigner {
         if guitarBlock { added.append("a guitar EQ (first, on Knobs 14–16)") }
         if let volumeKnob { added.append("the player's volume pedal (on Knob \(volumeKnob))") }
         if !added.isEmpty {
-            msg += " StageCharts adds " + added.joined(separator: " and ") + " before your blocks."
+            msg += " Cues adds " + added.joined(separator: " and ") + " before your blocks."
         }
         let layout = HelixControls.layout
         if stadium != nil {
@@ -759,7 +759,7 @@ enum HelixDesigner {
             case .oneDSP:
                 msg += " Positions: 12 on one path (\(12 - added.count) left for you). Set secondStart to null."
             case .atAmp:
-                msg += " Positions: Helix Stadium has two paths of 12 positions each. StageCharts puts your blocks before the "
+                msg += " Positions: Helix Stadium has two paths of 12 positions each. Cues puts your blocks before the "
                     + "first amp or preamp on Path 1 (\(12 - added.count) positions there) and the amp and everything after it "
                     + "on Path 2 (12 positions). An amp inside a split takes the whole split to Path 2. With no amp, everything "
                     + "is on Path 1 (a split goes to Path 2). Set secondStart to null."
@@ -775,7 +775,7 @@ enum HelixDesigner {
                 + "pitch effect, and keep the DSP costs on a path under about 90. Use the room for a fuller pedalboard or "
                 + "a second amp when the tones call for it, not to fill positions."
         } else if layout == .atAmp {
-            msg += " Positions: Helix has two DSPs. StageCharts puts your blocks before the first amp or preamp on the "
+            msg += " Positions: Helix has two DSPs. Cues puts your blocks before the first amp or preamp on the "
                 + "first DSP (\(8 - added.count) positions there) and the amp and everything after it on the second (8 "
                 + "positions). An amp inside a split path takes the whole split to the second DSP. With no amp, everything "
                 + "is on the first DSP. Use the room for a fuller pedalboard or a second amp when the tones call for it, not "
@@ -792,11 +792,11 @@ enum HelixDesigner {
         }
         if stadium != nil {
             msg += " Levels: keep amp volumes (ChVol, Level, Output Volume) and cab levels near their defaults"
-                + (HelixBuilder.evenLevels ? " (StageCharts evens out HD2 amps' ChVol afterwards)" : "")
+                + (HelixBuilder.evenLevels ? " (Cues evens out HD2 amps' ChVol afterwards)" : "")
                 + "; make level changes between snapshots with a volume or gain block, not the amp's volume."
         } else {
             msg += HelixBuilder.evenLevels
-            ? " Levels: StageCharts evens out amp channel volumes (ChVol / Ch Vol) and cab levels afterwards, so leave "
+            ? " Levels: Cues evens out amp channel volumes (ChVol / Ch Vol) and cab levels afterwards, so leave "
                 + "those at the examples; make level changes between snapshots with a volume or gain block, not the amp's channel volume."
             : " Levels: keep amp channel volumes near the examples."
         }
@@ -914,7 +914,7 @@ enum HelixBuilder {
         }
         if guitarBlock {
             if catalog.models[guitarModel] != nil {
-                design = design.withBlockFirst(guitarModel, why: "Matches your guitar (set by StageCharts)",
+                design = design.withBlockFirst(guitarModel, why: "Matches your guitar (set by Cues)",
                                                settings: [.init(param: "LowFreq", value: 150), .init(param: "HighFreq", value: 3000),
                                                           .init(param: "LowGain", value: 0), .init(param: "HighGain", value: 0),
                                                           .init(param: "Level", value: 0)],
@@ -1119,7 +1119,7 @@ enum HelixBuilder {
         if let gi = guitarIndex, let bi = newIndex[gi] {
             for g in guitarKnobs {
                 slots[g.knob - 1] = ["@param": "\(ref(bi)).\(g.param)", "@min": -guitarRange, "@max": guitarRange]
-                controlNames.append("Knob \(g.knob): guitar \(g.name) (set by StageCharts for your guitar)")
+                controlNames.append("Knob \(g.knob): guitar \(g.name) (set by Cues for your guitar)")
             }
         }
         let aiKnobs = lastAIKnob(knobs, guitarBlock: guitarIndex != nil)
@@ -1257,7 +1257,7 @@ enum HelixBuilder {
         var meta = data["meta"] as? JSON ?? [:]
         meta["name"] = clean(design.name, max: 16)
         meta["modifieddate"] = Int(Date().timeIntervalSince1970)
-        meta["author"] = "StageCharts"
+        meta["author"] = "Cues"
         data["meta"] = meta
         preset["data"] = data
 
@@ -1293,7 +1293,7 @@ enum HelixBuilder {
     static func clean(_ s: String, max: Int) -> String {
         let allowed = Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_+=!@#$&()?:'\",./ ")
         let t = String(s.filter { allowed.contains($0) }.prefix(max)).trimmingCharacters(in: .whitespaces)
-        return t.isEmpty ? "StageCharts" : t
+        return t.isEmpty ? "Cues" : t
     }
 
     /// Writes the preset into the library's Helix folder; returns the file.

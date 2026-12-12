@@ -192,7 +192,7 @@ final class MixerRemote: ObservableObject {
         midi.mapping = map
         midi.enter(.noteOn(channel: 5, note: 60, velocity: 100), for: .addAction(.nextSong))
         let n = midi.mapping.bindings[StageAction.nextSong.rawValue]
-        log.append(n == MIDITrigger(.note, 60, channel: 5) ? "✓ StageCharts Next song typed: \(n!)" : "✗ StageCharts: \(String(describing: n))")
+        log.append(n == MIDITrigger(.note, 60, channel: 5) ? "✓ Cues Next song typed: \(n!)" : "✗ Cues: \(String(describing: n))")
         midi.enter(.noteOn(channel: 5, note: 60, velocity: 100), for: .mixerButton(a.id))
         log.append(midi.learnConflict.map { "✓ typed a used message: asks (\($0.uses.joined(separator: "; ")))" } ?? "✗ no question")
         midi.resolveConflict(.cancel)

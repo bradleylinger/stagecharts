@@ -103,7 +103,7 @@ enum ChangeSource: String {
         case .planningCenter: return "Set from the key planned in Planning Center"
         case .onSong: return "Brought in from OnSong"
         case .restore: return "Restored from a backup"
-        case .mcp: return "Changed by an AI assistant (through the StageCharts MCP server)"
+        case .mcp: return "Changed by an AI assistant (through the Cues MCP server)"
         }
     }
 }
@@ -680,11 +680,11 @@ final class SongLibrary: ObservableObject {
         let aside = LibraryBackups.keepAside(data, name: name)
         if let backup = LibraryBackups.shared.newestCopy(of: name), use(backup) {
             unreadable.remove(name)
-            lastError = "StageCharts couldn't read \(name) (it may have been damaged or only partly synced), so it used the copy from the latest automatic backup. The unreadable file was kept in \(aside?.lastPathComponent ?? "the backups folder")."
+            lastError = "Cues couldn't read \(name) (it may have been damaged or only partly synced), so it used the copy from the latest automatic backup. The unreadable file was kept in \(aside?.lastPathComponent ?? "the backups folder")."
             return
         }
         unreadable.insert(name)
-        lastError = "StageCharts couldn't read \(name) (it may have been damaged or only partly synced). It hasn't been written over: restore a backup in Settings → Library & sync, or sync again."
+        lastError = "Cues couldn't read \(name) (it may have been damaged or only partly synced). It hasn't been written over: restore a backup in Settings → Library & sync, or sync again."
     }
 
     private func saveSettings() {

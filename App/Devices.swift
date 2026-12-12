@@ -155,7 +155,7 @@ struct RigProfile: Codable, Equatable {
             switch self {
             case .chartsOnly: return "No devices. Turn pages by touch, keyboard, a page-turner pedal or MIDI."
             case .helixMorningstar: return "Helix snapshots and guitar EQ for each song, Morningstar switch names."
-            case .backingTracks: return "Your backing-track app opens the same song as StageCharts."
+            case .backingTracks: return "Your backing-track app opens the same song as Cues."
             }
         }
         var devices: [DeviceKind] {

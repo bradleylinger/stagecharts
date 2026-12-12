@@ -114,7 +114,7 @@ final class MIDIClockEngine: @unchecked Sendable {
             }
         }
         t.qualityOfService = .userInteractive
-        t.name = "StageCharts MIDI clock"
+        t.name = "Cues MIDI clock"
         sendThread = t
         t.start()
     }

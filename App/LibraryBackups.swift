@@ -333,7 +333,7 @@ struct BackupsSection: View {
         } header: {
             Text("Automatic backups")
         } footer: {
-            Text("StageCharts backs up your library each day you use it, and before anything that changes a lot at once: restoring, moving from another app, deleting songs, importing over songs, moving the library, or bringing in changes from your other devices. Backups stay on this device (they aren't synced or shown in Files). Restoring backs up the library first, so a restore can be undone. To get back one song, open it and choose “Why this key?” in its key menu, then Song history.")
+            Text("Cues backs up your library each day you use it, and before anything that changes a lot at once: restoring, moving from another app, deleting songs, importing over songs, moving the library, or bringing in changes from your other devices. Backups stay on this device (they aren't synced or shown in Files). Restoring backs up the library first, so a restore can be undone. To get back one song, open it and choose “Why this key?” in its key menu, then Song history.")
         }
         .onAppear { backups.refresh() }
         .confirmationDialog(restoring.map { "Restore the library from \($0.date.formatted(date: .abbreviated, time: .shortened))?" } ?? "",
@@ -371,7 +371,7 @@ struct KeyExplainerSheet: View {
                     if let k = file.song.key {
                         Text("The chart is written in \(k.description) (its {key: \(k.description)} line).")
                     } else if file.song.source.isTransposable {
-                        Text("The chart doesn't say what key it's in, so StageCharts never guesses one: it shows the chords as they're written.")
+                        Text("The chart doesn't say what key it's in, so Cues never guesses one: it shows the chords as they're written.")
                     } else {
                         Text("This song is kept as its original document, so it's shown exactly as written.")
                     }
@@ -405,7 +405,7 @@ struct KeyExplainerSheet: View {
                 Section {
                     NavigationLink("Song history") { SongHistoryView(file: file) }
                 } footer: {
-                    Text("StageCharts never changes a key on its own. A key changes only when someone picks one (here or on a device sharing this library), when Planning Center's planned key comes in, when a chart is replaced by a better version (the key the band hears stays the same), or when a backup is restored. Song history has the song as it was in each automatic backup.")
+                    Text("Cues never changes a key on its own. A key changes only when someone picks one (here or on a device sharing this library), when Planning Center's planned key comes in, when a chart is replaced by a better version (the key the band hears stays the same), or when a backup is restored. Song history has the song as it was in each automatic backup.")
                 }
             }
             #if os(macOS)
@@ -437,7 +437,7 @@ struct KeyExplainerSheet: View {
         if let stamp {
             Label(stamp.sentence + ".", systemImage: "clock.arrow.circlepath").font(.callout).foregroundStyle(.secondary)
         } else if changed {
-            Text("Changed before StageCharts kept track of who changes keys.").font(.callout).foregroundStyle(.secondary)
+            Text("Changed before Cues kept track of who changes keys.").font(.callout).foregroundStyle(.secondary)
         }
     }
 }

@@ -150,10 +150,10 @@ final class TicketStore: ObservableObject {
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
         let data: Data, response: URLResponse
         do { (data, response) = try await URLSession.shared.data(for: req) }
-        catch { throw FeedbackServiceError(message: "Couldn't reach StageCharts. Check the internet connection and try again.") }
+        catch { throw FeedbackServiceError(message: "Couldn't reach Cues. Check the internet connection and try again.") }
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(code) else {
-            let why = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String ?? "StageCharts answered \(code). Try again later."
+            let why = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String ?? "Cues answered \(code). Try again later."
             throw FeedbackServiceError(message: why)
         }
         return try JSONDecoder().decode(T.self, from: data)
@@ -538,11 +538,11 @@ private struct TicketSheet: View {
 
             if saved.closed {
                 Section {
-                    Label("This report is closed. Thanks for helping make StageCharts better.", systemImage: "checkmark.seal")
+                    Label("This report is closed. Thanks for helping make Cues better.", systemImage: "checkmark.seal")
                         .foregroundStyle(.green)
                     Button("Remove from this device", role: .destructive) { store.forget(receipt); dismiss() }
                 } footer: {
-                    Text("Removing it only takes it off this list; the StageCharts team keeps it. To report something new, send a new report.")
+                    Text("Removing it only takes it off this list; the Cues team keeps it. To report something new, send a new report.")
                 }
             } else {
                 Section {
@@ -586,7 +586,7 @@ private struct MessageBubble: View {
         HStack {
             if mine { Spacer(minLength: 40) }
             VStack(alignment: mine ? .trailing : .leading, spacing: 3) {
-                Text(mine ? "You" : "StageCharts team").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Text(mine ? "You" : "Cues team").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 Text(message.text)
                     .textSelection(.enabled)
                     .padding(.horizontal, 12).padding(.vertical, 8)

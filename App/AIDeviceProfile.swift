@@ -7,7 +7,7 @@ import StageMIDI
 /// stays marked "AI-made, unchecked" until the player runs Check this device.
 enum AIDeviceProfile {
     static let system = """
-    You turn a piece of music gear's MIDI documentation into a device profile for StageCharts, a chord-chart app \
+    You turn a piece of music gear's MIDI documentation into a device profile for Cues, a chord-chart app \
     that sends MIDI to the player's gear when a song opens and names the controls on their MIDI controller.
 
     Report only MIDI messages the gear RECEIVES (inputs) that the documentation states, with the exact numbers \

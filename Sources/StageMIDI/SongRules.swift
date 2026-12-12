@@ -50,7 +50,7 @@ public struct SongRule: Codable, Identifiable, Equatable {
     public var device: String?          // DeviceKind raw value, nil = not tied to a device
     public var action: Action
     public var channel: Int             // 1–16
-    public var output: String?          // a MIDI destination's name; nil = network session + "StageCharts" output
+    public var output: String?          // a MIDI destination's name; nil = network session + "Cues" output
     /// nil: runs when a song opens. Otherwise runs when the chart goes to a section whose name starts with this
     /// ("Chorus" also matches "Chorus 2"), in any song.
     public var section: String?

@@ -43,7 +43,7 @@ struct PlanningCenterSettingsSections: View {
         } header: {
             Text("Account")
         } footer: {
-            Text("Uses your own Planning Center login; StageCharts sees Services (plans, songs and charts) only.")
+            Text("Uses your own Planning Center login; Cues sees Services (plans, songs and charts) only.")
         }
 
         if auth.isSignedIn {
@@ -53,7 +53,7 @@ struct PlanningCenterSettingsSections: View {
                 Toggle("Keep sets in sync", isOn: $keepInSync)
                 Toggle("Send changes back", isOn: $sendChanges)
             } header: {
-                Text("What StageCharts does")
+                Text("What Cues does")
             } footer: {
                 Text("""
                 Import: adds “Import from Planning Center…” to the library menu. Missing charts: songs not in your \

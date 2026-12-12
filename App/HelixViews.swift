@@ -61,7 +61,7 @@ struct HelixSettingsSection: View {
                 Text("Helix")
             } footer: {
                 if isStadium {
-                    Text("StageCharts reads Stadium's model list (with Line 6's descriptions, defaults and limits) from Helix Stadium Native on a Mac and keeps a copy in your library, so an iPad can design presets too. On a Mac with Stadium Native, saved presets also appear in its preset list under StageCharts. Knobs and switches: automation slots are Stadium Native's Knob 1–16 and Switch 1–16, which you MIDI-map in Ableton (as with Helix Native). MIDI CCs in the preset need no mapping and also work on Stadium hardware: Knob n answers CC n, Knobs 14–16 CC 14–16, Switch n CC 48 + n (49–54 for Switches 1–6), on any channel, so remove the matching Ableton mappings to avoid doubling.")
+                    Text("Cues reads Stadium's model list (with Line 6's descriptions, defaults and limits) from Helix Stadium Native on a Mac and keeps a copy in your library, so an iPad can design presets too. On a Mac with Stadium Native, saved presets also appear in its preset list under StageCharts. Knobs and switches: automation slots are Stadium Native's Knob 1–16 and Switch 1–16, which you MIDI-map in Ableton (as with Helix Native). MIDI CCs in the preset need no mapping and also work on Stadium hardware: Knob n answers CC n, Knobs 14–16 CC 14–16, Switch n CC 48 + n (49–54 for Switches 1–6), on any channel, so remove the matching Ableton mappings to avoid doubling.")
                 } else {
                     Text("Helix Stadium Native uses its own preset format and model list; choose it here to make presets for it instead.")
                 }
@@ -84,7 +84,7 @@ struct HelixSettingsSection: View {
             } header: {
                 Text("Your Helix presets")
             } footer: {
-                Text("StageCharts learns which amps and effects your Helix Native has, and every setting they take, from presets you've exported. In Helix Native select presets (or the whole factory setlist) and choose Export, into one folder; .hlx and .hls files both work. Include at least one preset saved by Helix Native. On a Mac with Helix Native installed, StageCharts also reads each setting's real limits from Helix Native itself.")
+                Text("Cues learns which amps and effects your Helix Native has, and every setting they take, from presets you've exported. In Helix Native select presets (or the whole factory setlist) and choose Export, into one folder; .hlx and .hls files both work. Include at least one preset saved by Helix Native. On a Mac with Helix Native installed, Cues also reads each setting's real limits from Helix Native itself.")
             }
             }
 
@@ -122,7 +122,7 @@ struct HelixSettingsSection: View {
             } header: {
                 Text("Live controls")
             } footer: {
-                Text("The automation Knobs and Switches your MIDI controller reaches (in Ableton, MIDI-map them on the Helix device). Give a knob a job and every new preset puts that job on it, e.g. a volume pedal (StageCharts adds the volume block), a drive's gain, a wah, or a delay or reverb mix. AI assigns the other knobs, and the switches, to whatever suits each preset; the preset lists which is which." + (guitarBlock && knobs > 13 ? " Knobs 14–16 are the guitar EQ's." : ""))
+                Text("The automation Knobs and Switches your MIDI controller reaches (in Ableton, MIDI-map them on the Helix device). Give a knob a job and every new preset puts that job on it, e.g. a volume pedal (Cues adds the volume block), a drive's gain, a wah, or a delay or reverb mix. AI assigns the other knobs, and the switches, to whatever suits each preset; the preset lists which is which." + (guitarBlock && knobs > 13 ? " Knobs 14–16 are the guitar EQ's." : ""))
             }
 
             Section {
@@ -136,7 +136,7 @@ struct HelixSettingsSection: View {
             } header: {
                 Text("Levels and layout")
             } footer: {
-                Text("Even out levels brings each amp's channel volume up so its loudest snapshot sits at 0.85 (quieter snapshots stay proportionally quieter; Master is left alone) and puts cabs at +2.5 dB, like hand-built presets. The output level is the preset's main output gain: nudge it until new presets match one of yours. Layout: with both \(isStadium ? "paths" : "DSPs"), AI can split the chain wherever suits each preset, or StageCharts always starts the second at the amp. These apply to presets made from now on.")
+                Text("Even out levels brings each amp's channel volume up so its loudest snapshot sits at 0.85 (quieter snapshots stay proportionally quieter; Master is left alone) and puts cabs at +2.5 dB, like hand-built presets. The output level is the preset's main output gain: nudge it until new presets match one of yours. Layout: with both \(isStadium ? "paths" : "DSPs"), AI can split the chain wherever suits each preset, or Cues always starts the second at the amp. These apply to presets made from now on.")
             }
 
             Section {
@@ -179,7 +179,7 @@ struct HelixSettingsSection: View {
             } header: {
                 Text("Guitars")
             } footer: {
-                Text("AI voices each preset to work across these guitars. With the guitar block on, every new preset starts with a Low/High Shelf EQ whose level, low and high follow Helix Native's Knobs 14, 15 and 16, and StageCharts sets them for the guitar you're playing whenever a song opens (CC 14–16 on the Helix channel). Pick the guitar from a set's menu, or per song in the set list. Click a guitar to tune it by ear. One-time setup in Ableton: MIDI-map Knobs 14, 15 and 16 on the Helix Native device, clicking the matching CC button above for each.")
+                Text("AI voices each preset to work across these guitars. With the guitar block on, every new preset starts with a Low/High Shelf EQ whose level, low and high follow Helix Native's Knobs 14, 15 and 16, and Cues sets them for the guitar you're playing whenever a song opens (CC 14–16 on the Helix channel). Pick the guitar from a set's menu, or per song in the set list. Click a guitar to tune it by ear. One-time setup in Ableton: MIDI-map Knobs 14, 15 and 16 on the Helix Native device, clicking the matching CC button above for each.")
             }
             .sheet(item: $editingGuitar) { g in GuitarEditor(guitar: g) }
             .sheet(isPresented: $showingAbletonGuide) { AbletonSetupGuide() }
@@ -332,7 +332,7 @@ struct HelixPresetView: View {
                     }
                 } else if !isStadium && catalog == nil {
                     Section {
-                        Label("Choose your Helix presets folder in Rig → Helix first, so StageCharts knows which amps and effects you have.",
+                        Label("Choose your Helix presets folder in Rig → Helix first, so Cues knows which amps and effects you have.",
                               systemImage: "exclamationmark.triangle")
                     }
                 }
@@ -483,7 +483,7 @@ struct HelixPresetView: View {
             }
         } footer: {
             Text((isStadium
-                  ? "On a Mac with Helix Stadium Native, StageCharts puts it in Stadium Native's preset list under StageCharts (presets saved on an iPad arrive once the Mac's StageCharts syncs). Elsewhere, share the .hsp into Documents/Line 6/Helix Stadium Native/Presets. "
+                  ? "On a Mac with Helix Stadium Native, Cues puts it in Stadium Native's preset list under StageCharts (presets saved on an iPad arrive once the Mac's Cues syncs). Elsewhere, share the .hsp into Documents/Line 6/Helix Stadium Native/Presets. "
                   : "Then in Helix Native: Import (or drag the .hlx onto the preset list) and pick it. ")
                  + (set == nil ? "" : "Opening a song in this set recalls its snapshot."))
         }
@@ -576,7 +576,7 @@ struct HelixPresetView: View {
                 Button("Read my edits from Stadium Native", systemImage: "arrow.down.doc") { importEdits(from: copy) }
             }
             if h.changedOutside(in: library.helixFolder) {
-                Label("\(h.file) changed after StageCharts saved it.", systemImage: "exclamationmark.triangle")
+                Label("\(h.file) changed after Cues saved it.", systemImage: "exclamationmark.triangle")
                     .font(.callout)
                 Button("Read my edits from it", systemImage: "arrow.down.doc") {
                     importEdits(from: library.helixFolder.appendingPathComponent(h.file))
@@ -856,13 +856,13 @@ struct AbletonSetupGuide: View {
         NavigationStack {
             Form {
                 Section {
-                    step(1, "Ableton → Settings → Link, Tempo & MIDI. Under MIDI Ports, find Input: StageCharts and turn on Track and Remote (and Sync if StageCharts sends the clock).")
+                    step(1, "Ableton → Settings → Link, Tempo & MIDI. Under MIDI Ports, find Input: Cues and turn on Track and Remote (and Sync if Cues sends the clock).")
                     step(2, "Use the Helix Native AU (Audio Units) plug-in on your guitar track.")
-                    step(3, "Add a MIDI track: MIDI From → StageCharts, Monitor → In, MIDI To → your guitar track → Helix Native. This carries StageCharts' messages to Helix Native.")
+                    step(3, "Add a MIDI track: MIDI From → Cues, Monitor → In, MIDI To → your guitar track → Helix Native. This carries Cues' messages to Helix Native.")
                 } header: {
-                    Text("1. Connect StageCharts to Helix Native")
+                    Text("1. Connect Cues to Helix Native")
                 } footer: {
-                    Text("On another device (iPad), StageCharts sends over the network session instead: connect it in Audio MIDI Setup → MIDI Network Setup, and use Network Session 1 in place of StageCharts above.")
+                    Text("On another device (iPad), Cues sends over the network session instead: connect it in Audio MIDI Setup → MIDI Network Setup, and use Network Session 1 in place of Cues above.")
                 }
 
                 Section {
@@ -877,7 +877,7 @@ struct AbletonSetupGuide: View {
                                + (guitarBlock ? "" : " (guitar block turned off)")) { midi.sendHelixCC(k.knob, 64) }
                     }
                 } header: {
-                    Text("2. Map StageCharts' messages (channel \(channel))")
+                    Text("2. Map Cues' messages (channel \(channel))")
                 } footer: {
                     Text("The channel is the Helix Native MIDI channel in Rig → Helix. Each Send button sends that message once (snapshot 1, or the middle value for a guitar knob).")
                 }
@@ -900,8 +900,8 @@ struct AbletonSetupGuide: View {
 
                 Section {
                     step(1, "Open a song in a set that has a Helix preset: Helix Native should change snapshot.")
-                    step(2, "Rig → MIDI monitor shows each message StageCharts sent, e.g. \"→ sent CC 69 = 0 ch \(channel)\".")
-                    step(3, "Nothing happens? Check Remote is on for the StageCharts input, the MIDI track's Monitor is In, and the channel here matches the one you mapped.")
+                    step(2, "Rig → MIDI monitor shows each message Cues sent, e.g. \"→ sent CC 69 = 0 ch \(channel)\".")
+                    step(3, "Nothing happens? Check Remote is on for the Cues input, the MIDI track's Monitor is In, and the channel here matches the one you mapped.")
                 } header: {
                     Text("4. Check it")
                 }

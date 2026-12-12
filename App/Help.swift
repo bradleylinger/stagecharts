@@ -73,8 +73,8 @@ enum HelpLibrary {
         let device = UIDevice.current.userInterfaceIdiom == .pad ? "an iPad" : "an iPhone"
         #endif
         let system = """
-        You answer questions about StageCharts, an app for chord charts, set lists and running a band's gear, using only \
-        the StageCharts help articles below. Use the exact names of screens, buttons and settings from the articles. \
+        You answer questions about Cues, an app for chord charts, set lists and running a band's gear, using only \
+        the Cues help articles below. Use the exact names of screens, buttons and settings from the articles. \
         Answer briefly: a sentence or two, or a few numbered steps. If the articles don't cover the question, say you \
         don't know and name the closest article; never guess at features or settings. Plain text with numbered steps; \
         no headings. Finish with a line "See: " and the titles of the articles you used.
@@ -82,7 +82,7 @@ enum HelpLibrary {
         \(corpus)
         """
         return try await Claude.ask(system: system,
-                                    content: [["type": "text", "text": "I'm using StageCharts on \(device). \(question)"]],
+                                    content: [["type": "text", "text": "I'm using Cues on \(device). \(question)"]],
                                     effort: "low", maxTokens: 1500, model: "claude-sonnet-5-5", cacheSystem: true)
     }
 }

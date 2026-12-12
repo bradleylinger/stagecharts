@@ -151,8 +151,8 @@ struct StadiumCatalog {
         case notInstalled, unreadable
         var errorDescription: String? {
             switch self {
-            case .notInstalled: return "Open StageCharts once on a Mac with Helix Stadium Native installed (and Google Drive sync on), so it can read Stadium's model list."
-            case .unreadable: return "StageCharts couldn't read Helix Stadium Native's model list."
+            case .notInstalled: return "Open Cues once on a Mac with Helix Stadium Native installed (and Google Drive sync on), so it can read Stadium's model list."
+            case .unreadable: return "Cues couldn't read Helix Stadium Native's model list."
             }
         }
     }
@@ -393,7 +393,7 @@ enum StadiumBuilder {
             design = design.withBlockFirst(volumeModel); volumeIndex = 0
         }
         if o.guitarBlock, catalog.models[guitarModel] != nil {
-            design = design.withBlockFirst(guitarModel, why: "Matches your guitar (set by StageCharts)",
+            design = design.withBlockFirst(guitarModel, why: "Matches your guitar (set by Cues)",
                                            settings: [.init(param: "LowShelfFreq", value: 150), .init(param: "HighShelfFreq", value: 3000),
                                                       .init(param: "LowShelfGain", value: 0), .init(param: "HighShelfGain", value: 0),
                                                       .init(param: "Level", value: 0)],
@@ -583,7 +583,7 @@ enum StadiumBuilder {
         func model(_ bi: Int) -> StadiumCatalog.Model? { kept.first { $0.index == bi && place[bi] != nil }?.model }
 
         if let gi = guitarIndex, let m = model(gi) {
-            for g in guitarKnobs { if let p = m.param(g.param) { assign(knob: g.knob, block: gi, param: p, lo: -HelixBuilder.guitarRange, hi: HelixBuilder.guitarRange, note: " — set by StageCharts for your guitar") } }
+            for g in guitarKnobs { if let p = m.param(g.param) { assign(knob: g.knob, block: gi, param: p, lo: -HelixBuilder.guitarRange, hi: HelixBuilder.guitarRange, note: " — set by Cues for your guitar") } }
         }
         let aiKnobs = HelixBuilder.lastAIKnob(o.knobs, guitarBlock: guitarIndex != nil)
         let roles = o.roles.filter { $0.key <= aiKnobs }

@@ -17,6 +17,7 @@ should expect:
 | 403 | Signed in, but not allowed (for example, band trying to send a set) |
 | 404 | Not found, or not on that team |
 | 409 | Conflicts with something else (a purchase that belongs to another account) |
+| 429 | Too much at once (track uploads: 3 GB a person a day) |
 | 413 / 415 | Too big / wrong file type |
 | 503 | Paused by an owner for a while (sending sets, joining teams), or storage not set up |
 
@@ -67,6 +68,7 @@ Invite links are `https://www.usecues.app/join/{code}`. They open the iOS app wh
 | `GET /api/v1/teams/{team}/sets/{set}` | | the set as the band pages show it |
 | `DELETE /api/v1/teams/{team}/sets/{set}` | | takes it off the team |
 | `GET /api/v1/teams/{team}/sets/{set}/files/{sha}` | | a PDF, or `302` to a practice track (signed, 6 hours, seekable) |
+| `GET /api/v1/teams/{team}/sets/{set}/bundle` | | the set as the app imports it: `{format: 1, sentAt, teamId, set, songs: [{fileName, chordPro, tempo?, recordingKey?, partShifts?, notes?, pdf?}]}` (any member) |
 
 The band copy is SetBundle format 1 plus `web: {version: 1, day, items: [...]}`; see `src/lib/sets.ts` for every field.
 Each song item can carry `pdf: {sha256, size}` and `tracks: [{label, kind: "recording"|"part", sha256, size, type,
@@ -95,7 +97,8 @@ Only people who can send sets to some team can upload.
 | --- | --- | --- |
 | `POST /api/v1/purchases/apple` | `{signedTransaction, teamId?}` | `{plan: "leader"\|"church", status: "active"\|"expired"\|"refunded"}` |
 
-Buy with StoreKit's `appAccountToken` set to `user.appAccountToken` from `GET /me`. `signedTransaction` is the
+Free TestFlight and sandbox purchases answer `402` unless an owner turns on "Count App Store test purchases". Only
+subscriptions count. Buy with StoreKit's `appAccountToken` set to `user.appAccountToken` from `GET /me`. `signedTransaction` is the
 transaction's `jwsRepresentation`. A Church team plan goes on `teamId` if the buyer leads that team. Product IDs name the
 plan: any ID with a `leader` or `church` part, like `cues.leader.monthly`.
 

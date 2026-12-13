@@ -94,11 +94,12 @@ async function AccountBody() {
   );
 }
 
-const longDay = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+const longDay = (iso: string) =>
+  new Date(iso).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "America/Chicago" });
 
 /** The plan in a sentence: what it is, where it comes from, and when it renews or ends. */
 function planLine(p: Awaited<ReturnType<typeof account>>["plan"]): string {
-  if (p.source === "beta") return "Leader, free while the beta lasts.";
+  if (p.source === "beta") return p.until ? `Leader, free during the beta, until ${longDay(p.until)}.` : "Leader, free while the beta lasts.";
   if (p.name === "band" && p.source === "team" && p.team) return `Production tools, through ${p.team.name}'s Church team plan.`;
   if (p.name === "band") return "Band, free. Joining teams and reading sets are always free.";
   const name = p.tier === "church" ? "Church team" : "Leader";

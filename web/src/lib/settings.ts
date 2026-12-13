@@ -23,7 +23,10 @@ export const sendSetsChoices: { value: SendSets; label: string }[] = [
 
 type Def =
   | { kind: "switch"; label: string; help: string; default: boolean }
-  | { kind: "choice"; label: string; help: string; default: string; choices: { value: string; label: string }[] };
+  | { kind: "choice"; label: string; help: string; default: string; choices: { value: string; label: string }[] }
+  | { kind: "number"; label: string; help: string; default: number; min: number; max: number }
+  /** A day, YYYY-MM-DD, or "" for none. */
+  | { kind: "date"; label: string; help: string; default: string };
 
 /** Every owner setting: what /admin shows, and what the site does when nobody has changed it. */
 export const ownerDefs = {
@@ -45,6 +48,28 @@ export const ownerDefs = {
     help: "While on, every account can start teams and send sets. Turn off when plans go on sale.",
     default: true,
   },
+  betaEnds: {
+    kind: "date",
+    label: "Beta ends",
+    help: "The beta Leader plan ends at the end of this day, US Central time. Clear it for no end date. The switch above turns the beta off at any time.",
+    default: "2027-01-31",
+  },
+  churchLeaderSeats: {
+    kind: "number",
+    label: "Church team plan: leaders covered",
+    help: "How many of a team's leaders a Church team plan covers, counting from the first to join. Others need their own plan.",
+    default: 3,
+    min: 1,
+    max: 50,
+  },
+  churchProductionSeats: {
+    kind: "number",
+    label: "Church team plan: production members covered",
+    help: "How many of a team's production members get the production tools through a Church team plan, counting from the first to join.",
+    default: 2,
+    min: 0,
+    max: 50,
+  },
   testPurchases: {
     kind: "switch",
     label: "Count App Store test purchases",
@@ -61,13 +86,17 @@ export const ownerDefs = {
 } satisfies Record<string, Def>;
 
 export type OwnerKey = keyof typeof ownerDefs;
-export type OwnerSettings = { [K in OwnerKey]: (typeof ownerDefs)[K]["default"] };
+type Widen<T> = T extends boolean ? boolean : T extends number ? number : T extends string ? string : T;
+export type OwnerSettings = { [K in OwnerKey]: Widen<(typeof ownerDefs)[K]["default"]> };
 
 const defaults = () => Object.fromEntries(Object.entries(ownerDefs).map(([k, d]) => [k, d.default])) as OwnerSettings;
 
 function valid(key: OwnerKey, v: unknown): boolean {
   const d: Def = ownerDefs[key];
-  return d.kind === "switch" ? typeof v === "boolean" : d.choices.some((c) => c.value === v);
+  if (d.kind === "switch") return typeof v === "boolean";
+  if (d.kind === "number") return typeof v === "number" && Number.isInteger(v) && v >= d.min && v <= d.max;
+  if (d.kind === "date") return v === "" || (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)));
+  return d.choices.some((c) => c.value === v);
 }
 
 let cache: { at: number; value: OwnerSettings } | null = null;

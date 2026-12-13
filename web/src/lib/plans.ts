@@ -28,8 +28,17 @@ export type Plan = {
   includes: ("planning" | "production")[];
 };
 
-/** How many of a team's leaders a Church team plan covers. */
-export const churchSeats = 3;
+/** The beta's end, from the owner setting: the end of that day in US Central time (CST, as the beta ends in winter). */
+export function betaEndsAt(day: string): Date | null {
+  return day ? new Date(`${day}T23:59:59.999-06:00`) : null;
+}
+
+/** Whether the beta still gives everyone Leader: the owners' switch is on and its end date hasn't passed. */
+async function betaOpen(): Promise<{ open: boolean; until: Date | null }> {
+  if (!(await ownerSetting("betaLeaderForEveryone"))) return { open: false, until: null };
+  const until = betaEndsAt(await ownerSetting("betaEnds"));
+  return { open: !until || until > new Date(), until };
+}
 
 const live = ["active", "trialing", "past_due"];
 const activeNow = () => and(inArray(entitlements.status, live), or(isNull(entitlements.endsAt), gt(entitlements.endsAt, new Date())));
@@ -47,7 +56,7 @@ export async function planFor(userId: string): Promise<Plan> {
     .orderBy(desc(entitlements.endsAt));
   const best = own.sort((a, b) => rank(b) - rank(a))[0];
 
-  // A Church team plan on a team they lead, if they hold one of its leader seats (the first three leaders).
+  // A Church team plan on a team they lead, if they hold one of its leader seats (the first few leaders; see the owner setting).
   const led = await d
     .select({ teamId: memberships.teamId, name: teams.name })
     .from(memberships)
@@ -86,37 +95,41 @@ export async function planFor(userId: string): Promise<Plan> {
       renews: best.renews === 1,
       includes: best.plan === "church" ? ["planning", "production"] : ["planning"],
     };
-  if (await ownerSetting("betaLeaderForEveryone")) return { name: "leader", source: "beta", includes: ["planning", "production"] };
-  // The production desk of a team with a Church team plan gets the booth's tools, without leading.
-  const desk = await d
+  const beta = await betaOpen();
+  if (beta.open) return { name: "leader", source: "beta", until: beta.until?.toISOString() ?? null, includes: ["planning", "production"] };
+  // The production desk of a team with a Church team plan gets the booth's tools, without leading: the first few
+  // production members, as many as the owners' setting says.
+  const desks = await d
     .select({ teamId: memberships.teamId, name: teams.name, endsAt: entitlements.endsAt, renews: entitlements.renews })
     .from(memberships)
     .innerJoin(teams, eq(teams.id, memberships.teamId))
     .innerJoin(entitlements, eq(entitlements.teamId, memberships.teamId))
-    .where(and(eq(memberships.userId, userId), eq(memberships.role, "production"), eq(entitlements.plan, "church"), activeNow()))
-    .limit(1);
-  if (desk[0])
-    return {
-      name: "band",
-      source: "team",
-      tier: "church",
-      until: desk[0].endsAt?.toISOString() ?? null,
-      renews: desk[0].renews === 1,
-      team: { id: desk[0].teamId, name: desk[0].name },
-      includes: ["production"],
-    };
+    .where(and(eq(memberships.userId, userId), eq(memberships.role, "production"), eq(entitlements.plan, "church"), activeNow()));
+  for (const desk of desks)
+    if (await holdsSeat(desk.teamId, userId, "production"))
+      return {
+        name: "band",
+        source: "team",
+        tier: "church",
+        until: desk.endsAt?.toISOString() ?? null,
+        renews: desk.renews === 1,
+        team: { id: desk.teamId, name: desk.name },
+        includes: ["production"],
+      };
   return { name: "band", source: "free", includes: [] };
 }
 
-/** Whether the person is one of the first `churchSeats` leaders of the team (by when they became a leader on it). */
-async function holdsSeat(teamId: string, userId: string): Promise<boolean> {
-  const leaders = await (await db())
+/** Whether the person holds one of a Church team plan's seats for their role: the first few on the team, by when they joined. */
+async function holdsSeat(teamId: string, userId: string, role: "leader" | "production" = "leader"): Promise<boolean> {
+  const seats = await ownerSetting(role === "leader" ? "churchLeaderSeats" : "churchProductionSeats");
+  if (seats < 1) return false;
+  const holders = await (await db())
     .select({ userId: memberships.userId })
     .from(memberships)
-    .where(and(eq(memberships.teamId, teamId), eq(memberships.role, "leader")))
+    .where(and(eq(memberships.teamId, teamId), eq(memberships.role, role)))
     .orderBy(asc(memberships.createdAt), asc(memberships.userId))
-    .limit(churchSeats);
-  return leaders.some((l) => l.userId === userId);
+    .limit(seats);
+  return holders.some((l) => l.userId === userId);
 }
 
 /** What lets a team receive new sets, for its leaders: its own Church team plan, a leader's plan, or the beta. */
@@ -125,6 +138,8 @@ export type TeamPlanStatus = {
   from: "team" | "leader" | "beta" | "none";
   until?: string | null;
   renews?: boolean;
+  /** For a Church team plan: how many leaders and production members it covers. */
+  seats?: { leaders: number; production: number };
 };
 
 export async function teamPlanStatus(teamId: string): Promise<TeamPlanStatus> {
@@ -135,18 +150,25 @@ export async function teamPlanStatus(teamId: string): Promise<TeamPlanStatus> {
     .where(and(eq(entitlements.teamId, teamId), activeNow()))
     .orderBy(desc(entitlements.endsAt))
     .limit(1);
-  if (own) return { receives: true, from: "team", until: own.endsAt?.toISOString() ?? null, renews: own.renews === 1 };
+  if (own)
+    return {
+      receives: true,
+      from: "team",
+      until: own.endsAt?.toISOString() ?? null,
+      renews: own.renews === 1,
+      seats: { leaders: await ownerSetting("churchLeaderSeats"), production: await ownerSetting("churchProductionSeats") },
+    };
   const leaders = await d
     .select({ userId: memberships.userId })
     .from(memberships)
     .where(and(eq(memberships.teamId, teamId), eq(memberships.role, "leader")));
-  let beta = false;
+  let beta: string | null | undefined;
   for (const l of leaders) {
     const p = await planFor(l.userId);
     if (p.name === "leader" && p.source !== "beta") return { receives: true, from: "leader" };
-    if (p.source === "beta") beta = true;
+    if (p.source === "beta") beta = p.until ?? null;
   }
-  return beta ? { receives: true, from: "beta" } : { receives: false, from: "none" };
+  return beta !== undefined ? { receives: true, from: "beta", until: beta } : { receives: false, from: "none" };
 }
 
 /** Whether the person can lead (start teams, send sets): any paid plan, or the beta. */

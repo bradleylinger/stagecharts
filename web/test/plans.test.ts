@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { account } from "@/lib/account";
-import { endGrant, grantPlan, planFor, planList, recordEntitlement, teamCanReceive, updateEntitlement } from "@/lib/plans";
+import { betaEndsAt, endGrant, grantPlan, planFor, planList, recordEntitlement, teamCanReceive, teamPlanStatus, updateEntitlement } from "@/lib/plans";
 import * as S from "@/lib/sets";
 import { setOwnerSetting } from "@/lib/settings";
 import * as T from "@/lib/teams";
@@ -16,7 +16,7 @@ const later = (days: number) => new Date(Date.now() + days * 86_400_000);
 
 test("the beta gives everyone Leader; without it, Band until a purchase", async () => {
   await people("p1");
-  assert.deepEqual(await planFor("p1"), { name: "leader", source: "beta", includes: ["planning", "production"] });
+  assert.deepEqual(await planFor("p1"), { name: "leader", source: "beta", until: "2027-02-01T05:59:59.999Z", includes: ["planning", "production"] });
 
   await setOwnerSetting("betaLeaderForEveryone", false, "owner");
   assert.deepEqual(await planFor("p1"), { name: "band", source: "free", includes: [] });
@@ -82,6 +82,25 @@ test("a Church team plan covers the team's first three leaders and lets the team
   await T.setRole(id, "c1", "cdesk", "production");
   const desk = await planFor("cdesk"); // the production desk gets the booth's tools
   assert.deepEqual([desk.name, desk.source, desk.includes], ["band", "team", ["production"]]);
+  // The production desk is the first two production members, unless the owners change it; leaders' seats too.
+  await people("cdesk2", "cdesk3");
+  for (const p of ["cdesk2", "cdesk3"]) {
+    await T.joinTeam(team.invite!.code, p);
+    await T.setRole(id, "c1", p, "production");
+  }
+  assert.deepEqual((await planFor("cdesk2")).includes, ["production"]);
+  assert.deepEqual((await planFor("cdesk3")).includes, []);
+  await setOwnerSetting("churchProductionSeats", 3, "owner");
+  assert.deepEqual((await planFor("cdesk3")).includes, ["production"]);
+  await setOwnerSetting("churchProductionSeats", 0, "owner");
+  assert.deepEqual((await planFor("cdesk")).includes, []);
+  await setOwnerSetting("churchProductionSeats", 2, "owner");
+  await setOwnerSetting("churchLeaderSeats", 4, "owner");
+  assert.equal((await planFor("c4")).source, "team");
+  assert.deepEqual((await teamPlanStatus(id)).seats, { leaders: 4, production: 2 });
+  await setOwnerSetting("churchLeaderSeats", 3, "owner");
+  await assert.rejects(setOwnerSetting("churchLeaderSeats", 0, "owner"));
+  await assert.rejects(setOwnerSetting("churchProductionSeats", 2.5, "owner"));
   await S.putSet(id, setId, "c4", sent()); // but any leader can send, because the team has a plan
   assert.ok(await S.bandSet(id, setId, "cband"));
 
@@ -199,7 +218,7 @@ test("storage cleanup only ever picks files no sent set lists, after a week", as
 });
 
 test("leaders see what lets their team receive sets", async () => {
-  const { teamPlanStatus } = await import("@/lib/plans");
+
   await people("ps1", "ps2");
   const team = await T.createTeam("ps1", "Status");
   await T.joinTeam(team.invite!.code, "ps2");
@@ -215,4 +234,17 @@ test("leaders see what lets their team receive sets", async () => {
   assert.equal(s.from, "team");
   assert.equal(s.renews, true);
   await setOwnerSetting("betaLeaderForEveryone", true, "owner");
+});
+
+test("the beta ends at the end of its day, US Central time", async () => {
+  await people("bt");
+  assert.equal(betaEndsAt("2027-01-31")!.toISOString(), "2027-02-01T05:59:59.999Z");
+  await setOwnerSetting("betaEnds", "2020-01-01", "owner"); // passed: no more free Leader
+  assert.deepEqual([(await planFor("bt")).name, (await planFor("bt")).source], ["band", "free"]);
+  await setOwnerSetting("betaEnds", "", "owner"); // no end date
+  assert.deepEqual(await planFor("bt"), { name: "leader", source: "beta", until: null, includes: ["planning", "production"] });
+  await setOwnerSetting("betaEnds", "2999-12-31", "owner");
+  assert.equal((await planFor("bt")).until, "3000-01-01T05:59:59.999Z");
+  await assert.rejects(setOwnerSetting("betaEnds", "soon", "owner"));
+  await setOwnerSetting("betaEnds", "2027-01-31", "owner");
 });

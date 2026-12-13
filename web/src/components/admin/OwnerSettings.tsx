@@ -6,7 +6,9 @@ import { focus } from "@/components/site/SiteChrome";
 
 export type SettingDef =
   | { key: string; kind: "switch"; label: string; help: string; default: boolean }
-  | { key: string; kind: "choice"; label: string; help: string; default: string; choices: { value: string; label: string }[] };
+  | { key: string; kind: "choice"; label: string; help: string; default: string; choices: { value: string; label: string }[] }
+  | { key: string; kind: "number"; label: string; help: string; default: number; min: number; max: number }
+  | { key: string; kind: "date"; label: string; help: string; default: string };
 
 /** The owner settings, each saved as soon as it's changed. */
 export function OwnerSettings({ defs, initial }: { defs: SettingDef[]; initial: Record<string, unknown> }) {
@@ -67,6 +69,8 @@ export function OwnerSettings({ defs, initial }: { defs: SettingDef[]; initial: 
                     <span className="sr-only">{v ? "On" : "Off"}</span>
                   </button>
                 </div>
+              ) : d.kind === "number" || d.kind === "date" ? (
+                <Field def={d} value={v} changed={changed} busy={saving !== null} onSave={(x) => save(d.key, x, d.label)} />
               ) : (
                 <fieldset disabled={saving !== null}>
                   <legend className="text-lg font-bold">
@@ -95,5 +99,71 @@ export function OwnerSettings({ defs, initial }: { defs: SettingDef[]; initial: 
         })}
       </ul>
     </div>
+  );
+}
+
+/** A number or a day, saved with its own button so half-typed values never apply. */
+function Field({
+  def: d,
+  value,
+  changed,
+  busy,
+  onSave,
+}: {
+  def: Extract<SettingDef, { kind: "number" | "date" }>;
+  value: unknown;
+  changed: boolean;
+  busy: boolean;
+  onSave: (v: number | string) => void;
+}) {
+  const shown = String(value ?? "");
+  const [draft, setDraft] = useState(shown);
+  const [was, setWas] = useState(shown);
+  if (shown !== was) {
+    setWas(shown);
+    setDraft(shown);
+  }
+  const next = d.kind === "number" ? Number(draft) : draft;
+  const ok =
+    d.kind === "number"
+      ? draft.trim() !== "" && Number.isInteger(next) && (next as number) >= d.min && (next as number) <= d.max
+      : draft === "" || /^\d{4}-\d{2}-\d{2}$/.test(draft);
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (ok && draft !== shown) onSave(next);
+      }}
+    >
+      <label htmlFor={`f-${d.key}`} className="text-lg font-bold">
+        {d.label}
+        {changed && <span className="ml-2 text-[13px] font-bold text-[#D9480F]">changed from default</span>}
+      </label>
+      <p className="max-w-xl text-[15px] text-[#4A5878]">{d.help}</p>
+      <div className="mt-2 flex flex-wrap items-center gap-3">
+        <input
+          id={`f-${d.key}`}
+          type={d.kind}
+          value={draft}
+          min={d.kind === "number" ? d.min : undefined}
+          max={d.kind === "number" ? d.max : undefined}
+          onChange={(e) => setDraft(e.target.value)}
+          className={`rounded-xl border-2 border-[#13203B]/20 bg-white px-3 py-2 text-[17px] ${d.kind === "number" ? "w-24" : ""} ${focus}`}
+        />
+        <button
+          type="submit"
+          disabled={busy || !ok || draft === shown}
+          className={`rounded-xl bg-[#13203B] px-4 py-2 text-[15px] font-bold text-white disabled:opacity-40 ${focus}`}
+        >
+          Save
+        </button>
+        {d.kind === "number" && (
+          <span className="text-[14px] text-[#4A5878]">
+            {d.min} to {d.max}; default {d.default}
+          </span>
+        )}
+        {d.kind === "date" && <span className="text-[14px] text-[#4A5878]">Default {d.default || "none"}</span>}
+      </div>
+    </form>
   );
 }

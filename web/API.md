@@ -37,7 +37,8 @@ carry on without the site.
 
 - `source`: `beta`, `free`, `stripe`, `apple`, `grant` (given by an owner) or `team` (a Church team plan through a team
   the person leads, or is the production desk of);
-- `tier`: `leader` or `church`; `until` is when it renews or ends (ISO time, or null for no end);
+- `tier`: `leader` or `church`; `until` is when it renews or ends (ISO time, or null for no end). For the beta it is
+  when the beta ends (owners set the day; it ends at the end of that day, US Central time);
 - `team`: `{id, name}` for a team plan;
 - `includes`: `planning` and/or `production`. Check this, not `name`, for the booth's tools: a production member of a
   team with a Church team plan gets `{name: "band", source: "team", tier: "church", includes: ["production"]}`.
@@ -49,7 +50,7 @@ carry on without the site.
 | `GET /api/v1/teams` | | the person's teams |
 | `POST /api/v1/teams` | `{name}` | `201` the new team, led by them (needs a plan: `402`) |
 | `POST /api/v1/teams/mine` | | the person's own team with its invite link, made on first use (`201` made, `200` existed) |
-| `GET /api/v1/teams/{team}` | | `{team, members, settings: {sendSets, sendSetsChosen?}, can: {sendSets, manage}, invite?, plan?}`; `plan` (leaders) is `{receives, from: "team"\|"leader"\|"beta"\|"none", until?, renews?}` |
+| `GET /api/v1/teams/{team}` | | `{team, members, settings: {sendSets, sendSetsChosen?}, can: {sendSets, manage}, invite?, plan?}`; `plan` (leaders) is `{receives, from: "team"\|"leader"\|"beta"\|"none", until?, renews?, seats?}`; `seats` (a Church team plan) is `{leaders, production}`, how many of each it covers |
 | `PATCH /api/v1/teams/{team}` | `{name?, settings?: {sendSets: "leaders"\|"leaders-production"\|null}}` | the team (leaders) |
 | `DELETE /api/v1/teams/{team}` | | deletes it (leaders) |
 | `POST` / `DELETE /api/v1/teams/{team}/invite` | | a new invite link (the old one stops) / turns links off |

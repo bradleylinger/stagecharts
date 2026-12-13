@@ -13,16 +13,34 @@ export type Detail = {
   invite?: { code: string; url: string } | null;
   settings: { sendSets: SendSets; sendSetsChosen?: boolean };
   can: { sendSets: boolean; manage: boolean };
-  plan?: { receives: boolean; from: "team" | "leader" | "beta" | "none"; until?: string | null; renews?: boolean };
+  plan?: {
+    receives: boolean;
+    from: "team" | "leader" | "beta" | "none";
+    until?: string | null;
+    renews?: boolean;
+    seats?: { leaders: number; production: number };
+  };
 };
 
-const longDay = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+const longDay = (iso: string) =>
+  new Date(iso).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "America/Chicago" });
+
+const count = (n: number, one: string, many: string) => `${n === 1 ? "first" : `first ${n}`} ${n === 1 ? one : many}`;
+
+/** Who the Church team plan covers, in a sentence. */
+function seatText(s?: { leaders: number; production: number }): string {
+  if (!s) return "";
+  const leaders = count(s.leaders, "leader", "leaders");
+  return s.production > 0
+    ? ` It covers the ${leaders} and the ${count(s.production, "production member", "production members")} to join.`
+    : ` It covers the ${leaders} to join.`;
+}
 
 /** For leaders: what lets the team receive new sets. Sets already sent stay readable whatever this says. */
 function planText(p: NonNullable<Detail["plan"]>): string {
-  if (p.from === "team") return `This team has the Church team plan${p.until ? `, which ${p.renews ? "renews" : "ends"} ${longDay(p.until)}` : ""}. Its first three leaders get the plan, too.`;
+  if (p.from === "team") return `This team has the Church team plan${p.until ? `, which ${p.renews ? "renews" : "ends"} ${longDay(p.until)}` : ""}.${seatText(p.seats)}`;
   if (p.from === "leader") return "A leader of this team has a Leader plan, so the team can receive new sets.";
-  if (p.from === "beta") return "Free during the beta: this team can receive new sets.";
+  if (p.from === "beta") return `Free during the beta${p.until ? `, until ${longDay(p.until)}` : ""}: this team can receive new sets.`;
   return "No leader here has a plan, so sending new sets is paused. Everything already sent stays on the band's page.";
 }
 type SendSets = "leaders" | "leaders-production";

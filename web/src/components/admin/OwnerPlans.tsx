@@ -97,7 +97,7 @@ export function OwnerPlans({ rows }: { rows: PlanRow[] }) {
           <button disabled={busy} className={`rounded-full bg-[#13203B] px-5 py-2.5 text-[15px] font-bold text-white hover:bg-[#1f2f52] disabled:opacity-60 ${focus}`}>
             Give plan
           </button>
-          <p className="mt-2 text-[14px] text-[#4A5878]">A team can get the Church team plan; its first three leaders have it.</p>
+          <p className="mt-2 text-[14px] text-[#4A5878]">A team can get the Church team plan; its first leaders and production members have it, as many as the settings above say.</p>
         </div>
       </form>
       <p role="status" className="mt-3 min-h-6 text-[15px] font-bold text-[#2F6B3A]">

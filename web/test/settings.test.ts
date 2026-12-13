@@ -13,7 +13,16 @@ const fixture = JSON.parse(readFileSync(path.join(__dirname, "fixtures/set.json"
 const sent = () => structuredClone(fixture);
 
 test("owner settings: code defaults, changes, and back to default", async () => {
-  assert.deepEqual(await ownerSettings(), { sendingSets: true, joiningTeams: true, betaLeaderForEveryone: true, testPurchases: false, teamSendSets: "leaders" });
+  assert.deepEqual(await ownerSettings(), {
+    sendingSets: true,
+    joiningTeams: true,
+    betaLeaderForEveryone: true,
+    betaEnds: "2027-01-31",
+    churchLeaderSeats: 3,
+    churchProductionSeats: 2,
+    testPurchases: false,
+    teamSendSets: "leaders",
+  });
   await setOwnerSetting("teamSendSets", "leaders-production", "owner");
   assert.equal((await ownerSettings()).teamSendSets, "leaders-production");
   await setOwnerSetting("teamSendSets", "leaders", "owner");
@@ -92,5 +101,5 @@ test("owner switches pause sending, joining and starting teams", async () => {
   await refused(T.createTeam("newbie", "Mine"), 402);
   assert.deepEqual((await account("newbie")).plan, { name: "band", source: "free", includes: [] });
   await setOwnerSetting("betaLeaderForEveryone", true, "owner");
-  assert.deepEqual((await account("newbie")).plan, { name: "leader", source: "beta", includes: ["planning", "production"] });
+  assert.deepEqual((await account("newbie")).plan, { name: "leader", source: "beta", until: "2027-02-01T05:59:59.999Z", includes: ["planning", "production"] });
 });

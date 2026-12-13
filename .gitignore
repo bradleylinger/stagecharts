@@ -15,3 +15,5 @@ Vendor/LinkKit/
 .env.*.local
 # Coverage output
 default.profraw
+# NDI SDK (headers and the iOS library): licensed separately by Vizrt NDI AB. Get it with tools/fetch-ndi.sh.
+Vendor/NDI/

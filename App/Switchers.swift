@@ -124,6 +124,17 @@ final class SwitcherStore: ObservableObject {
 
     // MARK: Connection
 
+    /// Ending the stream from here (a button, rule or footswitch) is on purpose: the stream monitor doesn't alert.
+    private func noteStreamEnding(_ id: UUID, _ commands: [ATEMCommand]) {
+        if commands.contains(ATEMCommands.streaming(false)) { StreamMonitor.shared.endingOnPurpose(id) }
+    }
+
+    /// Asks for the stream's time on air. Only reads, so it's allowed while the panel is locked.
+    func requestStreamDuration(_ id: UUID) {
+        guard isConnected(id) else { return }
+        clients[id]?.send([ATEMCommands.requestStreamDuration])
+    }
+
     func panelOpened() {
         openPanels += 1
         idleDisconnect?.cancel()
@@ -190,6 +201,7 @@ final class SwitcherStore: ObservableObject {
     /// Sends to one switcher unless the panel is locked.
     func send(_ id: UUID, _ commands: [ATEMCommand]) {
         guard !locked, isConnected(id) else { return }
+        noteStreamEnding(id, commands)
         clients[id]?.send(commands)
     }
 
@@ -255,6 +267,7 @@ final class SwitcherStore: ObservableObject {
         guard let st = states[id] else { return }
         let commands = Self.commands(for: action, state: st, value: value)
         if commands.isEmpty { return note("\(label): nothing to do (already so)") }
+        noteStreamEnding(id, commands)
         clients[id]?.send(commands)
         // A pedal sends a stream of values: note it once, not every step.
         if case .tBar = action, recent.first?.hasSuffix(action.summary) == true { return }

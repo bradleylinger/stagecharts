@@ -42,7 +42,7 @@ enum DeviceRole: String, CaseIterable, Identifiable {
         switch self {
         case .lead: return "Set lists, charts, your rig and the production tools: everything."
         case .band: return "Charts and set lists, following the leader's song changes and page turns."
-        case .production: return "The mixer, mix assistant and video switchers, for front of house or the stream desk."
+        case .production: return "The mixer, mix assistant, video switchers and stream health, for front of house or the stream desk."
         }
     }
     var icon: String {
@@ -402,12 +402,13 @@ struct RoleChooser: View {
 // MARK: - Production
 
 enum ProductionPage: String, CaseIterable, Identifiable {
-    case mixer, switchers, assistant, setup
+    case mixer, switchers, stream, assistant, setup
     var id: String { rawValue }
     var title: String {
         switch self {
         case .mixer: return "Mixer"
         case .switchers: return "Switchers"
+        case .stream: return "Stream"
         case .assistant: return "Mix assistant"
         case .setup: return "Setup"
         }
@@ -416,6 +417,7 @@ enum ProductionPage: String, CaseIterable, Identifiable {
         switch self {
         case .mixer: return "slider.vertical.3"
         case .switchers: return "rectangle.on.rectangle"
+        case .stream: return "dot.radiowaves.left.and.right"
         case .assistant: return "wand.and.stars"
         case .setup: return "gearshape.2"
         }
@@ -438,7 +440,7 @@ struct ProductionView: View {
                 .navigationTitle(page.title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    if showsWorkspaceButton { ToolbarItem(placement: .principal) { tabs(icons: false).frame(width: 480) } }
+                    if showsWorkspaceButton { ToolbarItem(placement: .principal) { tabs(icons: false).frame(width: 560) } }
                 }
                 .workspaceButton()
         }
@@ -469,6 +471,7 @@ struct ProductionView: View {
             switch page {
             case .mixer: MixerPanel(showsDone: false)
             case .switchers: SwitcherPanel(showsDone: false)
+            case .stream: StreamMonitorView()
             case .assistant: StreamAssistantView(showsDone: false)
             case .setup: setup
             }

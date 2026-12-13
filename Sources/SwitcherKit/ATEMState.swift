@@ -69,6 +69,12 @@ public struct ATEMState: Equatable, Sendable {
     /// nil: this switcher can't stream (it never reported a streaming state).
     public var streaming: Streaming?
     public var streamingError = false
+    /// While streaming: the encoder's bitrate in bits per second and how full its upload buffer is, in percent
+    /// ("SRSS", sent about once a second). A filling buffer means the internet can't keep up.
+    public var streamBitrate: Int?
+    public var streamCacheUsed: Int?
+    /// Time on air in seconds ("SRST", the answer to `ATEMCommands.requestStreamDuration`).
+    public var streamDuration: Int?
     public var recording: Recording?
     public var recordingProblem: String?
     /// The full state has arrived.
@@ -152,6 +158,12 @@ public struct ATEMState: Equatable, Sendable {
             else if raw & (1 << 1) != 0 { streaming = .connecting }
             else { streaming = .idle }
             streamingError = raw & (1 << 4 | 1 << 15) != 0
+            if streaming == .idle { streamBitrate = nil; streamCacheUsed = nil; streamDuration = nil }
+        case "SRSS":
+            streamBitrate = Int(b.u32(0))
+            streamCacheUsed = Int(b.u16(4))
+        case "SRST":
+            streamDuration = Int(b.u8(0)) * 3600 + Int(b.u8(1)) * 60 + Int(b.u8(2))
         case "RTMS":
             let raw = b.u16(0)
             if raw & (1 << 7) != 0 { recording = .stopping }

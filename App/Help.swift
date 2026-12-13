@@ -132,6 +132,7 @@ struct HelpSections: View {
             }
         }
         .sheet(item: $reading) { a in HelpArticleSheet(article: a) }
+        AboutSection()
     }
 
     private static func snippet(_ body: String) -> String {
@@ -170,5 +171,33 @@ struct HelpArticleSheet: View {
         #if os(macOS)
         .frame(minWidth: 520, minHeight: 420)
         #endif
+    }
+}
+
+
+/// Settings → Help, at the end: the version and third-party notices.
+struct AboutSection: View {
+    private var version: String {
+        let i = Bundle.main.infoDictionary
+        return "\(i?["CFBundleShortVersionString"] as? String ?? "?") (\(i?["CFBundleVersion"] as? String ?? "?"))"
+    }
+
+    var body: some View {
+        Section {
+            LabeledContent("Version", value: version)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Cues is free software under the GNU General Public License, version 2 or later.")
+                Text("Ableton Link: Copyright Ableton AG, GPL-2.0-or-later (Mac); LinkKit, licensed by Ableton (iPhone and iPad).")
+                Text("NDI® video uses the NDI® SDK, Copyright Vizrt NDI AB. NDI® is a registered trademark of Vizrt NDI AB.")
+                HStack(spacing: 12) {
+                    Link("ndi.video", destination: NDI.homeURL)
+                    Link("Licence and terms", destination: URL(string: "https://github.com/bradleylinger/stagecharts/blob/main/EULA.md")!)
+                }
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        } header: {
+            Text("About Cues")
+        }
     }
 }

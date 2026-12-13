@@ -26,9 +26,9 @@ targets:
       properties:
         ITSAppUsesNonExemptEncryption: false
         NSBluetoothAlwaysUsageDescription: Cues uses Bluetooth to connect to Bluetooth MIDI pedals and controllers that change songs and pages.
-        NSCameraUsageDescription: Cues uses the camera to scan paper chord charts so they can be converted into transposable charts.
+        NSCameraUsageDescription: Cues uses the camera to scan paper chord charts so they can be converted into transposable charts, and shows your video switcher's USB program output on the Stream page.
         NSMicrophoneUsageDescription: Cues listens to your mixer's USB channels so the mix assistant can balance the mix, and, if you turn on the room limit, to a microphone to measure how loud the room is. In Practice, it records the parts you choose to record; they're kept with the song in your library.
-        NSLocalNetworkUsageDescription: Cues uses the local network to receive MIDI from your computer, to control your digital mixer, and to share set lists and song changes with your band's iPads.
+        NSLocalNetworkUsageDescription: Cues uses the local network to receive MIDI from your computer, to control your digital mixer and video switcher, to show NDI video on the Stream page, and to share set lists and song changes with your band's iPads.
         # Public OAuth app at api.planningcenteronline.com/oauth/applications (client ID only; not a secret).
         StageChartsPlanningCenterClientID: ab8f39a470eecff36bf5d02648200b12b8c2b55db6819d1293a7769eb058f9e2
         StageChartsGoogleClientID: 647215029653-gkhrq68kcvtkqu768atsmf1bvt3p3enj.apps.googleusercontent.com
@@ -52,7 +52,7 @@ targets:
               - UISceneConfigurationName: Stage display
                 UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).StageDisplaySceneDelegate
         NSBonjourServices:
-          [_apple-midi._udp, _stagecharts._tcp, _stagecharts._udp]
+          [_apple-midi._udp, _stagecharts._tcp, _stagecharts._udp, _ndi._tcp]
         UTExportedTypeDeclarations:
           - UTTypeIdentifier: com.bradlinger.stagecharts.set
             UTTypeDescription: Cues Set List
@@ -134,8 +134,14 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_VERSION: "5.0"
         SWIFT_OBJC_BRIDGING_HEADER: App/StageCharts-Bridging-Header.h
-        "HEADER_SEARCH_PATHS[sdk=iphoneos*]": "$(inherited) $(PROJECT_DIR)/Vendor/LinkKit/LinkKit.xcframework/ios-arm64/Headers"
-        "HEADER_SEARCH_PATHS[sdk=iphonesimulator*]": "$(inherited) $(PROJECT_DIR)/Vendor/LinkKit/LinkKit.xcframework/ios-arm64_x86_64-simulator/Headers"
+        "HEADER_SEARCH_PATHS[sdk=iphoneos*]": "$(inherited) $(PROJECT_DIR)/Vendor/LinkKit/LinkKit.xcframework/ios-arm64/Headers $(PROJECT_DIR)/Vendor/NDI/include"
+        "HEADER_SEARCH_PATHS[sdk=iphonesimulator*]": "$(inherited) $(PROJECT_DIR)/Vendor/LinkKit/LinkKit.xcframework/ios-arm64_x86_64-simulator/Headers $(PROJECT_DIR)/Vendor/NDI/include"
+        "HEADER_SEARCH_PATHS[sdk=macosx*]": "$(inherited) $(PROJECT_DIR)/Vendor/NDI/include"
+        # NDI® on iPhone/iPad: the static library (tools/fetch-ndi.sh; never committed) is linked into device builds
+        # only, since it has no Apple-silicon simulator slice. LICENSE has the linking permission; the App Store
+        # licence agreement (EULA.md) carries NDI's required terms.
+        "SWIFT_ACTIVE_COMPILATION_CONDITIONS[sdk=iphoneos*]": "$(inherited) NDI_IOS"
+        "OTHER_LDFLAGS[sdk=iphoneos*]": "$(inherited) $(PROJECT_DIR)/Vendor/NDI/lib/iOS/libndi_ios.a -lc++ -framework Accelerate -framework VideoToolbox -framework CoreMedia -framework CoreVideo -framework AudioToolbox"
         CODE_SIGN_STYLE: Automatic
         "CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]": App/StageCharts-iOS.entitlements
         "CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]": App/StageCharts-iOSSim.entitlements

@@ -4,3 +4,8 @@
 #import "ABLLink.h"
 #import "ABLLinkSettingsViewController.h"
 #endif
+
+// NDI® SDK headers (tools/fetch-ndi.sh, not in the repo). NDI® is a registered trademark of Vizrt NDI AB.
+#if __has_include("Processing.NDI.Lib.h")
+#include "Processing.NDI.Lib.h"
+#endif

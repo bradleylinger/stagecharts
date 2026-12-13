@@ -177,6 +177,8 @@ public enum ATEMCommands {
 
     /// Starts or stops the built-in stream (ATEM Mini Pro and newer).
     public static func streaming(_ on: Bool) -> ATEMCommand { ATEMCommand("StrR", [on ? 1 : 0, 0, 0, 0]) }
+    /// Asks for the stream's time on air (answered with "SRST"). Only reads; changes nothing.
+    public static let requestStreamDuration = ATEMCommand("SRDR", [])
     /// Starts or stops recording to USB disk.
     public static func recording(_ on: Bool) -> ATEMCommand { ATEMCommand("RcTM", [on ? 1 : 0, 0, 0, 0]) }
 

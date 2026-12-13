@@ -760,6 +760,25 @@ To switch automatically, add rules in Rig → When a song opens, such as **Run a
 
 You can also map MIDI pedals to switcher actions, including a T-bar on an expression pedal, on the switcher's Rig page.
 
+## Watch the stream's health
+Keywords: stream, livestream, streaming, monitor, bitrate, buffer, dropped, internet, upload, on air, stream health, alert, atem mini pro, program video, usb, capture card, youtube, facebook, viewers, ndi, propresenter ndi, obs
+Production → **Stream** shows whether each ATEM that streams by itself (ATEM Mini Pro and newer) is live, how long it's been on air, its bitrate with the last ten minutes as a graph, and how full its upload buffer is.
+
+Cues tells you when:
+- **The stream ended** and nobody ended it in Cues.
+- **Contact with the switcher was lost** while it was live.
+- **The switcher reports a streaming problem.**
+- **The stream's quality dropped:** the bitrate fell under half its usual for a few seconds.
+- **The upload is falling behind:** the buffer is filling because the internet can't keep up.
+
+Turn on **Play a sound for alerts** to hear them too. The Stream page only watches: start and end the stream from **Switchers**.
+
+**Program video:** connect the switcher's USB-C port (on an ATEM Mini, that's its program output) or a USB capture card fed from its HDMI out to this Mac or iPad (iPadOS 17 or later), then choose it under **Program video**. The picture has almost no delay.
+
+**NDI® video:** choose an NDI source, like ProPresenter's NDI output, OBS or an NDI camera, under **NDI video**. It uses NDI's low-bandwidth preview, which is plenty for a monitor; turn on **Full quality** for the full picture (it uses much more of the network). On a Mac, install the free NDI runtime from the link on that page the first time. On iPhone and iPad it's built in; allow Cues to use the local network when asked. NDI® is a registered trademark of Vizrt NDI AB (ndi.video).
+
+**What viewers see:** paste the link viewers use, like your YouTube channel's live page (youtube.com/@yourchurch/live), and turn it on to watch and hear the live stream as viewers get it, usually 10 to 30 seconds behind.
+
 ## Connect ProPresenter
 Keywords: propresenter, lyrics, slides, presentation, renewed vision, stage display, next slide, clear, pro presenter
 Cues works with ProPresenter 6, 7 and the current versions (17 and up), on a Mac or Windows PC on the same network.

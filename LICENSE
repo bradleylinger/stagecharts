@@ -16,10 +16,22 @@ LinkKit, which is licensed separately by Ableton (not included in this
 repository; see tools/fetch-linkkit.sh), and to be distributed through Apple's
 App Store and TestFlight.
 
+Additional permission (NDI): as the copyright holder of StageCharts, I
+additionally permit StageCharts to be linked with the NDI(R) SDK libraries from
+Vizrt NDI AB, which are licensed separately by Vizrt NDI AB (not included in
+this repository; see tools/fetch-ndi.sh), and to be distributed with them under
+the additional terms that licence requires (see EULA.md). Those terms apply
+only to the NDI SDK; this program's own code stays under the GPL. On a Mac the
+NDI runtime is not distributed with StageCharts; it is installed separately
+by the user. NDI(R) is a registered trademark of Vizrt NDI AB.
+
 Third-party components:
 - Ableton Link (Vendor/link): GPL-2.0-or-later, Copyright Ableton AG.
 - asio (Vendor/link/modules/asio-standalone): Boost Software License 1.0.
 - Sparkle (Mac updates): MIT License.
+- NDI(R) SDK headers (iPhone/iPad and Mac builds): MIT License, Copyright
+  Vizrt NDI AB. The NDI library (iPhone/iPad builds): NDI SDK License
+  Agreement, Copyright Vizrt NDI AB (https://ndi.video).
 
 ------------------------------------------------------------------------------
 

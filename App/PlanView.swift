@@ -203,6 +203,7 @@ struct PlanView: View {
                 } icon: { Image(systemName: "books.vertical") }
                 .tag("library")
             }
+            TeamInboxSection { id in model.planTarget = "set:" + id.uuidString }
             if !upcoming.isEmpty { Section("Upcoming") { ForEach(upcoming) { setRow($0) } } }
             if !undated.isEmpty { Section("No date") { ForEach(undated) { setRow($0) } } }
             if !past.isEmpty {
@@ -221,6 +222,10 @@ struct PlanView: View {
                     .buttonStyle(.borderless)
                     .selectionDisabled()
             }
+        }
+        .task { await TeamInbox.shared.check(library: library) }      // sets your team sent (signed in, on a team)
+        .onReceive(NotificationCenter.default.publisher(for: AccountStore.didRefresh)) { _ in
+            Task { await TeamInbox.shared.check(library: library) }
         }
     }
 

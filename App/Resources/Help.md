@@ -968,7 +968,7 @@ An account is optional. Every chart, set and piece of stage gear works signed ou
 
 1. Go to Settings → Account.
 2. Tap **Sign in or create an account**.
-3. Choose **Sign in with Apple**, or type your email and enter the code you're sent. There's no password.
+3. Choose **Sign in with Apple**, or type your email and enter the code you're sent. There's no password. On a Mac, use the email code for now; Sign in with Apple on the Mac is coming in an update.
 
 The Account page shows your plan and teams. During the beta, leaders get the Leader plan free. The app remembers the last plan and teams it saw, so they're still there without an internet connection.
 
@@ -1007,3 +1007,16 @@ Your rig, Helix, console and Planning Center details stay on your device.
 Changed the set? Send it again to update the band's copy. To see the sets you've sent, or take one off the website, go to Settings → Account and tap your team.
 
 To send the set as a file that band members open in Cues, with practice tracks if you want, use **Send set list…** instead.
+
+## Get the sets your team sends
+Keywords: team, band, sent set, from your team, get set, update set, leader sent, library
+When your leader sends a set to your team, it can go straight into your own Cues library, with the keys, tempos, sticky notes, moments and PDFs your leader chose.
+
+1. Sign in, and join your team with the invite link your leader sent (see Invite your band to your team).
+2. In Plan, look under **From your team**. Sets you haven't got yet say New.
+3. Tap a set to get it. It goes into your library like any other set, ready for Practice and Perform.
+
+When your leader changes the set and sends it again, it shows under From your team as Updated. Tap it to get the new version. It replaces your copy of that set, and the songs in it are updated to your leader's versions.
+
+Your own capo settings stay as they are. Changes you made to that set, and to its songs' charts or sticky notes, are replaced by your leader's versions when you get it again.
+

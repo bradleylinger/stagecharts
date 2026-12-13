@@ -1,4 +1,5 @@
 import SwiftUI
+import AuthenticationServices
 import ClerkKit
 import ClerkKitUI
 
@@ -66,6 +67,8 @@ struct AccountError: LocalizedError {
 @MainActor
 final class AccountStore: ObservableObject {
     static let shared = AccountStore()
+    /// Posted after the website answered /me (the app came back to the front, or someone checked again).
+    static let didRefresh = Notification.Name("AccountStore.didRefresh")
 
     /// The last /me answer, kept for offline use. nil = signed out (or never checked).
     @Published private(set) var info: AccountInfo?
@@ -218,6 +221,7 @@ final class AccountStore: ObservableObject {
             me.checked = Date()
             save(me)
             problem = nil
+            NotificationCenter.default.post(name: Self.didRefresh, object: nil)
         } catch let e as AccountError where e.status == 401 {
             // The website no longer accepts this sign-in (the account was deleted or signed out elsewhere).
             if clerkReady { try? await Clerk.shared.auth.signOut() }
@@ -242,7 +246,17 @@ final class AccountStore: ObservableObject {
         working = true
         defer { working = false }
         do {
-            _ = try await call("DELETE", "api/v1/me")
+            // Apple requires an account made with Sign in with Apple to give up its Apple sign-in when it's deleted:
+            // a fresh authorization code lets the website revoke it.
+            var body: Data?
+            if usesApple {
+                guard let code = try await AppleAuthorizationCode.get() else {
+                    problem = "Your account uses Sign in with Apple, so Apple needs to confirm before it's deleted. Try again and continue with Apple."
+                    return false
+                }
+                body = try JSONSerialization.data(withJSONObject: ["appleAuthorizationCode": code])
+            }
+            _ = try await call("DELETE", "api/v1/me", json: body)
         } catch {
             problem = error.localizedDescription
             return false
@@ -251,6 +265,12 @@ final class AccountStore: ObservableObject {
         save(nil)
         problem = nil
         return true
+    }
+
+    /// Signed in with Apple (Clerk lists it as a linked account).
+    var usesApple: Bool {
+        guard clerkReady, let user = Clerk.shared.user else { return false }
+        return user.externalAccounts.contains { $0.provider.lowercased().contains("apple") }
     }
 
     #if DEBUG
@@ -307,9 +327,6 @@ struct AccountSections: View {
             .sheet(isPresented: $signingIn, onDismiss: { Task { await store.refresh() } }) {
                 if let clerk = store.clerk {
                     SignInSheet(clerk: clerk) { signingIn = false }
-                        #if os(macOS)
-                        .frame(minWidth: 420, minHeight: 560)
-                        #endif
                 }
             }
         } header: {
@@ -385,6 +402,13 @@ struct SignInSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
+        content
+            #if os(macOS)
+            .frame(width: 560, height: 620)      // AuthView draws at this size on the Mac; a smaller sheet cuts it off
+            #endif
+    }
+
+    @ViewBuilder private var content: some View {
         if clerk.isLoaded {
             AuthView { done() }
                 .environment(clerk)
@@ -407,6 +431,48 @@ struct SignInSheet: View {
                 try? await Task.sleep(nanoseconds: 10_000_000_000)
                 waitedLong = true
             }
+        }
+    }
+}
+
+/// Asks Apple for a one-time authorization code for the signed-in Apple ID (to revoke it when the account goes).
+/// Nil when the person cancels.
+@MainActor
+private final class AppleAuthorizationCode: NSObject, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
+    private var continuation: CheckedContinuation<String?, Error>?
+
+    static func get() async throws -> String? {
+        let helper = AppleAuthorizationCode()
+        return try await withCheckedThrowingContinuation { c in
+            helper.continuation = c
+            let controller = ASAuthorizationController(authorizationRequests: [ASAuthorizationAppleIDProvider().createRequest()])
+            controller.delegate = helper
+            controller.presentationContextProvider = helper
+            objc_setAssociatedObject(controller, "helper", helper, .OBJC_ASSOCIATION_RETAIN)   // lives until it answers
+            controller.performRequests()
+        }
+    }
+
+    nonisolated func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
+        let code = (authorization.credential as? ASAuthorizationAppleIDCredential)?.authorizationCode.flatMap { String(data: $0, encoding: .utf8) }
+        MainActor.assumeIsolated { continuation?.resume(returning: code); continuation = nil }
+    }
+
+    nonisolated func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
+        MainActor.assumeIsolated {
+            if (error as? ASAuthorizationError)?.code == .canceled { continuation?.resume(returning: nil) }
+            else { continuation?.resume(throwing: AccountError(message: "Apple couldn't confirm it's you: \(error.localizedDescription)")) }
+            continuation = nil
+        }
+    }
+
+    nonisolated func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
+        MainActor.assumeIsolated {
+            #if os(iOS)
+            UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first ?? ASPresentationAnchor()
+            #else
+            NSApp.keyWindow ?? NSApp.windows.first ?? ASPresentationAnchor()
+            #endif
         }
     }
 }

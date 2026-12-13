@@ -521,9 +521,6 @@ struct JoinTeamSheet: View {
                             }) {
                                 if let clerk = store.clerk {
                                     SignInSheet(clerk: clerk) { signingIn = false }
-                                        #if os(macOS)
-                                        .frame(minWidth: 420, minHeight: 560)
-                                        #endif
                                 }
                             }
                     } footer: {

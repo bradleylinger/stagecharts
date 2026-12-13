@@ -32,6 +32,7 @@
 		2FC76C169F0D2C44BC7463D7 /* AbletonLink in Frameworks */ = {isa = PBXBuildFile; platformFilters = (macos, ); productRef = 9D45BB865C15BA345FF1CC90 /* AbletonLink */; };
 		303A87FAB87E127745E61A8A /* Goodness Of God-chords-Ab.pdf in Resources */ = {isa = PBXBuildFile; fileRef = A6B63466886982F071B7BC91 /* Goodness Of God-chords-Ab.pdf */; };
 		321B6A12F6BAD3CE52A6C706 /* PadPacks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 859BE08F0055F03AFF7F6159 /* PadPacks.swift */; };
+		345E8E7F3348D68F5D21F75C /* MacSignIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = C54C08536D54A8D6847F586B /* MacSignIn.swift */; };
 		35B887185C3446B0A7A15D00 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 18F217431FCFBDA2D948BF85 /* Assets.xcassets */; };
 		364DCA33D00979B61281CFEF /* StreamAssistant.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22440A2FB4B9588C20EE69DF /* StreamAssistant.swift */; };
 		36832FE19F5DCCB2DE4240DD /* Account.swift in Sources */ = {isa = PBXBuildFile; fileRef = D955BF5849E5D34C22A2F34B /* Account.swift */; };
@@ -284,6 +285,7 @@
 		B4F27707B120091E727E8B90 /* LiveDevices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveDevices.swift; sourceTree = "<group>"; };
 		B8A2F22BDB2812B05F09E872 /* SetSharing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetSharing.swift; sourceTree = "<group>"; };
 		BCF09536E98D50F15ACA38BA /* stagecharts-mcp */ = {isa = PBXFileReference; includeInIndex = 0; path = "stagecharts-mcp"; sourceTree = BUILT_PRODUCTS_DIR; };
+		C54C08536D54A8D6847F586B /* MacSignIn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacSignIn.swift; sourceTree = "<group>"; };
 		C6194D3BE2F5B127291D4296 /* Live.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Live.swift; sourceTree = "<group>"; };
 		CD208B3628F793E38B10D010 /* AutoScroll.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutoScroll.swift; sourceTree = "<group>"; };
 		CDBEFFE214F3C422DF0B9ECB /* HelixStadium.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HelixStadium.swift; sourceTree = "<group>"; };
@@ -452,6 +454,7 @@
 				06C7608B97160325CB244EA2 /* LinkSession.swift */,
 				E1860333A664D25F9CC64BFB /* LiveControl.swift */,
 				B4F27707B120091E727E8B90 /* LiveDevices.swift */,
+				C54C08536D54A8D6847F586B /* MacSignIn.swift */,
 				819548E19474BA1CE0510CBE /* MIDIClock.swift */,
 				612802D3AC5B7FD50E44A145 /* MIDIController.swift */,
 				ED68B31FB7E29E0616F9335A /* MIDIMapPage.swift */,
@@ -779,6 +782,7 @@
 				A56FAEF1BE456D1C5BB3A70B /* MIDIMapPage.swift in Sources */,
 				5A8DB10D6790B0630E697853 /* MIDIRouteMap.swift in Sources */,
 				9568F080B46CC2BBB7C9EA0A /* MIDIRouter.swift in Sources */,
+				345E8E7F3348D68F5D21F75C /* MacSignIn.swift in Sources */,
 				6CA11D0FD15F76167D7C5C19 /* Migrations.swift in Sources */,
 				61E844C7C43EBD0BF4323CB2 /* Mixer.swift in Sources */,
 				47E8DE937317294755228CC1 /* MixerButtons.swift in Sources */,

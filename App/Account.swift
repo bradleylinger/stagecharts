@@ -248,8 +248,9 @@ final class AccountStore: ObservableObject {
         do {
             // Apple requires an account made with Sign in with Apple to give up its Apple sign-in when it's deleted:
             // a fresh authorization code lets the website revoke it.
+            // The Mac can't ask Apple here (the built-in Apple sign-in is for App Store apps), so it deletes without the code.
             var body: Data?
-            if usesApple {
+            if usesApple, AppleAuthorizationCode.available {
                 guard let code = try await AppleAuthorizationCode.get() else {
                     problem = "Your account uses Sign in with Apple, so Apple needs to confirm before it's deleted. Try again and continue with Apple."
                     return false
@@ -403,15 +404,16 @@ struct SignInSheet: View {
 
     var body: some View {
         content
-            #if os(macOS)
-            .frame(width: 560, height: 620)      // AuthView draws at this size on the Mac; a smaller sheet cuts it off
-            #endif
     }
 
     @ViewBuilder private var content: some View {
         if clerk.isLoaded {
+            #if os(macOS)
+            MacSignInView(clerk: clerk) { done() }      // see MacSignIn.swift: Apple's sign-in opens in the browser
+            #else
             AuthView { done() }
                 .environment(clerk)
+            #endif
         } else {
             VStack(spacing: 16) {
                 if waitedLong {
@@ -427,6 +429,9 @@ struct SignInSheet: View {
             }
             .padding(32)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            #if os(macOS)
+            .frame(width: 400, height: 300)
+            #endif
             .task {
                 try? await Task.sleep(nanoseconds: 10_000_000_000)
                 waitedLong = true
@@ -440,6 +445,15 @@ struct SignInSheet: View {
 @MainActor
 private final class AppleAuthorizationCode: NSObject, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
     private var continuation: CheckedContinuation<String?, Error>?
+
+    /// iPhone and iPad only: Developer ID Mac apps can't use the built-in Sign in with Apple.
+    static var available: Bool {
+        #if os(macOS)
+        false
+        #else
+        true
+        #endif
+    }
 
     static func get() async throws -> String? {
         let helper = AppleAuthorizationCode()

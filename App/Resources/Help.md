@@ -968,7 +968,7 @@ An account is optional. Every chart, set and piece of stage gear works signed ou
 
 1. Go to Settings → Account.
 2. Tap **Sign in or create an account**.
-3. Choose **Sign in with Apple**, or type your email and enter the code you're sent. There's no password. On a Mac, use the email code for now; Sign in with Apple on the Mac is coming in an update.
+3. Choose **Sign in with Apple**, or type your email and enter the code you're sent. There's no password. On a Mac, **Continue with Apple** opens in your browser; finish there and you come back to Cues signed in.
 
 The Account page shows your plan and teams. During the beta, leaders get the Leader plan free. The app remembers the last plan and teams it saw, so they're still there without an internet connection.
 

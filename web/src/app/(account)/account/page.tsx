@@ -7,26 +7,34 @@ import { DeleteAccount } from "@/components/account/DeleteAccount";
 import { NotOpen } from "@/components/account/NotOpen";
 import { StartTeam } from "@/components/account/StartTeam";
 import { focus } from "@/components/site/SiteChrome";
-import { account, accountsConfigured, signedInUserID, type TeamRole } from "@/lib/account";
+import { ManagePlan } from "@/components/account/BuyPlan";
+import { account, accountsConfigured, ensureUser, signedInUserID, type TeamRole } from "@/lib/account";
+import { isOwner } from "@/lib/owners";
+import { ownerSetting } from "@/lib/settings";
+import { stripeConfigured } from "@/lib/stripe";
 import { brand } from "@/lib/brand";
 
 export const metadata: Metadata = { title: "Your account" };
 
 const roleName: Record<TeamRole, string> = { leader: "Leader", band: "Band", production: "Production" };
 
-export default function AccountPage() {
+export default function AccountPage({ searchParams }: PageProps<"/account">) {
   return (
     <Suspense fallback={<p className="text-lg text-[#4A5878]">Loading your account&hellip;</p>}>
-      <AccountBody />
+      <AccountBody searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function AccountBody() {
+async function AccountBody({ searchParams }: { searchParams: PageProps<"/account">["searchParams"] }) {
   if (!accountsConfigured()) return <NotOpen />;
   const id = await signedInUserID();
   if (!id) redirect("/sign-in");
   const a = await account(id);
+  const bought = (await searchParams).bought === "1";
+  const billing = Boolean((await ensureUser(id)).stripeCustomerId) && stripeConfigured();
+  const onSale = stripeConfigured() && ((await ownerSetting("plansOnSale")) || isOwner(id));
+  const paid = a.plan.source === "stripe" || a.plan.source === "apple" || (a.plan.source === "team" && a.plan.name === "leader");
   const button = `rounded-full px-5 py-2.5 text-[15px] font-bold ${focus}`;
 
   return (
@@ -40,8 +48,19 @@ async function AccountBody() {
       <section aria-labelledby="plan" className="mt-12 border-t-2 border-[#13203B] pt-4">
         <h2 id="plan" className="text-2xl font-extrabold tracking-tight">Plan</h2>
         <p className="mt-3 text-lg text-[#33415F]">{planLine(a.plan)}</p>
+        {bought && (
+          <p role="status" className="mt-3 rounded-2xl bg-[#E9F5EC] p-4 text-[15px] font-bold text-[#2F6B3A]">
+            Thanks! Your payment went through. If your plan doesn&rsquo;t show here yet, reload in a few seconds.
+          </p>
+        )}
         {a.plan.source === "apple" && (
           <p className="mt-1 text-[15px] text-[#4A5878]">Bought in the App Store. Change or cancel it in Settings on your iPad or iPhone: your name, then Subscriptions.</p>
+        )}
+        {billing && <ManagePlan />}
+        {onSale && !paid && (
+          <Link href="/account/buy" className={`mt-4 inline-block rounded-full bg-[#D9480F] px-5 py-2.5 text-[15px] font-bold text-white hover:bg-[#b93c0b] ${focus}`}>
+            Buy a plan
+          </Link>
         )}
       </section>
 

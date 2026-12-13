@@ -15,6 +15,8 @@ export const users = pgTable("users", {
   bandView: jsonb("band_view"),
   /** Given to the App Store with each purchase (appAccountToken), so a purchase finds its account. */
   appAccountToken: uuid("app_account_token").notNull().unique().defaultRandom(),
+  /** Their customer in Stripe, made the first time they buy on the web. */
+  stripeCustomerId: text("stripe_customer_id").unique(),
 });
 
 /** A team's roles match the app's device roles: lead, band and production. */

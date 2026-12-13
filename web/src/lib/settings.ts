@@ -70,6 +70,18 @@ export const ownerDefs = {
     min: 0,
     max: 50,
   },
+  plansOnSale: {
+    kind: "switch",
+    label: "Plans on sale on the website",
+    help: "Shows Buy on the pricing and account pages. Owners always see it, to test checkout before this is on.",
+    default: false,
+  },
+  stripeTax: {
+    kind: "switch",
+    label: "Stripe Tax",
+    help: "Adds sales tax and VAT at checkout. Turn on only after setting up Stripe Tax (your business address and where you're registered) in Stripe's dashboard; checkout fails until then.",
+    default: false,
+  },
   testPurchases: {
     kind: "switch",
     label: "Count App Store test purchases",

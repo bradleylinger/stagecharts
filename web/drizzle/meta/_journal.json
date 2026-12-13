@@ -43,6 +43,13 @@
       "when": 1797111443378,
       "tag": "0005_app_account_token",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797125286214,
+      "tag": "0006_stripe_customer",
+      "breakpoints": true
     }
   ]
 }

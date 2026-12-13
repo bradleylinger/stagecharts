@@ -77,6 +77,11 @@ export async function account(id: string): Promise<Account> {
  * then their Clerk user. Our data goes first, so a failure part-way never leaves data without an account.
  */
 export async function deleteAccount(id: string, opts: { appleAuthorizationCode?: string; skipApple?: boolean } = {}) {
+  // Stop their web subscriptions renewing first: if Stripe can't be reached, nothing is deleted and they can try
+  // again, rather than an account that's gone and still being charged. (App Store ones are Apple's to cancel.)
+  const { stopRenewing } = await import("@/lib/stripe");
+  const stopped = await stopRenewing(id);
+  if (stopped) console.info(`Deleting ${id}: ${stopped} Stripe subscription(s) set to end`);
   const d = await db();
   const led = await d
     .select({ teamId: memberships.teamId })

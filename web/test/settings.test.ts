@@ -20,6 +20,8 @@ test("owner settings: code defaults, changes, and back to default", async () => 
     betaEnds: "2027-01-31",
     churchLeaderSeats: 3,
     churchProductionSeats: 2,
+    plansOnSale: false,
+    stripeTax: false,
     testPurchases: false,
     teamSendSets: "leaders",
   });

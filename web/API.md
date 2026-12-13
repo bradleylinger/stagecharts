@@ -98,6 +98,8 @@ Only people who can send sets to some team can upload.
 | Route | Body | Answer |
 | --- | --- | --- |
 | `POST /api/v1/purchases/apple` | `{signedTransaction, teamId?}` | `{plan: "leader"\|"church", status: "active"\|"expired"\|"refunded"}` |
+| `POST /api/v1/purchases/stripe/checkout` | `{plan: "leader"\|"church", period: "monthly"\|"yearly", teamId?, teamName?}` | `{url}`: Stripe's checkout page |
+| `POST /api/v1/purchases/stripe/portal` | | `{url}`: Stripe's page for cards, invoices and cancelling |
 
 Free TestFlight and sandbox purchases answer `402` unless an owner turns on "Count App Store test purchases". Only
 subscriptions count. Buy with StoreKit's `appAccountToken` set to `user.appAccountToken` from `GET /me`. `signedTransaction` is the
@@ -105,7 +107,15 @@ transaction's `jwsRepresentation`. A Church team plan goes on `teamId` if the bu
 plan: any ID with a `leader` or `church` part, like `cues.leader.monthly`.
 
 Apple's own notifications arrive at `POST /api/apple/store-notifications` (App Store Server Notifications v2) and
-`POST /api/apple/notifications` (Sign in with Apple). Stripe (Mac and web) is next.
+`POST /api/apple/notifications` (Sign in with Apple).
+
+Stripe is for the web and the Mac: open the `url` from checkout in a browser. Church team needs `teamId` (a team the
+buyer leads) or `teamName` (a new team, made with the buyer as leader when the payment goes through). Checkout answers
+`403` while plans aren't on sale (owners can always buy, to test), `409` when the buyer (or the team) already has that
+plan, `429` after 30 tries an hour. After paying, Stripe returns them to `/account`; the plan shows in `GET /me` once
+Stripe's notice arrives, usually within seconds. The portal answers `404` if they never bought on the web. Stripe's
+notices arrive at `POST /api/stripe/webhook`; only the event ID is used, and the event is fetched back from Stripe.
+Deleting an account stops its Stripe subscriptions renewing; what was paid for runs to the end of its period.
 
 ## Feedback tickets
 

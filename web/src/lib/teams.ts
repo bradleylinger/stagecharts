@@ -160,6 +160,16 @@ export async function createTeam(userId: string, rawName: unknown): Promise<Team
   return teamDetail(t.id, userId);
 }
 
+/** A team started by buying a Church team plan for it: the purchase is the plan, so there's no plan check. */
+export async function createPaidTeam(userId: string, rawName: unknown): Promise<string> {
+  const name = cleanName(rawName);
+  await ensureUser(userId);
+  const d = await db();
+  const [t] = await d.insert(teams).values({ name, createdBy: userId, inviteCode: newCode() }).returning({ id: teams.id });
+  await d.insert(memberships).values({ teamId: t.id, userId, role: "leader" });
+  return t.id;
+}
+
 /**
  * The person's own team: the first one they lead, made on first use. This is how every leader "gets a team
  * automatically" without people who only join a band ending up with an empty team of their own.

@@ -4,6 +4,9 @@ import { notFound } from "next/navigation";
 import { OwnerPlans } from "@/components/admin/OwnerPlans";
 import { OwnerSettings, type SettingDef } from "@/components/admin/OwnerSettings";
 import { OwnerStorage } from "@/components/admin/OwnerStorage";
+import { OwnerStripe } from "@/components/admin/OwnerStripe";
+import { brand } from "@/lib/brand";
+import { stripeConfigured, stripeStatus } from "@/lib/stripe";
 import { NotOpen } from "@/components/account/NotOpen";
 import { focus } from "@/components/site/SiteChrome";
 import { accountsConfigured, signedInUserID } from "@/lib/account";
@@ -47,6 +50,7 @@ async function AdminBody({ searchParams }: { searchParams: Promise<Record<string
     filesConfigured() ? { name: "PDF storage", ok: true, message: "Connected." } : { name: "PDF storage", ok: false, message: "No Blob store connected." },
     resendConfigured() ? { name: "Email", ok: true, message: "Connected." } : { name: "Email", ok: false, message: "RESEND_API_KEY isn't set, so no welcome emails." },
   ];
+  const stripeNow = stripeConfigured() ? await stripeStatus(brand.wwwURL).catch(() => null) : { configured: false };
   const defs = Object.entries(ownerDefs).map(([key, d]) => ({ key, ...d })) as SettingDef[];
 
   return (
@@ -73,6 +77,13 @@ async function AdminBody({ searchParams }: { searchParams: Promise<Record<string
           be ended here, purchases can&rsquo;t.
         </p>
         <OwnerPlans rows={planRows} />
+      </section>
+
+      <section aria-labelledby="stripe" className={section}>
+        <h2 id="stripe" className="text-2xl font-extrabold tracking-tight">
+          Stripe
+        </h2>
+        <OwnerStripe initial={stripeNow} />
       </section>
 
       <section aria-labelledby="services" className={section}>

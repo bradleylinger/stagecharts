@@ -68,6 +68,7 @@ struct PlanView: View {
     var body: some View {
         NavigationSplitView(columnVisibility: $columns) {
             sidebar
+                .relayoutOnWidthChange()
                 .navigationSplitViewColumnWidth(min: 220, ideal: 260)
                 .navigationTitle("Plan")
                 .toolbar { ToolbarItem { addMenu } }
@@ -76,6 +77,7 @@ struct PlanView: View {
             Group {
                 if let set = editingSet { setEditor(set) } else { libraryList }
             }
+            .relayoutOnWidthChange()
             .navigationSplitViewColumnWidth(min: 300, ideal: 380)
         } detail: {
             preview

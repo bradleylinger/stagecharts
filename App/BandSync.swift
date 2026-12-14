@@ -86,6 +86,8 @@ final class BandSync: NSObject, ObservableObject {
     private var pendingScroll: Double?
     private var settleScroll: DispatchWorkItem?
     private var turnUntil = Date.distantPast
+    /// Follower: a page turn from the leader is animating here; positions sent around it are ignored.
+    private var followerTurnUntil = Date.distantPast
 
     override init() {
         #if os(iOS)
@@ -209,8 +211,14 @@ final class BandSync: NSObject, ObservableObject {
     /// Scroll updates are frequent: send at most ~12/second, always delivering the last position.
     func sendScroll(_ fraction: Double) {
         guard role == .lead, session?.connectedPeers.isEmpty == false else { return }
-        // While a page turn animates here, followers are turning their own page: don't drag them along.
-        guard Date() >= turnUntil else { pendingScroll = nil; return }
+        // While a page turn animates here, followers are turning their own page: don't drag them along. The turn
+        // can end a little later than planned (it starts a moment after it's sent), so keep holding until the chart
+        // has been still briefly; otherwise its last step reaches followers and pulls them off their own page.
+        guard Date() >= turnUntil else {
+            pendingScroll = nil
+            turnUntil = max(turnUntil, Date().addingTimeInterval(0.25))
+            return
+        }
         pendingScroll = fraction
         let wait = 0.08 - Date().timeIntervalSince(lastScrollSent)
         if wait <= 0 { flushScroll() }
@@ -264,8 +272,13 @@ final class BandSync: NSObject, ObservableObject {
             Self.log("set \(bundle.set.name) \(bundle.set.id) items \(bundle.set.items.count) songs \(bundle.songs.count)")
         case .select(let position, let songID):
             leaderSelection = LeaderSelection(position: position, songID: songID)
-        case .scroll(let f): if followsScrolling { onScroll?(f) }
-        case .turn(let down): if followsScrolling { onTurn?(down) }
+        // A position sent around a page turn would undo the page this device just turned on its own screen.
+        case .scroll(let f): if followsScrolling, Date() >= followerTurnUntil { onScroll?(f) }
+        case .turn(let down):
+            if followsScrolling {
+                followerTurnUntil = Date().addingTimeInterval(PageTurn.current.duration + 0.6)
+                onTurn?(down)
+            }
         case .song(let s): onSong?(s)
         case .ping:
             leaderSentPing = true

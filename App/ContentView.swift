@@ -172,6 +172,7 @@ struct PerformView: View {
             }
         }
         }
+        .relayoutOnWidthChange()
         .searchable(text: $search, prompt: "Title, author, keyword, CCLI # or words")
         .overlay {
             if library.songs.isEmpty {
@@ -225,6 +226,7 @@ struct PerformView: View {
                 }
             }
         }
+        .relayoutOnWidthChange()
         #if os(macOS)
         .onDeleteCommand {
             guard let id = session.openItemID else { return }
@@ -274,4 +276,31 @@ struct PerformView: View {
         default: return .opacity
         }
     }
+}
+
+// MARK: - macOS 14 list rows
+
+/// macOS 14: a sidebar list's rows keep the width they were first laid out at (while the sidebar was still opening),
+/// so titles were cut to a letter and "Add songs…" wrapped a letter per line. Redraws the list when its width
+/// changes. macOS 15 and iPad lay rows out properly and are left alone.
+struct RelayoutOnWidthChange: ViewModifier {
+    @State private var width = 0
+
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        if #unavailable(macOS 15) {
+            content
+                .id(width)
+                .onGeometryChange(for: Int.self) { Int($0.size.width / 8) } action: { width = $0 }
+        } else {
+            content
+        }
+        #else
+        content
+        #endif
+    }
+}
+
+extension View {
+    func relayoutOnWidthChange() -> some View { modifier(RelayoutOnWidthChange()) }
 }

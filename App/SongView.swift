@@ -638,7 +638,7 @@ struct SongView: View {
         }
         switch action {
         case .pageDown, .pageUp, .nextSection, .previousSection, .goToSection, .scrollTo:
-            autoHoldUntil = Date().addingTimeInterval(0.6)
+            autoHoldUntil = Date().addingTimeInterval(0.8)      // the slide takes up to 0.7 s to settle
         default: break
         }
         switch action {
@@ -912,7 +912,7 @@ struct SongView: View {
                 ForEach(ChartStyle.allCases) { Text($0.title).tag($0.rawValue) }
             }
             Picker("Stage display (TV / projector)", selection: $stageModeRaw) {
-                ForEach(StageDisplayMode.allCases) { Text($0.title).tag($0.rawValue) }
+                ForEach(StageDisplayMode.choices) { Text($0.title).tag($0.rawValue) }
             }
             if file.originalURL != nil {
                 Divider()

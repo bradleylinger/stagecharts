@@ -75,14 +75,29 @@ final class OnStage: ObservableObject {
 // MARK: - Settings
 
 enum StageDisplayMode: String, CaseIterable, Identifiable {
-    case lyrics, chart, blank
+    case lyrics, chart, blank, off
     var id: String { rawValue }
     var title: String {
         switch self {
         case .lyrics: return "Lyrics for the room"
         case .chart: return "Chart for the band (teleprompter)"
         case .blank: return "Blank (black)"
+        case .off: return "Off (the screen shows a copy of this one)"
         }
+    }
+
+    static var current: StageDisplayMode {
+        StageDisplayMode(rawValue: UserDefaults.standard.string(forKey: StageDisplayKeys.mode) ?? "") ?? .lyrics
+    }
+
+    /// The choices offered: Off is for iPhone / iPad, where a connected screen otherwise always gets the stage
+    /// display (on a Mac it's a window you open or close).
+    static var choices: [StageDisplayMode] {
+        #if os(iOS)
+        return allCases
+        #else
+        return [.lyrics, .chart, .blank]
+        #endif
     }
 }
 
@@ -115,7 +130,7 @@ struct StageDisplayView: View {
             ZStack {
                 Color.black
                 switch mode {
-                case .blank: EmptyView()
+                case .blank, .off: EmptyView()
                 case .lyrics: lyrics(geo.size)
                 case .chart:
                     if #available(iOS 18, macOS 15, *) {
@@ -204,19 +219,39 @@ private struct ChartPrompter: View {
 
 #if os(iOS)
 /// A second screen (HDMI, USB-C, or AirPlay to an Apple TV): shows the stage display instead of a copy of the iPad.
+/// Stage display set to Off: no window on that screen, so it goes back to showing a copy of the iPad.
 final class StageDisplaySceneDelegate: NSObject, UIWindowSceneDelegate {
     var window: UIWindow?
+    private weak var screen: UIWindowScene?
+    private var watching: NSObjectProtocol?
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
         guard let scene = scene as? UIWindowScene else { return }
-        let w = UIWindow(windowScene: scene)
-        w.rootViewController = UIHostingController(rootView: StageDisplayView())
-        w.isHidden = false
-        window = w
+        screen = scene
+        // Turned on or off while the screen is connected (Settings or the Display menu).
+        watching = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.apply() }
+        }
+        apply()
         Task { @MainActor in StageScreens.shared.connected += 1 }
     }
 
+    private func apply() {
+        let on = StageDisplayMode.current != .off
+        if on, window == nil, let screen {
+            let w = UIWindow(windowScene: screen)
+            w.rootViewController = UIHostingController(rootView: StageDisplayView())
+            w.isHidden = false
+            window = w
+        } else if !on, let w = window {
+            w.isHidden = true
+            window = nil
+        }
+    }
+
     func sceneDidDisconnect(_ scene: UIScene) {
+        if let watching { NotificationCenter.default.removeObserver(watching) }
+        watching = nil
         window = nil
         Task { @MainActor in StageScreens.shared.connected = max(0, StageScreens.shared.connected - 1) }
     }
@@ -248,12 +283,13 @@ struct StageDisplaySettingsSections: View {
     var body: some View {
         Section {
             #if os(iOS)
-            LabeledContent("Second screen", value: screens.connected > 0 ? "Connected — showing the stage display" : "None connected")
+            LabeledContent("Second screen", value: screens.connected == 0 ? "None connected"
+                           : modeRaw == StageDisplayMode.off.rawValue ? "Connected — showing a copy of this screen" : "Connected — showing the stage display")
             #else
             Button("Open the stage display window", systemImage: "rectangle.on.rectangle") { openWindow(id: "stage-display") }
             #endif
             Picker("Shows", selection: $modeRaw) {
-                ForEach(StageDisplayMode.allCases) { Text($0.title).tag($0.rawValue) }
+                ForEach(StageDisplayMode.choices) { Text($0.title).tag($0.rawValue) }
             }
             if modeRaw == StageDisplayMode.chart.rawValue {
                 Toggle("Chords", isOn: $chords)
@@ -269,7 +305,7 @@ struct StageDisplaySettingsSections: View {
             Text("Stage display")
         } footer: {
             #if os(iOS)
-            Text("Connect a TV, projector or floor monitor (HDMI or USB-C adapter, or AirPlay to an Apple TV with Screen Mirroring): instead of a copy of the iPad it shows the song on stage. Lyrics for the room shows the section being sung in big words: it follows Next / Previous section (a pedal or MIDI) and, as you scroll, the section near the top of the chart. Chart for the band shows the whole chart scrolled along with yours, for a stage monitor or teleprompter. No ProPresenter needed.")
+            Text("Connect a TV, projector or floor monitor (HDMI or USB-C adapter, or AirPlay to an Apple TV with Screen Mirroring): instead of a copy of the iPad it shows the song on stage. Choose Off to have it show a copy of the iPad instead. Lyrics for the room shows the section being sung in big words: it follows Next / Previous section (a pedal or MIDI) and, as you scroll, the section near the top of the chart. Chart for the band shows the whole chart scrolled along with yours, for a stage monitor or teleprompter. No ProPresenter needed.")
             #else
             Text("Opens a window to drag onto a projector, TV or second display and make full screen (green button). Lyrics for the room shows the section being sung in big words: it follows Next / Previous section (a pedal or MIDI) and, as you scroll, the section near the top of the chart. Chart for the band shows the whole chart scrolled along with yours, for a stage monitor or teleprompter. No ProPresenter needed.")
             #endif

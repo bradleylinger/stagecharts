@@ -361,9 +361,10 @@ final class SongLibrary: ObservableObject {
                 let fileTitle = url.deletingPathExtension().lastPathComponent
                 var raw: String
                 var name: String
-                if ext == "pdf", let songSelect = try? PDFChordSheetImporter.chordPro(fromPDF: url), !ChordProSong(songSelect).sections.isEmpty {
-                    // A SongSelect chord sheet: a transposable chart.
-                    raw = songSelect
+                if ext == "pdf", let doc = PDFDocument(url: url), var chart = PDFChordSheetImporter.chart(from: doc) {
+                    // A chords-over-lyrics chart (SongSelect, PraiseCharts…): transposable, with the PDF kept as its original.
+                    chart = PraiseChartsTitle.completed(chart, fileName: fileTitle)
+                    raw = chart
                     let title = ChordProSong(raw).title
                     name = title.components(separatedBy: CharacterSet(charactersIn: "/\\:?%*|\"<>")).joined(separator: "-") + ".chordpro"
                     keepOriginalPDF(url)

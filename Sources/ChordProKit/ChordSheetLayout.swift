@@ -34,12 +34,53 @@ public enum ChordSheetLayout {
     /// SongSelect sheets, where bold reliably marks chords.
     public static func chordPro(pages: [[PDFGlyph]], pageWidth: CGFloat = 612, relaxed: Bool = false) -> String {
         Self.relaxed = relaxed
-        defer { Self.relaxed = false }
+        defer { Self.relaxed = false; Self.chordSize = nil }
         var rows: [Row] = []
+        var titleText: String?
         for (index, glyphs) in pages.enumerated() {
-            rows += rowsInReadingOrder(glyphs, pageWidth: pageWidth, firstPage: index == 0)
+            var pageRows = rowsInReadingOrder(glyphs, pageWidth: pageWidth, firstPage: index == 0)
+            if index == 0 { titleText = pageRows.first?.text }
+            else { dropRunningHeader(&pageRows, title: titleText) }
+            rows += pageRows
         }
+        Self.chordSize = relaxed ? chordSize(rows) : nil
         return build(rows)
+    }
+
+    /// Page 2+ of some publishers' charts repeats the page-1 header (PraiseCharts: the title, the website with the key
+    /// and tempo, the artist with "Page 2 of 2"). It would land in the middle of a section.
+    static func dropRunningHeader(_ rows: inout [Row], title: String?) {
+        while let first = rows.first, !isLabel(first), !isChordRow(first) {
+            let t = first.text
+            let header = t == title
+                || t.range(of: #"\bPage \d+ of \d+\b"#, options: .regularExpression) != nil
+                || t.range(of: #"(Key|Tempo|Time)\s*[-:]\s*\S"#, options: .regularExpression) != nil
+                || t.localizedCaseInsensitiveContains("praisecharts.com")
+            guard header else { return }
+            rows.removeFirst()
+        }
+    }
+
+    /// Relaxed charts without bold chords: the text size of their chord rows, when it differs from the words'
+    /// (PraiseCharts sets chords a little smaller). A row with one plain chord ("C") in that size is a chord row
+    /// too; otherwise a lone "A" could be a word.
+    nonisolated(unsafe) static var chordSize: CGFloat?
+
+    static func chordSize(_ rows: [Row]) -> CGFloat? {
+        func rounded(_ v: CGFloat) -> CGFloat { (v * 10).rounded() / 10 }
+        var chordSizes: [CGFloat: Int] = [:], wordSizes: [CGFloat: Int] = [:]
+        for row in rows where !isLabel(row) && !isKeyTempoRow(row) {
+            let toks = tokens(row).map(\.text)
+            let chords = toks.filter(isChord).count
+            if chords >= 2, chords + toks.filter(barSymbols.contains).count == toks.count {
+                chordSizes[rounded(row.size), default: 0] += 1
+            } else if chords == 0, toks.count >= 3 {
+                wordSizes[rounded(row.size), default: 0] += 1
+            }
+        }
+        guard let chord = chordSizes.max(by: { $0.value < $1.value }), chord.value >= 3,
+              let words = wordSizes.max(by: { $0.value < $1.value }), abs(chord.key - words.key) >= 0.3 else { return nil }
+        return chord.key
     }
 
     // MARK: Rows
@@ -207,9 +248,10 @@ public enum ChordSheetLayout {
             guard relaxed else { return false }
             let toks = tokens(row).map(\.text)
             let chords = toks.filter(isChord)
-            guard !chords.isEmpty, chords.count + toks.filter(barSymbols.contains).count == toks.count,
-                  chords.count >= 2 || (chords.first?.count ?? 0) >= 2 else { return false }
-            return true
+            guard !chords.isEmpty, chords.count + toks.filter(barSymbols.contains).count == toks.count else { return false }
+            if chords.count >= 2 || (chords.first?.count ?? 0) >= 2 { return true }
+            if let size = chordSize, abs(row.size - size) < 0.2 { return true }
+            return false
         }
         // Merged tokens: "(To" "Verse" "1)" → "(To Verse 1)". Allowed besides chords: bar symbols,
         // bracketed annotations like "(1.)", "(To Chorus)", "(Last x)", and repeat marks like "x2".
@@ -281,6 +323,13 @@ public enum ChordSheetLayout {
         if !copyright.isEmpty {
             // Drop chord-diagram residue some publishers print in the footer (x o • grids).
             var text = copyright.joined(separator: " ")
+            // PraiseCharts puts the CCLI number and a notice at the end of the copyright.
+            if let n = capture(#"CCLI Song (?:No\.?|#)\s*(\d+)"#, text) {
+                if ccli == nil { ccli = n; out.append(""); out.insert("{ccli: \(n)}", at: min(out.count, headerEnd(out))) }
+                if let r = text.range(of: #"\s*CCLI Song (?:No\.?|#)\s*\d+\.?"#, options: .regularExpression) { text.removeSubrange(r) }
+            }
+            if let r = text.range(of: "Unauthorized distribution") { text = String(text[..<r.lowerBound]) }
+            text = text.trimmingCharacters(in: .whitespaces)
             if let r = text.range(of: #"\s(\S+\s){0,12}?([xo•]\s){3,}"#, options: .regularExpression) { text = String(text[..<r.lowerBound]) }
             out.insert("{copyright: \(text)}", at: min(out.count, headerEnd(out)))
         }
@@ -305,8 +354,7 @@ public enum ChordSheetLayout {
                 if let k = capture(#"Key\s*[-:]\s*([A-G][#b♯♭]?m?)\b"#, t) { out.append("{key: \(k)}") }
                 if let v = capture(#"Tempo\s*[-:]\s*(\d+)"#, t) { out.append("{tempo: \(v)}") }
                 if let v = capture(#"Time\s*[-:]\s*(\d+/\d+)"#, t) { out.append("{time: \(v)}") }
-                let rest = t.replacingOccurrences(of: #"\s*(Key|Tempo|Time)\s*[-:]\s*[^·|]*[·|]?"#, with: " ", options: .regularExpression)
-                    .trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: "·|")))
+                let rest = artist(t.replacingOccurrences(of: #"\s*(Key|Tempo|Time)\s*[-:]\s*[^·|]*[·|]?"#, with: " ", options: .regularExpression))
                 if !rest.isEmpty { out.append("{artist: \(rest)}") }
                 continue
             }
@@ -315,11 +363,20 @@ public enum ChordSheetLayout {
                 out.append("{subtitle: \(t.trimmingCharacters(in: CharacterSet(charactersIn: "()")))}")
                 continue
             }
-            out.append("{artist: \(t)}")
+            let a = artist(t)
+            if !a.isEmpty { out.append("{artist: \(a)}") }
         }
         out.insert("{x_source: songselect-pdf}", at: min(1, out.count))   // marks charts converted from PDF
         out.append("")
         return out
+    }
+
+    /// A header row as an artist, without the publisher's website or page number ("www.praisecharts.com/75675",
+    /// "Passion / Melodie Malone   Page 1 of 2").
+    static func artist(_ row: String) -> String {
+        row.replacingOccurrences(of: #"\b(?:https?://)?(?:www\.)?[a-z0-9-]+\.(?:com|org|net)(?:/\S*)?"#, with: " ", options: [.regularExpression, .caseInsensitive])
+            .replacingOccurrences(of: #"\bPage \d+ of \d+\b"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: "·|")))
     }
 
     static func capture(_ pattern: String, _ s: String) -> String? {

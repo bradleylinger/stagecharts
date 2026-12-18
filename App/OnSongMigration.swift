@@ -251,17 +251,12 @@ struct OnSongMigration: MigrationSource {
         // Enough chords read from the PDF: a transposable chart (SongSelect's layout first, then any chords-over-lyrics).
         let fromSongSelect = s.provider == "SongSelect"
         let converted: String? = await Task.detached(priority: .userInitiated) {
-            guard let doc = PDFDocument(data: pdf) else { return nil }
-            for relaxed in [false, true] {
-                guard let text = try? PDFChordSheetImporter.chordPro(from: doc, relaxed: relaxed) else { continue }
-                let song = ChordProSong(text)
-                let chords = song.sections.flatMap(\.lines).reduce(0) { n, l in
-                    if case .lyrics(let segs) = l { return n + segs.filter { $0.chord != nil }.count }; return n }
-                guard chords >= 6 else { continue }
-                if fromSongSelect { return text.replacingOccurrences(of: "{x_source: songselect-pdf}", with: "{x_source: onsong-songselect}") }
-                return relaxed ? text.replacingOccurrences(of: "{x_source: songselect-pdf}", with: "{x_source: chord-chart}") : text
+            guard let doc = PDFDocument(data: pdf), let text = PDFChordSheetImporter.chart(from: doc) else { return nil }
+            if fromSongSelect {
+                return text.replacingOccurrences(of: "{x_source: songselect-pdf}", with: "{x_source: onsong-songselect}")
+                    .replacingOccurrences(of: "{x_source: chord-chart}", with: "{x_source: onsong-songselect}")
             }
-            return nil
+            return text
         }.value
         if var text = converted {
             if ChordProSong(text).title == "Untitled" { text = text.replacingOccurrences(of: "{title: Untitled}", with: "{title: \(s.title)}") }

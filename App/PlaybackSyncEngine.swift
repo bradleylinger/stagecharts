@@ -303,11 +303,16 @@ enum PlaybackSync {
             if it.isClick {
                 if it.customName != s.title { c.name = s.title }
                 if let k, k.id != it.keyID { c.keyID = k.id; c.keyTitle = k.title }
-                if let b = s.bpm, b > 0, Int((it.bpm ?? 0).rounded()) != b { c.bpm = b }
-                if setTimeSignatures, let t = s.time?.replacingOccurrences(of: " ", with: ""),
-                   let row = times.first(where: { $0.title == t }) {
-                    let current = Self.timeID(from: it.timeData)
-                    if current != row.id { c.time = row; c.notes.append("time signature: check the loop point plays in \(t)") }
+                let (bpm, time, slow) = Self.playbackTempo(bpm: s.bpm, time: s.time)
+                if let slow { c.notes.append(slow) }
+                if let b = bpm, b > 0, Int((it.bpm ?? 0).rounded()) != b { c.bpm = b }
+                if setTimeSignatures || time != s.time?.replacingOccurrences(of: " ", with: ""), let t = time {
+                    if let row = times.first(where: { $0.title == t }) {
+                        let current = Self.timeID(from: it.timeData)
+                        if current != row.id { c.time = row; c.notes.append("time signature: check the loop point plays in \(t)") }
+                    } else if time != s.time?.replacingOccurrences(of: " ", with: "") {
+                        c.notes.append("Playback has no \(t) time signature: set it by hand")
+                    }
                 }
             } else if it.isSong {
                 if let k, k.id != it.keyID { c.keyID = k.id; c.keyTitle = k.title; c.needsUpdate = true }
@@ -338,6 +343,20 @@ enum PlaybackSync {
                             + free.map(\.displayName).joined(separator: ", "))
         }
         return Plan(setlist: setlist, changes: changes, problems: problems, warnings: warnings)
+    }
+
+    /// Playback's slowest tempo is 50 BPM. A slow compound-time song (46 in 6/8, counted in dotted quarters) is
+    /// set as the same bar in quarter notes: three times the tempo in 6/4 (138 in 6/4). Other tempos under 50 can't
+    /// be set and get a note. Returns the tempo and time signature for Playback, and a note when it's changed.
+    static func playbackTempo(bpm: Int?, time: String?) -> (bpm: Int?, time: String?, note: String?) {
+        let t = time?.replacingOccurrences(of: " ", with: "")
+        guard let b = bpm, b > 0, b < 50 else { return (bpm, t, nil) }
+        let parts = t?.split(separator: "/").compactMap { Int($0) } ?? []
+        if parts.count == 2, parts[1] == 8, parts[0] % 3 == 0, parts[0] >= 6 {
+            let n = parts[0]
+            return (b * 3, "\(n)/4", "\(b) BPM in \(t ?? "") is under Playback's 50: set as \(b * 3) BPM in \(n)/4 (the same bar in quarter notes)")
+        }
+        return (nil, t, "\(b) BPM is under Playback's slowest (50): tempo left as it is")
     }
 
     static func timeID(from json: String?) -> Int64? {

@@ -813,7 +813,7 @@ To have Playback (or another backing-track app) follow the song you open:
 
 When a song in the loaded set opens, Cues sends one CC per set position (song 1 on the first CC, song 2 on the next, and so on).
 
-In Plan, the set's **Set** menu has a **Rig** section with **Copy for Playback**, which copies the set as text for building the same setlist. On the Mac, **Sync to Playback…** can update an existing Playback setlist. It edits Playback's library directly after making a backup, which MultiTracks doesn't support, and it can't add items.
+In Plan, the set's **Set** menu has a **Rig** section with **Copy for Playback**, which copies the set as text for building the same setlist. On the Mac, **Sync to Playback…** can update an existing Playback setlist. It edits Playback's library directly after making a backup, which MultiTracks doesn't support, and it can't add items. Playback's slowest tempo is 50 BPM, so a slow song in 6/8, 9/8 or 12/8 is set as the same bar in quarter notes: 46 BPM in 6/8 becomes 138 BPM in 6/4.
 
 For a backing track played by Cues itself, see "Add a backing track to a song".
 

@@ -390,13 +390,7 @@ final class PlanningCenterSync: ObservableObject {
     /// A chords-over-lyrics PDF as ChordPro (SongSelect layout first, then any layout), or nil.
     private static func convertedPDF(_ data: Data) -> String? {
         guard let doc = PDFDocument(data: data) else { return nil }
-        for relaxed in [false, true] {
-            guard let text = try? PDFChordSheetImporter.chordPro(from: doc, relaxed: relaxed) else { continue }
-            let chords = ChordProSong(text).sections.flatMap(\.lines).reduce(0) { n, l in
-                if case .lyrics(let segs) = l { return n + segs.filter { $0.chord != nil }.count }; return n }
-            if chords >= 6 { return relaxed ? text.replacingOccurrences(of: "{x_source: songselect-pdf}", with: "{x_source: chord-chart}") : text }
-        }
-        return nil
+        return PDFChordSheetImporter.chart(from: doc)
     }
 
     // MARK: Sync

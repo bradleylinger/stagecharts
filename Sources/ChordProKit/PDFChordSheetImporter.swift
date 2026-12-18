@@ -38,6 +38,29 @@ public enum PDFChordSheetImporter {
         return resolveLigatures(ChordSheetLayout.chordPro(pages: pages, pageWidth: width, relaxed: relaxed))
     }
 
+    /// A chords-over-lyrics PDF as a transposable chart, or nil when too few chords land over words to trust it:
+    /// SongSelect's layout (bold chords) first, then any layout (PraiseCharts, Word and other publishers).
+    /// The relaxed reading wins when it places clearly more chords: a few stray bold chords mustn't keep a
+    /// PraiseCharts chart's chords on lines of their own.
+    public static func chart(from doc: PDFDocument) -> String? {
+        let strict = try? chordPro(from: doc)
+        let relaxed = try? chordPro(from: doc, relaxed: true)
+        let s = strict.map(inlineChords) ?? 0, r = relaxed.map(inlineChords) ?? 0
+        if let relaxed, r >= 6, Double(r) > Double(s) * 1.5 {
+            return relaxed.replacingOccurrences(of: "{x_source: songselect-pdf}", with: "{x_source: chord-chart}")
+        }
+        if let strict, s >= 6 { return strict }
+        return nil
+    }
+
+    /// Chords placed over words (not counting chord-only lines like an intro).
+    public static func inlineChords(_ chordPro: String) -> Int {
+        ChordProSong(chordPro).sections.flatMap(\.lines).reduce(0) { n, line in
+            guard case .lyrics(let segs) = line, segs.contains(where: { !$0.lyric.trimmingCharacters(in: .whitespaces).isEmpty }) else { return n }
+            return n + segs.filter { $0.chord != nil }.count
+        }
+    }
+
     static let ligaturePlaceholder: Character = "\u{FFFD}"
 
     /// Replaces ligature placeholders with whichever of fi/fl/ff/ffi/ffl makes a real word.

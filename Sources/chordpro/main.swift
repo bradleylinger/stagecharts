@@ -1,4 +1,5 @@
 import Foundation
+import PDFKit
 import ChordProKit
 
 // Usage:
@@ -17,8 +18,11 @@ args.removeFirst()
 
 var text: String
 if path.lowercased().hasSuffix(".pdf") {
-    do { text = try PDFChordSheetImporter.chordPro(fromPDF: URL(fileURLWithPath: path)) }
-    catch { fail("\(error)") }
+    guard let doc = PDFDocument(url: URL(fileURLWithPath: path)) else { fail("couldn't open the PDF") }
+    if let chart = PDFChordSheetImporter.chart(from: doc) {
+        text = PraiseChartsTitle.completed(chart, fileName: URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent)
+    }
+    else { do { text = try PDFChordSheetImporter.chordPro(from: doc) } catch { fail("\(error)") } }
 } else {
     guard let data = FileManager.default.contents(atPath: path),
           let t = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else {

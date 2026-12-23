@@ -9,6 +9,8 @@ struct SavedProPresenter: Codable, Identifiable, Hashable {
     var host: String
     var port: Int
     var flavor: PPFlavor = .auto
+    /// The computer's name as ProPresenter 7 reports it, to find it again when the network gives it a new address.
+    var computerName: String?
 }
 
 /// A MIDI mapping that works ProPresenter: a switch for Next slide, Clear, a stage message, a macro…
@@ -113,7 +115,7 @@ final class ProPresenterStore: ObservableObject {
         case nil, .stopped: return "Not connected"
         case .connecting: return "Connecting…"
         case .connected(_, let version): return "Connected · \(version)"
-        case .failed(let why): return why
+        case .failed(let why): return searching.contains(id) ? why + " Looking for it on the network…" : why
         }
     }
 
@@ -165,7 +167,11 @@ final class ProPresenterStore: ObservableObject {
         let password = Keychain.read(c.id.uuidString, service: Self.keychainService) ?? ""
         let client = ProPresenterClient(host: c.host, port: c.port, password: password, flavor: c.flavor)
         let id = c.id
-        client.onState = { [weak self] s in self?.states[id] = s }
+        client.onState = { [weak self] s in
+            self?.states[id] = s
+            if case .connected = s { self?.rememberName(of: id) }
+            if case .failed = s { self?.findIfMoved(id) }
+        }
         client.onStatus = { [weak self] s in self?.live.statuses[id] = s }
         client.onItems = { [weak self] l, m in self?.looks[id] = l; self?.macros[id] = m }
         #if DEBUG
@@ -184,6 +190,41 @@ final class ProPresenterStore: ObservableObject {
         clients[id] = client
         client.start()
         started = true
+    }
+
+    // MARK: Finding a computer whose address changed
+
+    @Published private(set) var searching: Set<UUID> = []
+    private var lastSearch: [UUID: Date] = [:]
+
+    /// Asks a connected ProPresenter 7 for its computer's name (once), so it can be found at a new address later.
+    private func rememberName(of id: UUID) {
+        guard let c = computers.first(where: { $0.id == id }), c.computerName == nil,
+              let url = URL(string: "http://\(c.host):\(c.port)/version") else { return }
+        Task {
+            guard let (data, _) = try? await URLSession.shared.data(from: url), let name = PPDiscovery.computerName(data),
+                  let i = computers.firstIndex(where: { $0.id == id }) else { return }
+            computers[i].computerName = name
+            persist()
+        }
+    }
+
+    /// When a ProPresenter can't be reached, look for it on the network on the same port: the computer with the same
+    /// name (ProPresenter 7), or else the only one answering that none of the other saved ones is using.
+    private func findIfMoved(_ id: UUID) {
+        guard let c = computers.first(where: { $0.id == id }), !searching.contains(id),
+              Date().timeIntervalSince(lastSearch[id] ?? .distantPast) > 30 else { return }
+        searching.insert(id); lastSearch[id] = Date()
+        Task {
+            let taken = Set(computers.filter { $0.id != id && isConnected($0.id) }.map(\.host))
+            let found = await PPDiscovery.search(port: c.port).filter { $0.host != c.host && !taken.contains($0.host) }
+            searching.remove(id)
+            let match = c.computerName.map { n in found.first { $0.computerName == n } } ?? (found.count == 1 ? found.first : nil)
+            guard let match, !isConnected(id), let i = computers.firstIndex(where: { $0.id == id }) else { return }
+            computers[i].host = match.host
+            persist()
+            connect(computers[i])
+        }
     }
 
     // MARK: Commands

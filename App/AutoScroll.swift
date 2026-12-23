@@ -101,6 +101,9 @@ struct AutoscrollButton: View {
             scroller.toggle(songID: songID, seconds: seconds)
         }
         .help(running ? "Stop autoscroll" : "Scroll the chart by itself (its menu: faster, slower)")
+        // iPadOS 26 toolbars keep a menu button's old label: a new identity when it starts or stops redraws it
+        // (the pause icon stayed after scrolling stopped).
+        .id(running)
     }
 
     private func change(_ factor: Double) {

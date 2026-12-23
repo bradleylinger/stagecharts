@@ -1,10 +1,13 @@
 import SwiftUI
+import PDFKit
 import ChordProKit
 
-/// Converts a chart with Claude, shows the result, and saves it when accepted.
+/// Converts a chart with Claude, shows the result, and saves it when accepted. `useAI: false`: converts a chart's
+/// kept original PDF again with Cues' own converter (after the converter improves, or to undo hand edits).
 struct AIConvertSheet: View {
     enum Source { case song(SongFile), file(URL) }
     let source: Source
+    var useAI = true
     var onSaved: (String) -> Void = { _ in }
 
     @EnvironmentObject var library: SongLibrary
@@ -37,14 +40,14 @@ struct AIConvertSheet: View {
                 } else {
                     VStack(spacing: 14) {
                         ProgressView()
-                        Text("Reading “\(title)” with AI…").font(.headline)
-                        Text("This usually takes 30–90 seconds.").font(.caption).foregroundColor(.secondary)
+                        Text(useAI ? "Reading “\(title)” with AI…" : "Reading “\(title)”…").font(.headline)
+                        if useAI { Text("This usually takes 30–90 seconds.").font(.caption).foregroundColor(.secondary) }
                     }
                     .padding(30)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .navigationTitle("Convert with AI")
+            .navigationTitle(useAI ? "Convert with AI" : replacesEdits ? "Convert again" : "Convert to a chart")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -61,7 +64,9 @@ struct AIConvertSheet: View {
     private func preview(_ song: ChordProSong) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text("Check it against the original before using it. You can convert again if something's off.")
+                Text(replacesEdits
+                     ? "Check it against the original before using it. Using it replaces the chart, including any changes you made to it by hand (a backup is kept)."
+                     : "Check it against the original before using it. You can convert again if something's off.")
                     .font(.caption).foregroundColor(.secondary)
                 Text(song.title).font(ChartFonts.heading(28))
                 Text([song.key.map { "Key \($0.description)" }, song.tempo.map { "\($0) BPM" }, song.time,
@@ -75,14 +80,35 @@ struct AIConvertSheet: View {
         .background(style.background)
     }
 
+    /// Replacing a chart (not a PDF-only song): hand edits to it are replaced too.
+    private var replacesEdits: Bool {
+        if case .song(let f) = source { return f.pdfURL == nil }
+        return false
+    }
+
     private func start() {
         error = nil; working = true
         Task {
             do {
                 let raw: String
                 switch source {
+                case .song(let f) where !useAI:
+                    let url = f.originalURL ?? f.pdfURL, old = f.raw
+                    // Off the main thread: a PDF without text is read from its page pictures, which takes a moment.
+                    let chart: String? = await Task.detached(priority: .userInitiated) {
+                        guard let url, let data = SongLibrary.coordinatedData(url), let doc = PDFDocument(data: data),
+                              let chart = PDFChordSheetImporter.chart(from: doc) else { return nil }
+                        // Keeps the title the chart has now (it may have been completed from the file name or fixed by
+                        // hand) and details the new reading doesn't have.
+                        return ConversionStamp.merged(old: old, new: chart)
+                    }.value
+                    guard let chart else {
+                        throw NSError(domain: "Cues", code: 1, userInfo: [NSLocalizedDescriptionKey:
+                            "Cues couldn't find chords over the words in the original. Convert with AI can read harder layouts."])
+                    }
+                    raw = chart
                 case .song(let f):
-                    guard let url = f.pdfURL else { throw AIError.unsupported("This") }
+                    guard let url = f.pdfURL ?? f.originalURL else { throw AIError.unsupported("This") }
                     raw = try await AIChartConverter.convert(fileURL: url, hints: f.song)
                 case .file(let u):
                     let scoped = u.startAccessingSecurityScopedResource()
@@ -103,6 +129,9 @@ struct AIConvertSheet: View {
             switch source {
             case .song(let f): existing = f
             case .file(let u): original = u
+            }
+            if let existing, existing.pdfURL == nil {
+                LibraryBackups.shared.backUpNow(reason: "Before converting “\(existing.song.title)” again")
             }
             let scoped = original?.startAccessingSecurityScopedResource() ?? false
             defer { if scoped { original?.stopAccessingSecurityScopedResource() } }

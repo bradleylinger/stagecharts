@@ -24,6 +24,7 @@ extension SongFile {
             return "Chart: converted with AI from \(kind)"
         case "songselect-pdf": return "Chart: converted from a SongSelect PDF"
         case "chord-chart": return "Chart: converted from a PDF chord chart"
+        case "chord-chart-image": return "Chart: read from a PDF's pages on this device (check it against the original)"
         case "onsong-songselect": return "Chart: from OnSong's SongSelect import"
         case "planning-center": return "Chart: from Planning Center"
         default:
@@ -190,6 +191,8 @@ struct PDFSongBar: View {
     var onTapNote: (SongNote) -> Void = { _ in }
     var onGetFromSongSelect: (() -> Void)? = nil
     var onConvertWithAI: (() -> Void)? = nil
+    /// Read the PDF as a chart on this device (no AI).
+    var onConvert: (() -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -204,6 +207,11 @@ struct PDFSongBar: View {
                 }
                 FormatTag(song: file.song)
                 Spacer()
+                if let onConvert {
+                    Button(action: onConvert) { Label("Convert to a chart", systemImage: "music.note.list") }
+                        .font(.caption)
+                        .help("Read this PDF as a chart you can transpose, on this device")
+                }
                 if let onConvertWithAI {
                     Button(action: onConvertWithAI) { Label("Convert with AI", systemImage: "sparkles") }
                         .font(.caption)

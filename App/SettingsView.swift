@@ -28,6 +28,8 @@ struct SettingsView: View {
     @State private var showCCLIReport = false
     @AppStorage("chordTapHelp") private var chordTapHelp = true
     @AppStorage("tapHidesToolbar") private var tapHidesToolbar = true
+    @AppStorage(EdgeTaps.leftKey) private var tapLeft = EdgeTaps.leftDefault.rawValue
+    @AppStorage(EdgeTaps.rightKey) private var tapRight = EdgeTaps.rightDefault.rawValue
     @AppStorage("nextUpLarge") private var nextUpLarge = false
     @AppStorage("alphabetIndexLarge") private var alphabetIndexLarge = true
     @AppStorage(DeviceRole.key) private var deviceRole = DeviceRole.lead.rawValue
@@ -367,14 +369,20 @@ struct SettingsView: View {
                 }
                 Section {
                     #if os(iOS)
-                    Toggle("Tapping the chart hides the toolbar", isOn: $tapHidesToolbar)
+                    Picker("Tap the left side of a chart", selection: $tapLeft) {
+                        ForEach(PedalAction.allCases) { Text($0.title).tag($0.rawValue) }
+                    }
+                    Picker("Tap the right side of a chart", selection: $tapRight) {
+                        ForEach(PedalAction.allCases) { Text($0.title).tag($0.rawValue) }
+                    }
+                    Toggle("Tapping the middle hides the toolbar", isOn: $tapHidesToolbar)
                     #endif
                     Toggle("Large next-song bar", isOn: $nextUpLarge)
                     Toggle("Large A–Z index", isOn: $alphabetIndexLarge)
                 } header: {
                     Text("On stage")
                 } footer: {
-                    Text("Sunlight style (above) makes the words and chords heavier for a bright stage. Turn off hiding the toolbar if it disappears when you don't mean it to. The next-song bar is at the bottom of a chart in a set; the A–Z index is beside long song lists.")
+                    Text("The left and right sides are the outer quarters of the chart; tapping a chord still shows its diagram. Next and previous song work in a set. Sunlight style (above) makes the words and chords heavier for a bright stage. Turn off hiding the toolbar if it disappears when you don't mean it to. The next-song bar is at the bottom of a chart in a set; the A–Z index is beside long song lists.")
                 }
                 Section {
                     Toggle("Tap a chord to see how to play it", isOn: $chordTapHelp)
@@ -408,6 +416,7 @@ struct SettingsView: View {
                 // The folder option is for iCloud Drive / Dropbox users; hidden while Google sync is on.
                 if !googleAuth.isSignedIn { librarySection }
                 BackupsSection()
+                ConvertAgainSection()
                 Section {
                     Button("CCLI usage report…") { showCCLIReport = true }
                 } header: {

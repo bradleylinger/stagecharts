@@ -374,6 +374,7 @@ final class PlanningCenterSync: ObservableObject {
         if let text = Self.convertedPDF(data) {
             var raw = text
             if ChordProSong(raw).ccli == nil, let c = song.ccli { raw = ChordProDocument.setting("ccli", to: c, in: raw) }
+            raw = library.attachingOriginal(data, to: raw)     // kept so it can be shown and converted again
             try library.addSong(fileName: name, raw: raw)
         } else {
             // Keep the PDF as it is (shown as pages; can't change key).
@@ -382,6 +383,9 @@ final class PlanningCenterSync: ObservableObject {
             if let k = arr?.chordChartKey.flatMap(Key.init) ?? item.plannedKey { stub.append("{key: \(k.description)}") }
             if let c = song.ccli { stub.append("{ccli: \(c)}") }
             try library.addSong(fileName: name, raw: stub.joined(separator: "\n") + "\n", pdf: (pdfName, data))
+            library.reload()
+            library.readPDFOnlySongs([name])      // a PDF without text: read from its pages, in the background
+            return name
         }
         library.reload()
         return name
@@ -390,7 +394,7 @@ final class PlanningCenterSync: ObservableObject {
     /// A chords-over-lyrics PDF as ChordPro (SongSelect layout first, then any layout), or nil.
     private static func convertedPDF(_ data: Data) -> String? {
         guard let doc = PDFDocument(data: data) else { return nil }
-        return PDFChordSheetImporter.chart(from: doc)
+        return PDFChordSheetImporter.chart(from: doc, readImages: false)
     }
 
     // MARK: Sync

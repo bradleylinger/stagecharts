@@ -278,8 +278,8 @@ struct PadToolbarButton: View {
         }
         .help(audio.pendingKey != nil ? "Tap to move the pad to the new key" : audio.padOn ? "Stop the pad" : "Start a pad in the song's key")
         // Toolbar menus aren't rebuilt when only their contents change: without this the Sound checkmark
-        // stayed on the old choice (the new sound was playing and saved).
-        .id(audio.padSound.raw)
+        // stayed on the old choice (the new sound was playing and saved), and the icon on starting or stopping.
+        .id("\(audio.padSound.raw)|\(audio.padOn)|\(audio.pendingKey?.description ?? "")")
     }
 
     private var title: String {

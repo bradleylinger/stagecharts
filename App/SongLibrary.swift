@@ -291,6 +291,9 @@ final class SongLibrary: ObservableObject {
 
     func reload() {
         defer { stamps[2] = modified(folder) }
+        if !checkedEarlierOriginals {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.linkEarlierOriginals() }
+        }
         let fm = FileManager.default
         var urls: [URL] = []
         Self.coordinate(readingAt: folder) { u in
@@ -351,6 +354,7 @@ final class SongLibrary: ObservableObject {
         var failures: [String] = [], upgraded: [String] = [], keptChordPro: [String] = [], alreadyHave: [String] = []
         var added: [String] = [], replaced: [String] = [], documents: [String] = []
         var backedUp = false
+        var toRead: [String] = [], checkChords: [String] = []
         for url in urls {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
@@ -361,13 +365,15 @@ final class SongLibrary: ObservableObject {
                 let fileTitle = url.deletingPathExtension().lastPathComponent
                 var raw: String
                 var name: String
-                if ext == "pdf", let doc = PDFDocument(url: url), var chart = PDFChordSheetImporter.chart(from: doc) {
+                var original: Data?          // a converted PDF: kept beside the chart so it can be shown and converted again
+                // Text only here (quick); a PDF without text is read from its page pictures afterwards, in the background.
+                if ext == "pdf", let doc = PDFDocument(url: url), var chart = PDFChordSheetImporter.chart(from: doc, readImages: false) {
                     // A chords-over-lyrics chart (SongSelect, PraiseCharts…): transposable, with the PDF kept as its original.
                     chart = PraiseChartsTitle.completed(chart, fileName: fileTitle)
                     raw = chart
                     let title = ChordProSong(raw).title
                     name = title.components(separatedBy: CharacterSet(charactersIn: "/\\:?%*|\"<>")).joined(separator: "-") + ".chordpro"
-                    keepOriginalPDF(url)
+                    original = Self.coordinatedData(url) ?? (try? Data(contentsOf: url))
                 } else if ["doc", "docx", "rtf", "rtfd"].contains(ext), let text = DocumentConversion.documentText(url),
                           let chart = Self.chartFromText(text, title: fileTitle) {
                     // A Word / RTF chart with chords over the words: transposable, with the document kept as its original.
@@ -393,9 +399,11 @@ final class SongLibrary: ObservableObject {
                         alreadyHave.append(same.song.title); continue
                     }
                     let pdfName = uniqueFileName(fileTitle, ext: "pdf", in: pdfFolder)
-                    try addSong(fileName: uniqueFileName(fileTitle, ext: "chordpro"),
+                    let songName = uniqueFileName(fileTitle, ext: "chordpro")
+                    try addSong(fileName: songName,
                                 raw: "{title: \(fileTitle)}\n{x_pdf: \(pdfName)}\n{x_doc: \(made.1)}\n", pdf: (pdfName, pdf))
                     documents.append(fileTitle)
+                    toRead.append(songName)
                     continue
                 } else {
                     guard let text = Self.readText(url) else { throw CocoaError(.fileReadCorruptFile) }
@@ -410,6 +418,7 @@ final class SongLibrary: ObservableObject {
                 if let ccli = incoming.ccli, let existing = songs.first(where: { $0.song.ccli == ccli }) {
                     let (old, new) = (existing.song.source.rank, incoming.source.rank)
                     if new > old {                          // better version (e.g. ChordPro over PDF): upgrade in place
+                        if let original { raw = attachingOriginal(original, to: raw) }
                         try upgrade(existing, to: raw)
                         upgraded.append(incoming.title)
                     } else if new < old {                   // never downgrade
@@ -421,16 +430,21 @@ final class SongLibrary: ObservableObject {
                 }
                 let target = folder.appendingPathComponent(name)
                 if let old = Self.readText(target) {
-                    if old == raw { alreadyHave.append(incoming.title); continue }
+                    if Self.withoutOriginal(old) == raw { alreadyHave.append(incoming.title); continue }
                     // A file with this name is here already, with other words in it: it's replaced (that's how an
                     // edited chart comes back in), but only after a backup, so the old one can be had back.
                     if !backedUp { LibraryBackups.shared.backUpNow(reason: "Before importing over songs already in the library"); backedUp = true }
+                    if let original { raw = attachingOriginal(original, to: raw, reusing: ChordProSong(old).originalFile) }
                     try write(raw, to: target)
                     replaced.append(incoming.title)
                     continue
                 }
+                if let original { raw = attachingOriginal(original, to: raw) }
                 try write(raw, to: target)
                 added.append(incoming.title)
+                if original != nil, case let d = ChordCheck.doubtful(in: raw), !d.isEmpty {
+                    checkChords.append("\(incoming.title) (\(d.map(\.chord).joined(separator: ", ")))")
+                }
             } catch {
                 failures.append("\(url.lastPathComponent) (\(error.localizedDescription))")
             }
@@ -439,12 +453,14 @@ final class SongLibrary: ObservableObject {
         var report: [String] = []
         if !upgraded.isEmpty { report.append("Upgraded to a better version (set lists, notes, MIDI and keys kept): " + upgraded.joined(separator: ", ")) }
         if !keptChordPro.isEmpty { report.append("Kept your better version of: " + keptChordPro.joined(separator: ", ")) }
-        if !documents.isEmpty { report.append("Kept as the original document (shown as it is; Convert with AI on the song makes it transposable): " + documents.joined(separator: ", ")) }
+        if !documents.isEmpty { report.append("Kept as the original document for now: " + documents.joined(separator: ", ") + ". Cues is reading them on this device to turn them into charts you can transpose.") }
+        if !checkChords.isEmpty { report.append("Converted, with chords that look unusual for the key (open the song and tap Edit chart to check them): " + checkChords.joined(separator: "; ")) }
         if !replaced.isEmpty { report.append("Replaced with the file you chose (the old version is in the song's history): " + replaced.joined(separator: ", ")) }
         if !alreadyHave.isEmpty { report.append("Already in your library (kept yours): " + alreadyHave.joined(separator: ", ")) }
         if !failures.isEmpty { report.append("Couldn't import: " + failures.joined(separator: ", ")) }
         if !added.isEmpty && announceAdded { report.insert("Added: " + added.joined(separator: ", "), at: 0) }
         if !silent { lastError = report.isEmpty ? nil : report.joined(separator: "\n\n") }
+        if !toRead.isEmpty { readPDFOnlySongs(toRead) }
         if !added.isEmpty && !announceAdded { report.insert("Added: " + added.joined(separator: ", "), at: 0) }
         return report.isEmpty ? nil : report.joined(separator: "\n")
     }
@@ -604,13 +620,82 @@ final class SongLibrary: ObservableObject {
     }
 
     /// Keeps a copy of imported PDFs next to the library (fallback / reference).
-    private func keepOriginalPDF(_ url: URL) {
-        let fm = FileManager.default
-        let originals = base.appendingPathComponent("Original PDFs", isDirectory: true)
-        try? fm.createDirectory(at: originals, withIntermediateDirectories: true)
-        let dest = originals.appendingPathComponent(url.lastPathComponent)
-        try? fm.removeItem(at: dest)
-        try? fm.copyItem(at: url, to: dest)
+    /// Saves the document a chart was converted from in Songs/PDF/ and points the chart at it ({x_original}), so it
+    /// can be shown beside the chart and converted again later. `reusing`: the name an earlier copy has (replaced).
+    func attachingOriginal(_ data: Data, kind: String = "PDF", ext: String = "pdf", to raw: String, reusing: String? = nil) -> String {
+        try? FileManager.default.createDirectory(at: pdfFolder, withIntermediateDirectories: true)
+        let title = ChordProSong(raw).title
+        let name = reusing ?? uniqueFileName(title.isEmpty ? "Untitled" : title, ext: ext, in: pdfFolder)
+        guard Self.coordinatedWrite(data, to: pdfFolder.appendingPathComponent(name)) else { return raw }
+        return ChordProDocument.setting("x_original_doc", to: kind, in: ChordProDocument.setting("x_original", to: name, in: raw))
+    }
+
+    /// A chart's text without its {x_original…} lines (to tell whether a re-imported PDF made the same chart).
+    nonisolated static func withoutOriginal(_ raw: String) -> String {
+        raw.components(separatedBy: "\n").filter { !$0.hasPrefix("{x_original:") && !$0.hasPrefix("{x_original_doc:") }
+            .joined(separator: "\n")
+    }
+
+    /// Before 1.16, PDFs converted on import were copied to "Original PDFs" without a link to their chart. Links each
+    /// one to its chart (same title, converted from a PDF, no original yet) so it can be shown and converted again.
+    /// Runs once per device; nothing is deleted.
+    private var checkedEarlierOriginals = false
+    func linkEarlierOriginals() {
+        let key = "linkedEarlierOriginalPDFs"
+        guard !checkedEarlierOriginals, !UserDefaults.standard.bool(forKey: key) else { return }
+        checkedEarlierOriginals = true
+        let dir = base.appendingPathComponent("Original PDFs", isDirectory: true)
+        let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
+        var linked = 0
+        for url in files where url.pathExtension.lowercased() == "pdf" {
+            guard let doc = PDFDocument(url: url), let chart = PDFChordSheetImporter.chart(from: doc, readImages: false),
+                  let data = Self.coordinatedData(url) else { continue }
+            let title = ChordProSong(PraiseChartsTitle.completed(chart, fileName: url.deletingPathExtension().lastPathComponent)).title
+            guard let f = songs.first(where: {
+                $0.song.originalFile == nil && $0.song.pdfFile == nil
+                    && ["chord-chart", "songselect-pdf"].contains($0.song.meta["x_source"] ?? "")
+                    && $0.song.title.caseInsensitiveCompare(title) == .orderedSame
+            }) else { continue }
+            if (try? write(attachingOriginal(data, to: f.raw), to: f.url)) != nil { linked += 1 }
+        }
+        UserDefaults.standard.set(true, forKey: key)
+        if linked > 0 { reload() }
+    }
+
+    /// PDF-only songs that the AI could try converting (their PDF couldn't be read as a chart on this device).
+    @Published var aiOffer: [String] = []
+
+    /// Reads PDF-only songs just imported as charts, off the main thread (a PDF without text is read from its page
+    /// pictures, a second or two a page). Each one that reads well becomes a transposable chart in place; the rest
+    /// are offered to the AI when there's a key.
+    func readPDFOnlySongs(_ ids: [String]) {
+        Task { @MainActor in
+            var read: [String] = [], left: [String] = []
+            for id in ids {
+                guard let f = song(id: id), let pdf = f.pdfURL, pdf.pathExtension.lowercased() == "pdf" else { continue }
+                let old = f.raw
+                let made: String? = await Task.detached(priority: .userInitiated) {
+                    guard let data = SongLibrary.coordinatedData(pdf), let doc = PDFDocument(data: data),
+                          let chart = PDFChordSheetImporter.chart(from: doc) else { return nil }
+                    return ConversionStamp.merged(old: old, new: chart)
+                }.value
+                if let made, let f = song(id: id), (try? saveAIChart(made, replacing: f)) != nil { read.append(f.song.title) }
+                else { left.append(id) }
+            }
+            if !read.isEmpty {
+                let note = "Read \(read.count) PDF\(read.count == 1 ? "" : "s") as chart\(read.count == 1 ? "" : "s") you can transpose: "
+                    + read.joined(separator: ", ") + ". Check \(read.count == 1 ? "it" : "them") against the original (Show original under the chart)."
+                lastError = (lastError.map { $0 + "\n\n" } ?? "") + note
+            }
+            if AIKey.isSet && !left.isEmpty { aiOffer = left }
+        }
+    }
+
+    /// Saves a chart edited by hand (Edit chart), after a backup so the earlier version can be had back.
+    func saveEditedChart(_ file: SongFile, raw: String) throws {
+        LibraryBackups.shared.backUpNow(reason: "Before editing “\(file.song.title)”")
+        try write(raw.hasSuffix("\n") ? raw : raw + "\n", to: file.url)
+        reload()
     }
 
     func delete(_ ids: [String]) {

@@ -77,10 +77,11 @@ public struct ChordProSong: Equatable {
 
     /// Section names SongSelect / other tools put in plain text or {comment:}.
     static let sectionPattern = try! NSRegularExpression(
-        pattern: #"^(verse|chorus|pre-?chorus|bridge|intro|outro|tag|ending|interlude|instrumental|refrain|turnaround|vamp|coda|misc)(\s*\d+[a-z]?(\s*/\s*\d+[a-z]?)*)?\s*:?$"#,
+        // "Verse 2", "Chorus 1/2", "Pre-Chorus", "Final Chorus", "Bridge (4x)", "Tag x3", "End", "Outro:".
+        pattern: #"^((final|last)\s+)?(verse|chorus|pre-?\s?chorus|post-?\s?chorus|bridge|intro|outro|tag|end|ending|interlude|instrumental|instr\.?|refrain|turnaround|vamp|coda|misc|breakdown|solo|hook|channel|reprise)(\s*\d+[a-z]?(\s*/\s*\d+[a-z]?)*)?(\s*[(\[]?\s*(x\s*\d+|\d+\s*x|repeat(\s*\d+\s*x)?)\s*[)\]]?)?\s*:?$"#,
         options: [.caseInsensitive])
 
-    static func looksLikeSectionLabel(_ s: String) -> Bool {
+    public static func looksLikeSectionLabel(_ s: String) -> Bool {
         let t = s.trimmingCharacters(in: .whitespaces)
         return sectionPattern.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)) != nil
     }

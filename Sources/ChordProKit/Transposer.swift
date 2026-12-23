@@ -78,6 +78,10 @@ public struct Key: Equatable, CustomStringConvertible {
 }
 
 public enum Transposer {
+    /// What may follow a chord's root: quality words, numbers, accidentals and brackets ("maj7", "sus4", "m7b5",
+    /// "(add9)", "6/9", "°", "*" footnote mark).
+    static let qualityPattern = #"^(maj|min|mi|ma|dim|aug|sus|add|alt|omit|no|m|M|o|°|ø|Δ|\^|\+|-|#|b|♯|♭|\d|\(|\)|/|\*)*$"#
+
     /// Transposes a single chord symbol, e.g. "G/B", "Bbsus4", "F#m7b5", "C6/9".
     /// Returns nil if the text isn't a recognizable chord (e.g. "N.C.", "x2").
     public static func transposeChord(_ chord: String, by semitones: Int, preferFlats: Bool) -> String? {
@@ -107,8 +111,8 @@ public enum Transposer {
         }
 
         // Sanity check the quality text so lyric-ish brackets don't get mangled.
-        let allowed = CharacterSet(charactersIn: "majminMdimaugsus+-()#b♯♭°ø/0123456789add^Δnoomit*")   // * = footnote mark
-        guard body.unicodeScalars.allSatisfy({ allowed.contains($0) }) else { return nil }
+        // Whole quality words only, so a word like "End" (E + "nd") isn't a chord.
+        guard body.range(of: qualityPattern, options: .regularExpression) != nil else { return nil }
 
         return Note.name(rootPC + semitones, preferFlats: preferFlats) + body + bass
     }

@@ -7,6 +7,8 @@ struct SavedSwitcher: Codable, Identifiable, Hashable {
     var id = UUID()
     var name: String
     var host: String
+    /// The model it reports ("ATEM Mini Pro"), to find it again when the network gives it a new address.
+    var product: String?
 }
 
 /// Connections to every saved switcher (a church may run several, e.g. one for cameras and one per stream)
@@ -74,7 +76,9 @@ final class SwitcherStore: ObservableObject {
         case nil: return "Not connected"
         case .connecting: return "Connecting…"
         case .connected: return states[id]?.initComplete == true ? "Connected" : "Loading…"
-        case .noReply: return "No reply. Check the switcher is on and on this network."
+        case .noReply:
+            return searching.contains(id) ? "No reply. Looking for it on the network…"
+                : "No reply. Check the switcher is on and on this network."
         case .failed(let e): return e
         }
     }
@@ -165,11 +169,53 @@ final class SwitcherStore: ObservableObject {
     private func connect(_ s: SavedSwitcher) {
         let c = ATEMClient(host: s.host)
         let id = s.id
-        c.onState = { state in Task { @MainActor [weak self] in self?.states[id] = state; self?.flushWaiting(id) } }
-        c.onStatus = { status in Task { @MainActor [weak self] in self?.statuses[id] = status } }
+        c.onState = { state in Task { @MainActor [weak self] in
+            self?.states[id] = state; self?.flushWaiting(id); self?.remember(product: state.productName, of: id)
+        } }
+        c.onStatus = { status in Task { @MainActor [weak self] in
+            self?.statuses[id] = status
+            if status == .noReply { self?.findIfMoved(id) }
+        } }
         clients[id] = c
         statuses[id] = .connecting
         c.start()
+    }
+
+    // MARK: Finding a switcher whose address changed
+
+    @Published private(set) var searching: Set<UUID> = []
+    /// Shown in Settings → Video switchers: one found at a new address, or one that needs choosing.
+    @Published private(set) var movedNote: String?
+    private var lastSearch: [UUID: Date] = [:]
+
+    private func remember(product: String, of id: UUID) {
+        guard !product.isEmpty, let i = switchers.firstIndex(where: { $0.id == id }), switchers[i].product != product else { return }
+        switchers[i].product = product
+        persist()
+    }
+
+    /// When a switcher stops answering, look for it at another address: a switcher of the same model that none of
+    /// the other saved switchers is using. With two of the same model both moved, it can't tell which is which,
+    /// so it says so instead of guessing.
+    private func findIfMoved(_ id: UUID) {
+        guard let s = switchers.first(where: { $0.id == id }), let product = s.product, !searching.contains(id),
+              Date().timeIntervalSince(lastSearch[id] ?? .distantPast) > 20 else { return }
+        searching.insert(id); lastSearch[id] = Date()
+        Task {
+            let found = await ATEMDiscovery.search()
+            searching.remove(id)
+            let taken = Set(switchers.filter { $0.id != id && isConnected($0.id) }.map(\.host))
+            let candidates = found.filter { $0.product == product && $0.host != s.host && !taken.contains($0.host) }
+            guard statuses[id] != .connected, let i = switchers.firstIndex(where: { $0.id == id }) else { return }
+            if candidates.count == 1, let match = candidates.first {
+                switchers[i].host = match.host
+                persist()
+                movedNote = "Found \(s.name) at its new address, \(match.host)."
+                reconnect(id)
+            } else if candidates.count > 1 {
+                movedNote = "\(s.name) isn't answering at \(s.host), and there are \(candidates.count) \(product)s on the network. Edit \(s.name) and choose its new address from the list."
+            }
+        }
     }
 
     private func disconnectAll() {

@@ -126,6 +126,7 @@ private struct SwitcherControls: View {
                 }
                 Text(store.statusText(id)).multilineTextAlignment(.center).foregroundStyle(.secondary)
                 Text(switcher.host).font(.caption).foregroundStyle(.secondary)
+                if let note = store.movedNote { Text(note).font(.caption).multilineTextAlignment(.center).foregroundStyle(.orange) }
                 Button("Retry") { store.reconnect(id) }
             }
             .padding()

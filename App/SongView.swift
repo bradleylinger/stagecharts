@@ -24,11 +24,14 @@ struct SongView: View {
     /// Where knob turns are heading, so quick clicks add up instead of starting from a mid-animation offset.
     @State private var knobTarget: (y: CGFloat, at: Date)?
     @State private var editingNote: EditingNote?
-    @State private var swipeOffset: CGFloat = 0
     /// Toolbar hidden/shown. Per window, not per song: swiping or picking another song keeps it as it was.
     @SceneStorage("chromeHidden") private var chromeHidden = ProcessInfo.processInfo.arguments.contains("-chromeHidden")
     @State private var showOriginal = false
     @State private var showAIConvert = false
+    @State private var editingChart = false
+    /// How wide the chart is (the toolbar keeps fewer buttons out when the sidebar leaves it less room).
+    @State private var chartWidth: CGFloat = 2000
+    @State private var convertingAgain = false
     @State private var showTransition = false     // iOS: tap the chart to hide / show the top bar
     @State private var editingInfo = false
     @State private var explainingKey = false
@@ -57,6 +60,8 @@ struct SongView: View {
     @State private var inkHand = false
     /// Where each word/line/heading is on the chart right now (filled in while drawing the chart).
     @State private var inkFrames = InkFrames()
+    /// Where each section is in the chart (for placing notes dropped anywhere on it).
+    @State private var sectionFrames = InkFrames()
     /// From a set: mark this set's copy only, or the song everywhere.
     @AppStorage("inkSetOnly") private var inkSetOnly = false
 
@@ -122,7 +127,10 @@ struct SongView: View {
         Group {
             if let pdf = file.pdfURL { pdfBody(pdf) } else { textBody.environment(\.songTuning, file.song.meta["tuning"]).environment(\.songCapo, capo) }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { chartWidth = $0 }
         .sheet(isPresented: $showAIConvert) { AIConvertSheet(source: .song(file)) }
+        .sheet(isPresented: $editingChart) { ChartEditorSheet(file: file) }
+        .sheet(isPresented: $convertingAgain) { AIConvertSheet(source: .song(file), useAI: false) }
         .sheet(isPresented: $explainingKey) { KeyExplainerSheet(file: file, setID: setID, itemID: itemID) }
         .sheet(isPresented: $findingSong) { SongPickerSheet { f in midi.sendLocal(.selectSong(f.id)) } }
         .sheet(isPresented: $practicing) {
@@ -263,7 +271,8 @@ struct SongView: View {
                        notes: settings.notes, onTapNote: { editingNote = EditingNote(note: $0, isNew: false) },
                        onGetFromSongSelect: { importer.open(song: file) },
                        onConvertWithAI: file.pdfURL.map { u in ["pdf", "jpg", "jpeg", "png", "heic", "gif", "webp", "tif", "tiff"]
-                           .contains(u.pathExtension.lowercased()) } == true ? { showAIConvert = true } : nil)
+                           .contains(u.pathExtension.lowercased()) } == true ? { showAIConvert = true } : nil,
+                       onConvert: file.pdfURL?.pathExtension.lowercased() == "pdf" && !preview ? { convertingAgain = true } : nil)
             Divider()
             PDFKitView(url: url, command: preview ? nil : midi.command,
                        scroll: scroller.isRunning(file.id) ? (scroller.seconds, scroller.startsAt) : nil,
@@ -274,8 +283,7 @@ struct SongView: View {
             guard !preview, cmd.action == .autoscroll else { return }
             scroller.toggle(songID: file.id, seconds: scrollSeconds)
         }
-        .offset(x: swipeOffset)
-        .simultaneousGesture(songSwipe)
+        .modifier(SongSwipe(enabled: !preview) { next in midi.sendLocal(next ? .nextSong : .previousSong) })
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if let next = nextUp {
                 NextUpBar(position: next.position, total: next.total, next: next.song, size: nextUpLarge ? size * 1.5 : size, style: style,
@@ -314,7 +322,7 @@ struct SongView: View {
                             ForEach(topNotes) { n in
                                 MovableNote(note: n, size: size, space: Self.topNoteSpace,
                                             onTap: { editingNote = EditingNote(note: n, isNew: false) },
-                                            onMove: { moveNote(n, to: $0) })
+                                            onMove: { dropNote(n, at: $0) })
                             }
                         }
                     }
@@ -329,9 +337,25 @@ struct SongView: View {
                     }
                     footer(song)
                 }
-                .placedNotes(settings.notes.filter { $0.section == nil }, size: size, space: Self.topNoteSpace,
-                             onTap: { editingNote = EditingNote(note: $0, isNew: false) },
-                             onMove: { moveNote($0, to: $1) })
+                // Every note that was dragged somewhere is drawn here, over the whole chart, so it can go anywhere.
+                .coordinateSpace(name: Self.topNoteSpace)
+                .overlayPreferenceValue(SectionFramesKey.self) { anchors in
+                    GeometryReader { proxy in
+                        let frames = Dictionary(uniqueKeysWithValues: anchors.map { ("\($0.key)", proxy[$0.value]) })
+                        let _ = sectionFrames.value = frames
+                        ZStack(alignment: .topLeading) {
+                            Color.clear
+                            ForEach(settings.notes.filter(\.isPlaced)) { n in
+                                let origin = n.section.flatMap { frames["\($0)"]?.origin } ?? .zero
+                                MovableNote(note: n, size: size, space: Self.topNoteSpace,
+                                            onTap: { editingNote = EditingNote(note: n, isNew: false) },
+                                            onMove: { dropNote(n, at: $0) })
+                                    .alignmentGuide(.leading) { _ in -(origin.x + CGFloat(n.x ?? 0) * size) }
+                                    .alignmentGuide(.top) { _ in -(origin.y + CGFloat(n.y ?? 0) * size) }
+                            }
+                        }
+                    }
+                }
                 .scrollTargetLayout()
                 .padding(.horizontal, horizontalPadding)
                 .padding(.bottom, size * 1.2)
@@ -364,7 +388,11 @@ struct SongView: View {
             #if os(iOS)
             .ignoresSafeArea(.container, edges: .top)        // the top bar overlays the chart instead of pushing it
             .contentShape(Rectangle())
-            .onTapGesture { if !marking && tapHidesToolbar { withAnimation(.easeInOut(duration: 0.2)) { chromeHidden.toggle() } } }
+            .onTapGesture(coordinateSpace: .local) { p in
+                guard !marking else { return }
+                if edgeTap(at: p.x, width: geo.size.width, sectionCount: song.sections.count) { return }
+                if tapHidesToolbar { withAnimation(.easeInOut(duration: 0.2)) { chromeHidden.toggle() } }
+            }
             .onChange(of: tapHidesToolbar) { if !tapHidesToolbar { chromeHidden = false } }
             .scrollDisabled(marking && fingerDraws && !inkHand)
             #endif
@@ -383,8 +411,7 @@ struct SongView: View {
             }
         }
         .background(style.background.ignoresSafeArea())
-        .offset(x: swipeOffset)
-        .simultaneousGesture(songSwipe, including: marking ? .none : .all)
+        .modifier(SongSwipe(enabled: !preview && !marking) { next in midi.sendLocal(next ? .nextSong : .previousSong) })
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if let next = nextUp, !marking {
                 NextUpBar(position: next.position, total: next.total, next: next.song, size: nextUpLarge ? size * 1.5 : size, style: style,
@@ -440,9 +467,15 @@ struct SongView: View {
                             notes: settings.notes.filter { $0.section == section.id },
                             onAddNote: { editingNote = EditingNote(note: SongNote(section: section.id, text: ""), isNew: true) },
                             onEditNote: { editingNote = EditingNote(note: $0, isNew: false) },
-                            onMoveNote: { moveNote($0, to: $1) },
-                            inkAnchors: true)
+                            // A note under a heading, dragged: its spot is in the section's space; make it the chart's.
+                            onMoveNote: { n, p in
+                                let o = sectionFrames.value["\(section.id)"]?.origin ?? .zero
+                                dropNote(n, at: CGPoint(x: o.x + p.x, y: o.y + p.y))
+                            },
+                            inkAnchors: true, chartLevelNotes: true)
                     .id(section.id)
+                    // While a note under this heading is dragged, it stays above the sections after it.
+                    .zIndex(settings.notes.contains { $0.section == section.id && !$0.isPlaced } ? 1 : 0)
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -469,28 +502,6 @@ struct SongView: View {
 
     // MARK: Swipe left/right = next/previous song
 
-    private var songSwipe: some Gesture {
-        DragGesture(minimumDistance: 24, coordinateSpace: .local)
-            .onChanged { v in
-                let dx = v.translation.width, dy = v.translation.height
-                // Horizontal only, and not from the far-left edge (iPadOS uses that for the sidebar).
-                guard v.startLocation.x > 30, abs(dx) > abs(dy) * 1.5 else { return }
-                swipeOffset = dx * 0.35
-            }
-            .onEnded { v in
-                let dx = v.translation.width, dy = v.translation.height
-                let predicted = v.predictedEndTranslation.width
-                let horizontal = v.startLocation.x > 30 && abs(dx) > abs(dy) * 1.5
-                let switching = horizontal && (abs(dx) > 70 || abs(predicted) > 160)
-                if !switching { withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { swipeOffset = 0 } }
-                guard switching, !preview else {
-                    if preview { withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { swipeOffset = 0 } }
-                    return
-                }
-                midi.sendLocal(dx < 0 ? .nextSong : .previousSong)
-            }
-    }
-
     private var tempoLabel: String {
         let t = [library.tempo(for: file).map { "\($0) BPM" }, file.song.time].compactMap { $0 }.joined(separator: " · ")
         return t.isEmpty ? "Tempo" : t
@@ -506,10 +517,25 @@ struct SongView: View {
 
     static let topNoteSpace = "notes-top"
 
-    /// A note dragged to a new spot (points from the top-left of its section, or of the chart).
-    private func moveNote(_ note: SongNote, to p: CGPoint) {
+    /// A note dropped at `p` (its top-left, in points from the chart's top-left): it belongs from now on to the
+    /// section it was dropped on (so it moves with that section when the text size or columns change), or to the
+    /// top of the chart when dropped above the first section.
+    private func dropNote(_ note: SongNote, at p: CGPoint) {
         var n = note
-        n.x = max(-4, Double(p.x / size)); n.y = Double(p.y / size)
+        let frames = sectionFrames.value.compactMap { k, f in Int(k).map { ($0, f) } }
+        let probe = CGPoint(x: p.x + size, y: p.y + size * 0.5)
+        // The section under the note's corner; else the closest one above it in the same column.
+        let under = frames.filter { $0.1.insetBy(dx: -size, dy: -size * 0.7).contains(probe) }.max { $0.1.minY < $1.1.minY }
+        let above = frames.filter { $0.1.minY <= probe.y && probe.x >= $0.1.minX - size && probe.x <= $0.1.maxX }
+            .max { $0.1.minY < $1.1.minY }
+        if let (id, f) = under ?? above {
+            n.section = id
+            n.x = Double((p.x - f.minX) / size); n.y = Double((p.y - f.minY) / size)
+        } else {
+            n.section = nil
+            n.x = Double(p.x / size); n.y = Double(p.y / size)
+        }
+        n.x = max(-4, n.x ?? 0)
         saveNote(n)
     }
 
@@ -735,9 +761,26 @@ struct SongView: View {
         ChartHeaderView(r: rendered, size: size, style: style, compact: true)
     }
 
+    /// Chords in a converted chart that are unusual for its key, until someone has checked the chart (Edit chart).
+    private var chordsToCheck: Int {
+        let source = file.song.meta["x_source"] ?? ""
+        guard !preview, file.song.meta["x_checked"] == nil,
+              ConvertChartsAgainSheet.convertedSources.contains(source) || source == "ai" else { return 0 }
+        return ChordCheck.doubtful(in: file.raw).count
+    }
+
     private func footer(_ song: ChordProSong) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             ChartFooterView(song: song, size: size, style: style)
+            if chordsToCheck > 0 {
+                Button { editingChart = true } label: {
+                    Label("\(chordsToCheck) chord\(chordsToCheck == 1 ? "" : "s") in this converted chart look\(chordsToCheck == 1 ? "s" : "") unusual for the key. Check against the original…",
+                          systemImage: "exclamationmark.triangle")
+                        .font(.system(size: max(11, size * 0.55), weight: .semibold))
+                        .foregroundStyle(.orange)
+                }
+                .buttonStyle(.plain)
+            }
             HStack(spacing: 10) {
                 Text(file.sourceDescription)
                     .font(.system(size: max(9, size * 0.45)))
@@ -750,6 +793,15 @@ struct SongView: View {
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                 }
+                if !preview {
+                    Button { editingChart = true } label: {
+                        Label("Edit chart", systemImage: "pencil")
+                            .font(.system(size: max(11, size * 0.55), weight: .semibold))
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .help("Fix a chord, words or section names in this chart")
+                }
             }
         }
         .padding(.top, size)
@@ -759,17 +811,17 @@ struct SongView: View {
 
     private var printMenu: some View {
         Menu {
-            Button("Print…", systemImage: "printer") {
-                let url = ChartPDF.file(for: [rendered], name: rendered.song.title)
-                ChartPDF.print(url, jobName: rendered.song.title)
-            }
             ShareLink(item: SharedPDF(name: rendered.song.title) { [rendered] in
                 ChartPDF.file(for: [rendered], name: rendered.song.title)
             }, preview: SharePreview("\(rendered.song.title).pdf")) {
                 Label("Share PDF…", systemImage: "square.and.arrow.up")
             }
+            Button("Print…", systemImage: "printer") {
+                let url = ChartPDF.file(for: [rendered], name: rendered.song.title)
+                ChartPDF.print(url, jobName: rendered.song.title)
+            }
         } label: {
-            Label("Print or share", systemImage: "printer")
+            Label("Share or print", systemImage: "square.and.arrow.up")
         }
     }
 
@@ -792,13 +844,16 @@ struct SongView: View {
                 capoMenu
                 displayMenu
             } else {
-                // Page-turner pedals send arrow keys: kept as hidden shortcuts, no toolbar buttons.
+                #if os(macOS)
+                // Page-turner pedals send arrow keys: kept as hidden shortcuts, no toolbar buttons. (On iPad they're
+                // behind the chart: in the toolbar they ended up in its overflow menu, which then didn't open.)
                 hiddenShortcuts(sectionCount: sectionCount)
+                #endif
 
                 if file.song.source.isTransposable { keyMenu }
                 capoMenu
 
-                printMenu
+                if roomyToolbar { printMenu }
 
                 Button { editingInfo = true } label: {
                     Label(tempoLabel, systemImage: "slider.horizontal.3")
@@ -820,21 +875,25 @@ struct SongView: View {
                     SwitcherToolbarButton(showing: $showSwitcher)
                 }
 
-                #if os(iOS)
-                if file.pdfURL == nil {
-                    Button { marking ? stopMarking() : startMarking() } label: {
-                        Label("Mark up", systemImage: marking ? "pencil.tip.crop.circle.fill" : "pencil.tip.crop.circle")
+                if roomyToolbar {
+                    #if os(iOS)
+                    if file.pdfURL == nil {
+                        Button { marking ? stopMarking() : startMarking() } label: {
+                            Label("Mark up", systemImage: marking ? "pencil.tip.crop.circle.fill" : "pencil.tip.crop.circle")
+                        }
+                        .help("Draw on the chart with Apple Pencil")
                     }
-                    .help("Draw on the chart with Apple Pencil")
-                }
-                #endif
+                    #endif
 
-                Button { editingNote = EditingNote(note: SongNote(section: nil, text: ""), isNew: true) } label: {
-                    Label("Add sticky note", systemImage: "note.text.badge.plus")
-                }
-                .help("Add a sticky note (long-press a section heading to note that section)")
+                    Button { editingNote = EditingNote(note: SongNote(section: nil, text: ""), isNew: true) } label: {
+                        Label("Add sticky note", systemImage: "note.text.badge.plus")
+                    }
+                    .help("Add a sticky note (long-press a section heading to note that section)")
 
-                displayMenu
+                    displayMenu
+                } else {
+                    tabletMoreMenu
+                }
             }
         }
     }
@@ -867,9 +926,23 @@ struct SongView: View {
         }
     }
 
-    /// iPhone only: the hidden shortcuts behind the chart instead of in the toolbar.
+    /// A tap on the left or right quarter of the chart: does what Settings → Display says (previous / next song
+    /// unless changed). False when the tap wasn't on a side, or that side does nothing here (a song change outside a
+    /// set), so the tap does what a tap in the middle does.
+    private func edgeTap(at x: CGFloat, width: CGFloat, sectionCount: Int) -> Bool {
+        guard !preview, width > 0 else { return false }
+        let left = x < width * EdgeTaps.width, right = x > width * (1 - EdgeTaps.width)
+        guard left || right, let a = EdgeTaps.action(left: left).midiAction else { return false }
+        if (a == .nextSong || a == .previousSong) && setID == nil { return false }
+        pedalPressed(a, sectionCount: sectionCount)
+        return true
+    }
+
+    /// iPhone and iPad: the hidden shortcuts behind the chart instead of in the toolbar.
     @ViewBuilder func phoneShortcuts(sectionCount: Int) -> some View {
-        if isPhone { ZStack { hiddenShortcuts(sectionCount: sectionCount) }.frame(width: 0, height: 0).accessibilityHidden(true) }
+        #if os(iOS)
+        if !preview { ZStack { hiddenShortcuts(sectionCount: sectionCount) }.frame(width: 0, height: 0).accessibilityHidden(true) }
+        #endif
     }
 
     private var capoMenu: some View {
@@ -914,12 +987,52 @@ struct SongView: View {
             Picker("Stage display (TV / projector)", selection: $stageModeRaw) {
                 ForEach(StageDisplayMode.choices) { Text($0.title).tag($0.rawValue) }
             }
-            if file.originalURL != nil {
+            if file.pdfURL == nil {
                 Divider()
-                Button("Show original", systemImage: "doc.text.magnifyingglass") { showOriginal = true }
+                Button("Edit chart…", systemImage: "pencil") { editingChart = true }
+                if file.originalURL != nil {
+                    Button("Show original", systemImage: "doc.text.magnifyingglass") { showOriginal = true }
+                    if file.originalURL?.pathExtension.lowercased() == "pdf"
+                        && ConvertChartsAgainSheet.convertedSources.contains(file.song.meta["x_source"] ?? "") {
+                        Button("Convert the original again…", systemImage: "arrow.triangle.2.circlepath") { convertingAgain = true }
+                    }
+                    if AIKey.isSet {
+                        Button("Convert the original with AI…", systemImage: "sparkles") { showAIConvert = true }
+                    }
+                }
             }
         } label: {
             Label("Display", systemImage: "textformat.size")
+        }
+    }
+
+    /// Room for every button in the toolbar. With less (an iPad with the sidebar open), the less-used ones go in
+    /// More, so nothing falls into the system's overflow menu.
+    private var roomyToolbar: Bool {
+        #if os(macOS)
+        return true
+        #else
+        return chartWidth >= 1100
+        #endif
+    }
+
+    /// iPad with less room: mark up, sticky note, display and print/share in one menu.
+    private var tabletMoreMenu: some View {
+        Menu {
+            #if os(iOS)
+            if file.pdfURL == nil {
+                Button(marking ? "Stop marking up" : "Mark up", systemImage: "pencil.tip.crop.circle") {
+                    marking ? stopMarking() : startMarking()
+                }
+            }
+            #endif
+            Button("Add sticky note", systemImage: "note.text.badge.plus") {
+                editingNote = EditingNote(note: SongNote(section: nil, text: ""), isNew: true)
+            }
+            displayMenu
+            printMenu
+        } label: {
+            Label("More", systemImage: "ellipsis.circle")
         }
     }
 
@@ -1023,6 +1136,9 @@ struct SectionView: View {
     var onMoveNote: ((SongNote, CGPoint) -> Void)? = nil
     /// Report where headings, lines and words are, so Pencil markings can stick to them.
     var inkAnchors = false
+    /// The chart draws this section's dragged notes itself (over everything, so they can go anywhere): this view
+    /// reports where it is instead.
+    var chartLevelNotes = false
 
     /// Lyrics sit this many text sizes in from the section name (was 2.4; a smaller step reads as one block).
     static let lyricIndent: CGFloat = 1.3
@@ -1083,8 +1199,10 @@ struct SectionView: View {
                     .padding(.leading, section.label == nil ? 0 : (indent ?? size * SectionView.lyricIndent))
             }
         }
-        // Notes dragged somewhere: drawn over the section at their saved spot.
-        .placedNotes(notes, size: size, space: noteSpace, onTap: { onEditNote?($0) }, onMove: onMoveNote)
+        // Notes dragged somewhere: drawn over the section at their saved spot (or by the chart, over everything).
+        .modifier(SectionNotesLayer(notes: chartLevelNotes ? [] : notes, size: size, space: noteSpace,
+                                    onTap: { onEditNote?($0) }, onMove: onMoveNote))
+        .anchorPreference(key: SectionFramesKey.self, value: .bounds) { chartLevelNotes ? [section.id: $0] : [:] }
     }
 
     /// True when the lyric parts are only bar/beat symbols (intro/turnaround chord charts).
@@ -1277,5 +1395,70 @@ struct FlowLayout: Layout {
         }
         if !row.indices.isEmpty { rows.append(row) }
         return rows
+    }
+}
+
+
+/// Where each section is drawn (by section id), for notes the chart places over everything.
+struct SectionFramesKey: PreferenceKey {
+    static var defaultValue: [Int: Anchor<CGRect>] = [:]
+    static func reduce(value: inout [Int: Anchor<CGRect>], nextValue: () -> [Int: Anchor<CGRect>]) {
+        value.merge(nextValue()) { a, _ in a }
+    }
+}
+
+/// A section's own dragged notes, where the chart doesn't draw them (previews, printing).
+private struct SectionNotesLayer: ViewModifier {
+    let notes: [SongNote]
+    let size: CGFloat
+    let space: String
+    let onTap: (SongNote) -> Void
+    let onMove: ((SongNote, CGPoint) -> Void)?
+    func body(content: Content) -> some View {
+        content.placedNotes(notes, size: size, space: space, onTap: onTap, onMove: onMove)
+    }
+}
+
+
+/// Swiping a chart sideways for the next or previous song. Kept in its own view so the drag only moves the chart
+/// (the song view isn't redrawn on every frame), and measured against the screen, not the moving chart. The
+/// direction is decided once, at the start: a drag that starts vertical scrolls and never slides the chart. The
+/// slide springs back even when the scroll view takes the touch over part-way (a @GestureState resets itself).
+struct SongSwipe: ViewModifier {
+    var enabled: Bool
+    var onSwipe: (_ next: Bool) -> Void
+
+    struct Drag: Equatable {
+        enum Axis { case undecided, horizontal, vertical }
+        var axis = Axis.undecided
+        var dx: CGFloat = 0
+    }
+    @GestureState(resetTransaction: Transaction(animation: .spring(response: 0.3, dampingFraction: 0.85)))
+    private var drag = Drag()
+
+    func body(content: Content) -> some View {
+        content
+            .offset(x: drag.axis == .horizontal ? drag.dx * 0.35 : 0)
+            .simultaneousGesture(gesture, including: enabled ? .all : .none)
+    }
+
+    private var gesture: some Gesture {
+        DragGesture(minimumDistance: 12, coordinateSpace: .global)
+            .updating($drag) { v, state, _ in
+                if state.axis == .undecided {
+                    // Not from the screen's left edge: iPadOS uses that for the sidebar.
+                    guard v.startLocation.x > 30 else { state.axis = .vertical; return }
+                    let dx = abs(v.translation.width), dy = abs(v.translation.height)
+                    guard max(dx, dy) >= 12 else { return }
+                    state.axis = dx > dy * 1.3 ? .horizontal : .vertical
+                }
+                if state.axis == .horizontal { state.dx = v.translation.width }
+            }
+            .onEnded { v in
+                let dx = v.translation.width, dy = v.translation.height
+                guard v.startLocation.x > 30, abs(dx) > abs(dy) * 1.3,
+                      abs(dx) > 70 || abs(v.predictedEndTranslation.width) > 160 else { return }
+                onSwipe(dx < 0)
+            }
     }
 }

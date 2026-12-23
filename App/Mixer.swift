@@ -7,6 +7,10 @@ struct SavedMixer: Codable, Identifiable, Hashable {
     var name: String
     var host: String
     var family: MixerFamily
+    /// The console's own name and model, as it reports them (an X32's default name ends with part of its hardware
+    /// address). Used to find it again when the network gives it a new address.
+    var consoleName: String?
+    var model: String?
     /// Strips shown on the panel, in order. nil: the default set.
     var strips: [StripID]?
 
@@ -193,6 +197,14 @@ final class MixerStore: ObservableObject {
 
     private func statusChanged(_ s: MixerClient.Status) {
         status = s
+        if case .connected(let model, let name) = s, !name.isEmpty, let i = mixers.firstIndex(where: { $0.id == activeID }),
+           mixers[i].consoleName != name || (!model.isEmpty && mixers[i].model != model) {
+            mixers[i].consoleName = name
+            if !model.isEmpty { mixers[i].model = model }
+            persist()
+        }
+        if case .noReply = s { findIfMoved() }
+        if case .failed = s { findIfMoved() }
         if case .connected = s, !hasLoaded {
             hasLoaded = true
             loadAll()
@@ -356,8 +368,33 @@ final class MixerStore: ObservableObject {
         }
     }
 
+    // MARK: Finding a console whose address changed
+
+    @Published private(set) var searching = false
+    /// Shown under the status after the console was found at a new address.
+    @Published private(set) var movedNote: String?
+    private var lastSearch = Date.distantPast
+
+    /// When the console stops answering, look for it on the network: the same console (by its own name) at another
+    /// address, e.g. after the router gave it a new one. Without a known name, the only console of its kind found.
+    private func findIfMoved() {
+        guard let m = active, !searching, Date().timeIntervalSince(lastSearch) > 20 else { return }
+        searching = true; lastSearch = Date()
+        Task {
+            let found = await MixerDiscovery.search().filter { $0.family == m.family && $0.host != m.host }
+            searching = false
+            let match = m.consoleName.map { n in found.first { $0.name == n } } ?? (found.count == 1 ? found.first : nil)
+            guard let match, activeID == m.id, !isConnected, let i = mixers.firstIndex(where: { $0.id == m.id }) else { return }
+            mixers[i].host = match.host
+            persist()
+            movedNote = "Found \(m.name) at its new address, \(match.host)."
+            reconnect()
+        }
+    }
+
     var statusText: String {
         guard let m = active else { return "No mixer added" }
+        if searching && !isConnected { return "No answer from \(m.host). Looking for \(m.name) on the network…" }
         switch status {
         case nil: return "Not connected"
         case .connecting: return "Connecting to \(m.host)…"

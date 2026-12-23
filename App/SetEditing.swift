@@ -233,7 +233,13 @@ struct SongRowLabel: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(file.song.title).font(.headline)
             HStack(spacing: 8) {
-                if let key = keyText { Text(key).foregroundStyle(key.contains("Capo") ? Color.red : Color.orange) }
+                // White on a coloured capsule: readable on a white row and on the blue of the selected one.
+                if let key = keyText {
+                    Text(key).fontWeight(.semibold).foregroundStyle(.white)
+                        .padding(.horizontal, 5).padding(.vertical, 1)
+                        .background(Capsule().fill(key.contains("Capo") ? Color(red: 0.8, green: 0.12, blue: 0.1)
+                                                                       : Color(red: 0.72, green: 0.33, blue: 0.0)))
+                }
                 if item != nil, let len = SongLength.seconds(file, settings: library.settings(for: file.id)) {
                     Text(BackingTrack.time(len)).monospacedDigit()
                 }

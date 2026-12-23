@@ -32,15 +32,21 @@ public enum ChordSheetLayout {
     /// Converts all pages. `pages` = glyphs per page, `pageWidth` for column detection.
     /// `relaxed`: also accept non-bold chord rows (charts from Word, other publishers). Off for
     /// SongSelect sheets, where bold reliably marks chords.
-    public static func chordPro(pages: [[PDFGlyph]], pageWidth: CGFloat = 612, relaxed: Bool = false) -> String {
-        Self.relaxed = relaxed
-        defer { Self.relaxed = false; Self.chordSize = nil }
+    /// `fromImage`: the glyphs were read from the page's picture (text recognition), so sizes are rough: a row with
+    /// one chord on it counts as a chord row.
+    public static func chordPro(pages: [[PDFGlyph]], pageWidth: CGFloat = 612, relaxed: Bool = false, fromImage: Bool = false) -> String {
+        Self.relaxed = relaxed || fromImage
+        Self.fromImage = fromImage
+        defer { Self.relaxed = false; Self.fromImage = false; Self.chordSize = nil }
         var rows: [Row] = []
-        var titleText: String?
+        var firstHeader: [Row] = []
         for (index, glyphs) in pages.enumerated() {
             var pageRows = rowsInReadingOrder(glyphs, pageWidth: pageWidth, firstPage: index == 0)
-            if index == 0 { titleText = pageRows.first?.text }
-            else { dropRunningHeader(&pageRows, title: titleText) }
+            if index == 0 {
+                firstHeader = Array(pageRows.prefix { !isLabel($0) && !isChordRow($0) })
+            } else {
+                dropRunningHeader(&pageRows, firstPageHeader: firstHeader)
+            }
             rows += pageRows
         }
         Self.chordSize = relaxed ? chordSize(rows) : nil
@@ -49,10 +55,16 @@ public enum ChordSheetLayout {
 
     /// Page 2+ of some publishers' charts repeats the page-1 header (PraiseCharts: the title, the website with the key
     /// and tempo, the artist with "Page 2 of 2"). It would land in the middle of a section.
-    static func dropRunningHeader(_ rows: inout [Row], title: String?) {
+    /// `firstPageHeader`: page 1's rows above its first section. A two-column page splits the repeated header into
+    /// pieces ("CAIN" from "CAIN Page 1 of 2"), so any piece of it counts.
+    /// The piece must also sit as high on the page as page 1's header did, so a lyric that happens to share a word
+    /// with the title stays.
+    static func dropRunningHeader(_ rows: inout [Row], firstPageHeader: [Row]) {
+        let pageless = firstPageHeader.map { $0.text.replacingOccurrences(of: #"\s*\bPage \d+ of \d+\b\s*"#, with: " ", options: .regularExpression) }
+        let headerBottom = (firstPageHeader.map(\.midY).min() ?? .infinity) - 3
         while let first = rows.first, !isLabel(first), !isChordRow(first) {
-            let t = first.text
-            let header = t == title
+            let t = first.text.trimmingCharacters(in: .whitespaces)
+            let header = (t.count >= 2 && first.midY >= headerBottom && pageless.contains { $0.contains(t) })
                 || t.range(of: #"\bPage \d+ of \d+\b"#, options: .regularExpression) != nil
                 || t.range(of: #"(Key|Tempo|Time)\s*[-:]\s*\S"#, options: .regularExpression) != nil
                 || t.localizedCaseInsensitiveContains("praisecharts.com")
@@ -239,6 +251,21 @@ public enum ChordSheetLayout {
     }
 
     nonisolated(unsafe) static var relaxed = false
+    nonisolated(unsafe) static var fromImage = false
+
+    /// Not a chord, but allowed on a chord row: bar symbols, "(To Chorus)"-style notes and repeat marks ("x2").
+    static func isChordRowExtra(_ t: String) -> Bool {
+        !isChord(t) && (barSymbols.contains(t) || (!t.isEmpty && t.allSatisfy { "/|.:%-".contains($0) })
+                        || (t.hasPrefix("(") && t.hasSuffix(")"))
+                        || t.range(of: #"^[xX]\d+$"#, options: .regularExpression) != nil)
+    }
+
+    /// Read from a picture, a chord row with a misread token in it ("c/r") is still not a line of words.
+    static func isMostlyChords(_ row: Row) -> Bool {
+        let toks = chordTokens(row).map(\.text)
+        let ok = toks.filter { isChord($0) || isChordRowExtra($0) }.count
+        return toks.count >= 3 && Double(ok) >= Double(toks.count) * 0.6 && toks.filter(isChord).count >= 2
+    }
 
     static func isChordRow(_ row: Row) -> Bool {
         guard !isLabel(row), !isKeyTempoRow(row) else { return false }
@@ -246,10 +273,10 @@ public enum ChordSheetLayout {
             // Not bold: only in relaxed mode, and only rows made purely of chord symbols
             // (at least two chords, or one multi-letter chord like "G/B", so a lyric "A" isn't a chord).
             guard relaxed else { return false }
-            let toks = tokens(row).map(\.text)
+            let toks = chordTokens(row).map(\.text)
             let chords = toks.filter(isChord)
-            guard !chords.isEmpty, chords.count + toks.filter(barSymbols.contains).count == toks.count else { return false }
-            if chords.count >= 2 || (chords.first?.count ?? 0) >= 2 { return true }
+            guard !chords.isEmpty, chords.count + toks.filter(isChordRowExtra).count == toks.count else { return false }
+            if chords.count >= 2 || (chords.first?.count ?? 0) >= 2 || fromImage { return true }
             if let size = chordSize, abs(row.size - size) < 0.2 { return true }
             return false
         }
@@ -297,13 +324,13 @@ public enum ChordSheetLayout {
             if isLabel(row) {
                 if !out.isEmpty && out.last != "" { out.append("") }
                 let label = text.hasSuffix(":") ? String(text.dropLast()) : text
-                out.append("{comment: \(label.capitalized)}")
+                out.append("{comment: \(Self.labelCase(label))}")
                 i += 1; continue
             }
 
             if isChordRow(row) {
                 let next = i + 1 < rows.count ? rows[i + 1] : nil
-                if let lyric = next, !isChordRow(lyric), !isLabel(lyric),
+                if let lyric = next, !isChordRow(lyric), !isLabel(lyric), !(fromImage && isMostlyChords(lyric)),
                    row.midY - lyric.midY < row.size * 1.8,
                    !lyric.text.hasPrefix("CCLI Song #"), !lyric.text.hasPrefix("©") {
                     out.append(merge(chords: chordTokens(row), lyrics: lyric.glyphs))
@@ -337,6 +364,11 @@ public enum ChordSheetLayout {
         return out.joined(separator: "\n") + "\n"
     }
 
+    /// "VERSE 1" → "Verse 1", "BRIDGE (4X)" → "Bridge (4x)".
+    static func labelCase(_ label: String) -> String {
+        label.capitalized.replacingOccurrences(of: #"(?<=\d)X\b|\bX(?=\s*\d)"#, with: "x", options: .regularExpression)
+    }
+
     /// Index just after the leading block of {directives}.
     static func headerEnd(_ lines: [String]) -> Int {
         var n = 0
@@ -348,7 +380,16 @@ public enum ChordSheetLayout {
         var out: [String] = []
         for (n, row) in rows.enumerated() {
             let t = row.text.trimmingCharacters(in: .whitespaces)
-            if n == 0 { out.append("{title: \(t)}"); continue }
+            if n == 0 {
+                // Older SongSelect charts put "Key - D" at the end of the title row.
+                var title = t
+                if let r = title.range(of: #"\s+Key\s*-\s*([A-G][#b♯♭]?m?)?\s*$"#, options: .regularExpression) {
+                    if let k = capture(#"Key\s*-\s*([A-G][#b♯♭]?m?)"#, String(title[r])) { out.append("{key: \(k)}") }
+                    title.removeSubrange(r)
+                }
+                out.insert("{title: \(title)}", at: 0)
+                continue
+            }
             // "Key - G | Tempo - 72 | Time - 4/4" (SongSelect) or "Key: G · Tempo: 56 · Time: 4/4" (others)
             if t.range(of: #"(Key|Tempo|Time)\s*[-:]\s*\S"#, options: .regularExpression) != nil {
                 if let k = capture(#"Key\s*[-:]\s*([A-G][#b♯♭]?m?)\b"#, t) { out.append("{key: \(k)}") }
@@ -391,14 +432,19 @@ public enum ChordSheetLayout {
         var out = ""
         var ci = 0
         var prev: PDFGlyph?
+        var wordStart = out.endIndex, wordLetters = 0
         for g in lyrics {
             let gap = prev.map { g.rect.minX - $0.rect.maxX } ?? 0
-            if prev != nil, gap > (prev?.size ?? 12) * 0.15 { out += " " }
+            if prev != nil, gap > (prev?.size ?? 12) * 0.15 { out += " "; wordStart = out.endIndex; wordLetters = 0 }
             while ci < chords.count, chords[ci].minX <= g.rect.minX + 1.5 {
-                out += "[\(chords[ci].text)]"
+                // Read from a picture, positions are rough: a chord on a word's second letter goes on the word.
+                if fromImage, wordLetters == 1 { out.insert(contentsOf: "[\(chords[ci].text)]", at: wordStart) }
+                else { out += "[\(chords[ci].text)]" }
                 ci += 1
             }
+            if prev == nil { wordStart = out.endIndex }
             out.append(g.char)
+            wordLetters += 1
             prev = g
         }
         while ci < chords.count {      // chords past the end of the lyric

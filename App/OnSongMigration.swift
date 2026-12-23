@@ -49,7 +49,7 @@ struct OnSongMigration: MigrationSource {
 
     /// One song, ready to write.
     private enum Prepared {
-        case chart(String, Kind)
+        case chart(String, Kind, original: Data? = nil)
         case document(pdf: Data, kind: String)
         case failed(String)
         case missing
@@ -117,8 +117,10 @@ struct OnSongMigration: MigrationSource {
                     missing.append(s.title); continue
                 case .failed(let why):
                     failed.append("\(s.title) (\(why))"); continue
-                case .chart(var text, let kind):
+                case .chart(var text, let kind, let original):
                     text = Self.adding([tag] + (s.byline.map { ["{artist: \($0)}"] } ?? []), to: text)
+                    // A converted PDF: kept beside the chart so it can be shown and converted again.
+                    if let original { text = library.attachingOriginal(original, to: text) }
                     let song = ChordProSong(text)
                     fileName = library.uniqueFileName(song.title == "Untitled" ? s.title : song.title, ext: "chordpro")
                     try library.addSong(fileName: fileName, raw: text)
@@ -260,7 +262,7 @@ struct OnSongMigration: MigrationSource {
         }.value
         if var text = converted {
             if ChordProSong(text).title == "Untitled" { text = text.replacingOccurrences(of: "{title: Untitled}", with: "{title: \(s.title)}") }
-            return .chart(text, fromSongSelect ? .fromSongSelect : .fromPDF)
+            return .chart(text, fromSongSelect ? .fromSongSelect : .fromPDF, original: pdf)
         }
         return .document(pdf: pdf, kind: kind)
     }

@@ -111,7 +111,7 @@ Keywords: sticky note, note, notes, annotation, reminder, comment, post-it, sect
 
 That note sits at the top of the chart. To note one section, touch and hold its heading (right-click on the Mac) and choose **Add sticky note**.
 
-To move a note anywhere on the chart, touch and hold it, then drag. On the Mac, just drag it. It stays in place when the text size or columns change. Tap a note to edit it, choose **Put back under the section name**, or **Delete note**.
+To move a note anywhere on the chart, touch and hold it, then drag: over any section, either column or the title. On the Mac, just drag it. It belongs to the section you drop it on, so it moves with that section when the text size or columns change. Tap a note to edit it, choose **Put back under the section name**, or **Delete note**.
 
 Sticky notes belong to the song, so they show in every set. They sync with your library and travel with set lists you send to the band. They aren't printed.
 
@@ -195,6 +195,7 @@ On iPhone and iPad, the screen stays on while Cues is open.
 Keywords: next song, previous song, swipe, change song, next up, advance, skip song
 In a set, there are several ways to move between songs:
 - Swipe left on the chart for the next song, or right for the previous one.
+- Tap the right side of the chart (its outer quarter) for the next song, or the left side for the previous one. Settings → Display → **Tap the left side of a chart** / **Tap the right side of a chart** can make them page or section turns instead, or do nothing.
 - Tap the **NEXT** bar at the bottom of the chart. It shows the next song's number, title, key, capo, tempo and opening chords.
 - Press a pedal key set to **Next song** or **Previous song** (Settings → Pedals & scrolling).
 - Send a MIDI message mapped to **Next song** (Rig → MIDI mapping).
@@ -432,7 +433,7 @@ Keywords: import, add songs, chordpro, files, open file, cho, pdf import, import
 
 Cues reads:
 - **ChordPro** files (.chordpro, .cho, .crd, .chopro, .pro, and .txt files written in ChordPro).
-- **PDF** chord sheets from SongSelect, which are turned into charts you can transpose.
+- **PDF** chord sheets with the chords above the words (SongSelect, PraiseCharts and most others), which are turned into charts you can transpose. The PDF is kept with the chart: **Show original** opens it. PDFs whose words aren't stored as text (older SongSelect charts, scans) are read on this device in the background after the import; any it still can't read are offered to the AI if you've set it up.
 - **.stageset** files that someone sent you.
 - An **OnSong backup**, which opens **Move from OnSong**.
 
@@ -440,7 +441,20 @@ You can also open a file in Cues from Files, Mail or AirDrop.
 
 If you already have the song (same CCLI number), a better version replaces it in place: set lists, keys, capos, notes and MIDI are kept. A PDF never replaces a ChordPro version. If a file with the same name but other words comes in, it replaces the old one after an automatic backup.
 
-For PDFs in other layouts, scans and photos, use **Convert a chart with AI**.
+For PDFs in other layouts, scans and photos, use **Convert a chart with AI**. If a converted chart has a mistake, see "Fix a mistake in a chart".
+
+## Fix a mistake in a chart
+Keywords: edit chart, edit song, wrong chord, change chord, fix chord, typo, correct lyrics, change words, section name, convert again, reconvert, conversion mistake, chordpro editor
+1. Open the song and tap **Edit chart** under the chart (or choose **Edit chart…** in the **Display** menu).
+2. In **Chords**, tap a chord to change or remove it. To change every copy of that chord in the chart, turn on **All … chords in this chart**.
+3. In **Text**, change words and section names, or add a chord by typing it in square brackets just before a word, like [F#/A#]. {comment: Bridge} starts a section.
+4. Tap **Save**.
+
+Chords are shown in the chart's own key; the key you play it in still applies. Chords that are unusual for the key show in orange, with a likely fix when a chord used elsewhere in the chart differs only by a ♯ or ♭ (F/A# when the chart also has F#/A#). Converted charts with such chords say so under the chart until you've saved them in Edit chart. **Original** shows the document the chart came from, so you can compare. The library is backed up before each save, so "Get back an earlier version of a song" can undo it.
+
+If the converter got something wrong, tap **Report a conversion problem** in Edit chart: it sends the chart as converted (not the PDF) to the Cues team so the converter can be fixed. Replies show in Settings → Feedback.
+
+If a converted PDF came out badly, choose **Convert the original again…** in the **Display** menu. It uses the latest version of Cues' converter on the PDF that was kept, and replaces the chart (hand edits included) after a backup. With an AI key, **Convert the original with AI…** reads harder layouts. To convert many charts again after Cues improves, use Settings → Library & sync → **Convert PDF charts again…**: charts you've edited by hand are left unticked.
 
 ## Move your library from OnSong
 Keywords: onsong, migrate, move from onsong, switch from onsong, onsong backup, .backup, import onsong, transfer library
@@ -471,6 +485,7 @@ Some songs are kept as their original document (for example, from OnSong, Planni
 To make one transposable:
 - If it has a CCLI number, tap **Get transposable version from SongSelect** above the document and download the chord sheet.
 - Or tap **Convert with AI** above the document.
+- Or go to Settings → Library & sync → **Convert PDF charts again…**: it lists the PDF-only songs Cues can now read as charts (including older SongSelect PDFs and scans, which it reads on this device), with a preview of each, and converts the ones you tick.
 
 To do many at once, go to Plan → **+** → **Upgrade from SongSelect** (the number shows how many songs qualify), then **Start**. Cues opens each song in SongSelect in turn; download its chord sheet and it moves to the next. **Skip** and **Stop** are at the top.
 
@@ -729,6 +744,8 @@ Cues works with Behringer and Midas X32 / M32 and X Air / MR consoles.
 1. Go to Rig, tap **Add device…** and choose **Mixer**.
 2. Tap **Find mixers on this network** and **Add** yours, or add it by IP address.
 
+If the console stops answering because the network gave it a new address, Cues looks for it by its name and reconnects at the new address. A fixed address (a DHCP reservation on your router) avoids the wait.
+
 Open the panel from **Mixer** on the chart's toolbar (on iPhone, **More** → **Mixer…**), or the Production workspace. On iPad it docks at the bottom; on iPhone it's a half-height sheet; on the Mac it's a window.
 
 The panel has mutes, faders and gain. Pick **Main mix** or a mix bus (such as an in-ear mix) at the top: on a bus, the faders set each channel's send. **Choose strips** shows only the channels you touch. Use **Lock** when you only want to look.
@@ -753,6 +770,8 @@ Cues works with Blackmagic ATEM switchers.
 
 1. Go to Rig, tap **Add device…** and choose **Video switcher**.
 2. Tap **Find switchers on this network**, or add one by address.
+
+If a switcher stops answering because the network gave it a new address, Cues looks for a switcher of the same model and reconnects. With two of the same model that both moved, it can't tell them apart: it says so, and you choose the address when you edit the switcher. A fixed address (a DHCP reservation on your router) avoids this.
 
 Open the panel from **Video switchers** on the chart's toolbar (it appears once you have one), or in Production → **Switchers**. The panel has **Program** and **Preview** rows, **CUT**, **AUTO**, **FTB**, upstream keys, downstream keys, macros, and **Go live…** / **Record** for streaming and recording. Use **Lock** when you only want to watch.
 
@@ -787,7 +806,7 @@ Cues works with ProPresenter 6, 7 and the current versions (17 and up), on a Mac
 2. For ProPresenter 6 and 7.0–7.8, also turn on ProPresenter Remote with Controller and a password.
 3. In Cues, go to Rig → **Add device…** → **ProPresenter**, enter the address, port and version (and password if needed), and add it.
 
-The Rig → ProPresenter page shows what's on screen, with **Previous**, **Next** and **Clear slide** buttons. Cues stays connected and reconnects by itself.
+The Rig → ProPresenter page shows what's on screen, with **Previous**, **Next** and **Clear slide** buttons. Cues stays connected and reconnects by itself. If the computer gets a new address, Cues looks for it on the same port (ProPresenter 7 and later by the computer's name) and reconnects there.
 
 You can map MIDI controls to **Next slide**, **Previous slide**, **Clear**, a stage message, a look or a macro.
 
@@ -857,7 +876,7 @@ To copy everything, including MIDI mappings, routes and the MIDI map:
 
 ## Print a chart or set list
 Keywords: print, printing, pdf, share pdf, export pdf, paper copy, hard copy, chord sheet pdf
-**One song:** on iPad and Mac, open the song and use the **Print or share** menu on the toolbar. On iPhone, it's under **More**. Choose **Print…** or **Share PDF…**.
+**One song:** on iPad and Mac, open the song and use the **Share or print** button (the share icon) on the toolbar; with the iPad's sidebar open, it's under **More**. On iPhone, it's under **More**. Choose **Share PDF…** or **Print…**.
 
 **A whole set:** in Plan, select the set and open its **Set** menu. Under **Share**, choose **Print set list…** or **Share set PDF…**. The first page lists the running order with each song's key and capo.
 

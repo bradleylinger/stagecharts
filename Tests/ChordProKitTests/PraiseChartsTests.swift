@@ -52,4 +52,26 @@ final class PraiseChartsTests: XCTestCase {
         XCTAssertTrue(cho.contains("[C]Joyful"), cho)
         XCTAssertTrue(cho.contains("[C]O come let us adore Him"), cho)    // a lone "C" in chord size
     }
+
+    func testWordsThatStartWithANoteAreNotChords() {
+        for word in ["End", "Ending", "Amen", "Bend", "Each", "Do", "Gone"] where word != "Do" {
+            XCTAssertNil(Transposer.transposeChord(word, by: 2, preferFlats: false), word)
+        }
+        for chord in ["E", "Esus", "B(4)", "F#/A#", "Cmaj7", "Am7b5", "C6/9", "Dsus4/F#", "Gadd9", "Bbm(maj7)", "Cmi7",
+                      "Cma7", "C°7", "Cø", "E7#9", "Csus2sus4", "C2(no3)", "C7alt", "Ab-7", "C+", "C*"] {
+            XCTAssertNotNil(Transposer.transposeChord(chord, by: 2, preferFlats: false), chord)
+        }
+    }
+
+    func testSectionLabelsWithRepeatsAndEndings() {
+        for label in ["End", "Ending", "Bridge (4x)", "Chorus x2", "Tag 3x", "Final Chorus", "Pre Chorus", "Post-Chorus",
+                      "Outro:", "Verse 1/2", "Instrumental (repeat)", "Bridge [x4]"] {
+            XCTAssertTrue(ChordProSong.looksLikeSectionLabel(label), label)
+        }
+        for line in ["The end of the road", "Bridge over troubled water", "Endless"] {
+            XCTAssertFalse(ChordProSong.looksLikeSectionLabel(line), line)
+        }
+        XCTAssertEqual(ChordSheetLayout.labelCase("BRIDGE (4X)"), "Bridge (4x)")
+        XCTAssertEqual(ChordSheetLayout.labelCase("Chorus x2"), "Chorus x2")
+    }
 }

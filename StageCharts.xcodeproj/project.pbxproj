@@ -49,6 +49,7 @@
 		47D4B565640D21BEA5AAE6E8 /* PerformSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4D6D3E63834D86A300954BD /* PerformSession.swift */; };
 		47E8DE937317294755228CC1 /* MixerButtons.swift in Sources */ = {isa = PBXBuildFile; fileRef = 364B26034727B890981DDEAE /* MixerButtons.swift */; };
 		4934A8F65DE2E7A994538AFD /* ProPresenterKit in Frameworks */ = {isa = PBXBuildFile; productRef = 128A75654D2D37135C4F3AE0 /* ProPresenterKit */; };
+		4A3C5149510DE1C3B629354C /* ChartEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EB05D7B903BE7365E8DE612 /* ChartEditor.swift */; };
 		4B5A3B0303CD7B2C7E4F965F /* LinkKit.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = FDC6C22DF82DE8963B7F00D2 /* LinkKit.xcframework */; platformFilters = (ios, ); };
 		4BF39ECBF3BE400C2B9CD5D8 /* LiveControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1860333A664D25F9CC64BFB /* LiveControl.swift */; };
 		4CA76E158A194B7B75292C5A /* Help.md in Resources */ = {isa = PBXBuildFile; fileRef = 2390F543E3D0273BEA190B95 /* Help.md */; };
@@ -60,6 +61,7 @@
 		5A8DB10D6790B0630E697853 /* MIDIRouteMap.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAC8109AF3F38CCE238F1A25 /* MIDIRouteMap.swift */; };
 		5BB8B5A83BC54C474D3950F7 /* HelixHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 848C1F223AC098EBA0FBA387 /* HelixHistory.swift */; };
 		61439E4ACA0CF81350248FF7 /* ChordDiagram.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41BB546B7D9658C33A57F9DB /* ChordDiagram.swift */; };
+		61B0A31B89BDABCB77FE9595 /* ConvertAgain.swift in Sources */ = {isa = PBXBuildFile; fileRef = F15E17F6212BF299834A6E51 /* ConvertAgain.swift */; };
 		61C92D363343F333FB54D900 /* Guitars.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A60633CCE04B60462937752 /* Guitars.swift */; };
 		61E844C7C43EBD0BF4323CB2 /* Mixer.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFFD61B7B64EF90737F64836 /* Mixer.swift */; };
 		62E6C6ECAC1FDAD6F2C0DCA0 /* ProPresenterFollow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52101190770C22F242279D09 /* ProPresenterFollow.swift */; };
@@ -258,6 +260,7 @@
 		7933EE8637C05530E4927633 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
 		7C20ECBA4223D37F298DDFDD /* DeviceMappingViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceMappingViews.swift; sourceTree = "<group>"; };
 		7C61AC4BCAE329D64628DAE0 /* ControlConnectionEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlConnectionEditor.swift; sourceTree = "<group>"; };
+		7EB05D7B903BE7365E8DE612 /* ChartEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChartEditor.swift; sourceTree = "<group>"; };
 		819548E19474BA1CE0510CBE /* MIDIClock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MIDIClock.swift; sourceTree = "<group>"; };
 		8269E6D6E64538182ABAEF11 /* SendToBand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SendToBand.swift; sourceTree = "<group>"; };
 		82BF9C0C1274CADFE2BEFF01 /* WebViewer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebViewer.swift; sourceTree = "<group>"; };
@@ -320,6 +323,7 @@
 		ED68B31FB7E29E0616F9335A /* MIDIMapPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MIDIMapPage.swift; sourceTree = "<group>"; };
 		EDCB3B3939D7470FEC2BE4E3 /* AIDeviceProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIDeviceProfile.swift; sourceTree = "<group>"; };
 		F056E34CC1B5077C9C4D506A /* SongSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongSearch.swift; sourceTree = "<group>"; };
+		F15E17F6212BF299834A6E51 /* ConvertAgain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConvertAgain.swift; sourceTree = "<group>"; };
 		F1A5BA7E448D4DA7AF76F21D /* PDFSongs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFSongs.swift; sourceTree = "<group>"; };
 		F2D9D60F509EBEB863FC2AAE /* StreamAssistantView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamAssistantView.swift; sourceTree = "<group>"; };
 		F45DD23FDE7BC5EDE6D9BD19 /* PracticeClick.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PracticeClick.swift; sourceTree = "<group>"; };
@@ -437,6 +441,7 @@
 				DC4438900E261297DD1A442D /* BluetoothMIDI.swift */,
 				6FC899D2D34CC1FB2328FC83 /* CCLIReport.swift */,
 				9EB08FE317E2A659031F22C2 /* ChartCapture.swift */,
+				7EB05D7B903BE7365E8DE612 /* ChartEditor.swift */,
 				2648D34FE305C6F093367C1B /* ChartInk.swift */,
 				21A29976A890994F13ECF760 /* ChartStyle.swift */,
 				41BB546B7D9658C33A57F9DB /* ChordDiagram.swift */,
@@ -444,6 +449,7 @@
 				60880C5D22BD5AC229020529 /* ContentView.swift */,
 				7C61AC4BCAE329D64628DAE0 /* ControlConnectionEditor.swift */,
 				59CA50438F4DB4E4AB0E54B7 /* ControllerSections.swift */,
+				F15E17F6212BF299834A6E51 /* ConvertAgain.swift */,
 				A529E482C2E62486113D4529 /* CustomDevices.swift */,
 				D53B6FE9EF9ED6B176F693E5 /* DeviceMappingStore.swift */,
 				7C20ECBA4223D37F298DDFDD /* DeviceMappingViews.swift */,
@@ -766,6 +772,7 @@
 				F81089CCCBC3A6EF5B96D9D0 /* BluetoothMIDI.swift in Sources */,
 				AAC37DBF3FB2D844CC262D98 /* CCLIReport.swift in Sources */,
 				CD22E208E5EE5FB60DA6C967 /* ChartCapture.swift in Sources */,
+				4A3C5149510DE1C3B629354C /* ChartEditor.swift in Sources */,
 				0EBFFA3014D047715F62332E /* ChartInk.swift in Sources */,
 				463DDD461CC8CF7012C73666 /* ChartStyle.swift in Sources */,
 				61439E4ACA0CF81350248FF7 /* ChordDiagram.swift in Sources */,
@@ -773,6 +780,7 @@
 				70260258E1BF55CC5785D8B7 /* ContentView.swift in Sources */,
 				224567B4B404AEACF9E16E18 /* ControlConnectionEditor.swift in Sources */,
 				47656FF92713AEB99CA09BDB /* ControllerSections.swift in Sources */,
+				61B0A31B89BDABCB77FE9595 /* ConvertAgain.swift in Sources */,
 				74406A64724F209FB5CED59A /* CustomDevices.swift in Sources */,
 				9382514A33704CAEBE8A825D /* DeviceMappingStore.swift in Sources */,
 				D403C58A3C90082E01CCA4C0 /* DeviceMappingViews.swift in Sources */,

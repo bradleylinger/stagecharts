@@ -207,6 +207,7 @@ struct RootView: View {
                                                   set: { if !$0 { library.lastError = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: { Text(library.lastError ?? "") }
+            .modifier(AIConvertOffer())
             .fileImporter(isPresented: $model.importingSongs, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
                 guard case .success(let urls) = result else { return }
                 // Another app's backup (an OnSong .backup) goes to its migration; the rest are songs.

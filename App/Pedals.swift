@@ -90,6 +90,19 @@ enum PedalAction: String, CaseIterable, Identifiable {
     }
 }
 
+/// Tapping the left or right quarter of a chart (iPhone and iPad): what each side does, saved on this device.
+enum EdgeTaps {
+    static let leftKey = "tapLeftAction", rightKey = "tapRightAction"
+    static let leftDefault = PedalAction.previousSong, rightDefault = PedalAction.nextSong
+    /// The share of the chart's width each side covers.
+    static let width: CGFloat = 0.25
+
+    static func action(left: Bool) -> PedalAction {
+        let raw = UserDefaults.standard.string(forKey: left ? leftKey : rightKey)
+        return raw.flatMap(PedalAction.init(rawValue:)) ?? (left ? leftDefault : rightDefault)
+    }
+}
+
 /// The chosen action for each key, saved on this device ("down=nextSection;left=pageUp").
 enum PedalKeys {
     static let storageKey = "pedalKeys"
